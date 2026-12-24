@@ -592,9 +592,23 @@ function botTank(w, p, v, dt) {
     b.target = w.vehicles.filter(e => e.team !== p.team && e.kind === "tank" && dist(e, v) < 360 && w.time - e.born > 4 && canSee(eye, add(e, V(0, 2, 0))))
       .sort((a, c) => dist(a, v) - dist(c, v))[0];
     if (b.target !== old) { b.react = rand(0.8, 2); b.err = null; }
+    // Use the machine gun on a nearby plane when there is no tank to shoot, or while the cannon reloads.
+    const oldPlane = b.plane, free = !b.target || v.cool > (oldPlane ? 1 : 2);
+    b.plane = !free || v.mgAmmo <= 0 ? null : w.vehicles.filter(e => e.team !== p.team && e.kind === "plane" && !e.ground && dist(e, v) < v.spec.mg.botRange
+      && w.time - e.born > 4 && Math.asin((e.y - v.y) / dist(e, v)) < 0.42 && canSee(eye, e)).sort((a, c) => dist(a, v) - dist(c, v))[0] || null;
+    if (b.plane && b.plane !== oldPlane) { b.mgReact = rand(0.5, 1.2); b.mgErr = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null, home = Object.values(v.broken).some(Boolean);
-  if (e) {
+  const air = b.plane && !b.plane.dead ? b.plane : null;
+  i.weapon = air ? "mg" : "cannon";
+  if (air) {
+    // Aim ahead of the plane. The aim wanders, so bots miss a lot.
+    const d = dist(air, v), mg = v.spec.mg;
+    if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * mg.botMiss; b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
+    i.aim = add(add(air, air.Z, air.speed * d / mg.speed), b.mgErr);
+    b.mgReact -= dt;
+    i.fire = b.mgReact <= 0 && dot(gunDir(v), norm(sub(i.aim, add(v, V(0, 2.5, 0))))) > 0.998;
+  } else if (e) {
     const d = dist(e, v), t = d / v.spec.gun.speed;
     if (!b.err) { const s = 0.4 + d * 0.0075; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
     const facing = dot(norm(sub(v, e)), e.Z) > 0.6;
