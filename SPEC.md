@@ -30,18 +30,20 @@ Each step needs approval before it is built.
 - Also available when stopped in your base circle, or landed and stopped at your airfield: press Esc, then click "Change vehicle"
 - Not available in the field or in the air
 - The battle keeps going while it is open, and a parked vehicle can still be hit
-- 5 second wait after being destroyed (2 seconds for a Sherman)
+- 5 second wait after being destroyed
 - **Abandon tank:** 100 m or more from the middle of your base, press Esc and click "Abandon tank" to give it up and pick a new vehicle. It asks if you are sure first. The screen reminds you while you drive, and closer to base the button is grayed out and says how much farther to go. It costs no tickets, but you still wait for a new vehicle. An enemy who hit you in the last 15 seconds gets the kill.
 
 ## Vehicles
 **Tanks:** four tanks, all available from the start. They are the same except for what the table shows: 58 km/h, 76 mm cannon, 40 shells, machine gun with 1000 bullets, crew of 4. The gun adjusts for shell drop by itself. Bots get a random tank each time.
 
-| Tank | Special | Armor (front / side / rear) | Wait for a new one |
-|---|---|---|---|
-| Badger | All-round | 80 / 45 / 35 mm | 5 s |
-| Panzer IV | More armor, on the turret too | 100 / 60 / 45 mm | 5 s |
-| Sherman | Mass-produced, so it's ready sooner | 80 / 45 / 35 mm | 2 s |
-| T-34 | Shells that get through have a 40% chance to damage a third thing inside instead of two | 80 / 45 / 35 mm | 5 s |
+| Tank | Special | Armor (front / side / rear) |
+|---|---|---|
+| Badger | All-round | 80 / 45 / 35 mm |
+| Panzer IV | More armor, on the turret too | 100 / 60 / 45 mm |
+| Sherman | Second wind | 80 / 45 / 35 mm |
+| T-34 | Shells that get through have a 40% chance to damage a third thing inside instead of two | 80 / 45 / 35 mm |
+
+**Second wind (Sherman):** the first time a Sherman is destroyed, it comes back instantly, on the spot and fully repaired, but 25% worse: armor, speed, turning, cannon power, reload time, machine gun damage, ammo, and crew (3 instead of 4). It happens by itself, once per Sherman, and lasts until you get a new vehicle. The first time costs no tickets and doesn't count as a kill; the second is a normal loss. Abandoning skips it. Bots get it too.
 
 **Tank machine gun:** press 2 for the machine gun and 1 for the cannon. It sits beside the cannon, is good against planes, and can't get through tank armor. It can wear down a tank's tracks from the side: about 5 seconds of steady hits breaks them. An orange "Aim here" circle shows where to aim at a moving plane up to 700 m away. If there are none, the screen says so. The cannon keeps reloading while the machine gun is in use, and the machine gun still works if the cannon breaks. Bullets refill at base. Bot tanks use both: the cannon on tanks, and the machine gun on nearby planes when there is no tank to shoot or the cannon is reloading.
 

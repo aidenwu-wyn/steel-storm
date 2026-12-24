@@ -162,14 +162,12 @@ function atHome(v) {
 }
 // The vehicle menu is allowed at base, at the airfield, or with no vehicle. Never in the field.
 const canChange = p => !p.vehicle || atHome(p.vehicle);
-// Seconds until a player can have this vehicle. Some, like the Sherman, are ready sooner.
-const waitFor = (p, type) => Math.max(0, p.wait - CFG.battle.respawn + (CFG.vehicles[type].respawn ?? CFG.battle.respawn));
 function deploy(w, p, type) {
   const spec = CFG.vehicles[type];
   if (w.over) return { ok: false, reason: "The battle is over" };
   if (!spec) return { ok: false, reason: "Unknown vehicle" };
   if (!canChange(p)) return { ok: false, reason: "Return to base to change vehicle" };
-  if (waitFor(p, type) > 0) return { ok: false, reason: "Not ready yet" };
+  if (p.wait > 0) return { ok: false, reason: "Not ready yet" };
   if (p.vehicle) w.vehicles = w.vehicles.filter(v => v !== p.vehicle);
   const tank = spec.kind === "tank", home = tank ? BASES[p.team] : FIELDS[p.team], fw = p.team ? -1 : 1;
   const slots = tank ? [-30, -18, -6, 6, 18, 30].map(x => V(home.x + x, 0, home.z + 22 * fw))
@@ -203,8 +201,22 @@ const say = (w, p, text, good) => { if (p && !p.bot) w.events.push({ type: "mess
 function feelHit(w, v, shot, hurt) {
   if (!v.player.bot) w.events.push({ type: "hurt", to: v.player.id, angle: Math.atan2(-shot.v.x, -shot.v.z), hurt });
 }
-function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
+// Second wind (Sherman): the first time it is destroyed it comes straight back on the spot, but weaker until it is replaced.
+function weaker(spec, k) { // k: how much worse, such as 0.25
+  const less = 1 - k, armor = {};
+  for (const side in spec.armor) armor[side] = spec.armor[side] * less;
+  return { ...spec, armor, speed: spec.speed * less, reverse: spec.reverse * less, accel: spec.accel * less, turn: spec.turn * less, turretTurn: spec.turretTurn * less, crew: Math.round(spec.crew * less),
+    gun: { ...spec.gun, pen: spec.gun.pen * less, ammo: Math.round(spec.gun.ammo * less), reload: spec.gun.reload * (1 + k) },
+    mg: { ...spec.mg, damage: spec.mg.damage * less, trackDamage: spec.mg.trackDamage * less, ammo: Math.round(spec.mg.ammo * less) } };
+}
+function secondWind(w, v, by) {
+  const s = v.spec = weaker(v.spec, v.spec.secondWind);
+  Object.assign(v, { revived: true, speed: 0, cool: 0, mgCool: 0, ammo: s.gun.ammo, mgAmmo: s.mg.ammo, crew: s.crew, heal: 0, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
+  w.events.push({ type: "secondWind", x: v.x, y: v.y + 1, z: v.z, id: v.id, to: v.player.id, by: by ? by.id : 0, name: v.player.name, team: v.team });
+}
+function destroy(w, v, by, how, free = false) { // free: costs the team no tickets, and there is no second wind
   if (v.dead) return;
+  if (v.spec.secondWind && !v.revived && !free) return secondWind(w, v, by);
   v.dead = true;
   const p = v.player;
   if (!by && w.time - v.hitTime < 15) by = v.hitBy;
@@ -240,7 +252,8 @@ function penetrate(w, v, side, by, extraHit = 0) {
   const table = { front: ["crew", "crew", "gun", "engine"], side: ["crew", "crew", "ammo", "engine", "gun"], rear: ["engine", "engine", "crew", "ammo"],
     top: ["engine", "crew", "gun"], turret: ["crew", "crew", "gun", "ammo"] }[side];
   const hits = Math.random() < extraHit ? 3 : 2;
-  for (let i = 0; i < hits && !v.dead; i++) {
+  const spec = v.spec; // changes if the tank gets a second wind, and then this shell is done
+  for (let i = 0; i < hits && !v.dead && v.spec === spec; i++) {
     const what = pick(table);
     if (what === "crew") loseCrew(w, v, Math.random() < 0.3 ? 2 : 1, by);
     else if (what === "ammo") { if (Math.random() < 0.4) { say(w, by, "Ammo rack hit!", true); destroy(w, v, by); } else hurtPart(w, v, "gun", 50, by); }
@@ -706,7 +719,7 @@ function step(w, dt) {
     if (!p.bot) continue;
     if (!p.vehicle) {
       p.next = p.next || (CFG.vehicles[p.bot].kind === "plane" ? p.bot : pick(TANKS));
-      if (waitFor(p, p.next) <= 0) { deploy(w, p, p.next); p.next = null; }
+      if (p.wait <= 0) { deploy(w, p, p.next); p.next = null; }
     }
     else if (p.vehicle.kind === "tank") botTank(w, p, p.vehicle, dt); else botPlane(w, p, p.vehicle, dt);
   }
@@ -732,7 +745,7 @@ function step(w, dt) {
   if (w.tickets[0] <= 0 || w.tickets[1] <= 0 || w.time > CFG.battle.maxTime) w.over = { winner: w.tickets[0] === w.tickets[1] ? -1 : w.tickets[0] > w.tickets[1] ? 0 : 1 };
 }
 
-globalThis.Sim = { createWorld, addPlayer, addBots, deploy, waitFor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map: { HALF, BASES, FIELDS, POINTS, houses, rocks, trees }, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 if (typeof module !== "undefined") module.exports = globalThis.Sim;
 })();

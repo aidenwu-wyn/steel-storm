@@ -20,16 +20,16 @@ globalThis.CONFIG = {
   vehicles: {
     // Tanks copy everything from TANK above, then change what makes them special.
     medium: { ...TANK, name: "Badger", role: "Medium tank", about: "A solid all-round tank.",
-      stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal", "New one in": "5 seconds" } },
+      stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal" } },
     panzer: { ...TANK, name: "Panzer IV", role: "Armored tank", about: "The thickest armor.", paint: { body: "#77766a", second: "#4b4a40", pattern: "plain" },
-      stats: { Armor: "100 mm front, 60 mm side", Damage: "Normal", "New one in": "5 seconds" },
+      stats: { Armor: "100 mm front, 60 mm side", Damage: "Normal" },
       armor: { front: 100, side: 60, rear: 45, top: 20, turretFront: 105, turretSide: 70, turretRear: 50 } },
-    // respawn: seconds to wait for this vehicle after losing one, instead of the usual time
-    sherman: { ...TANK, name: "Sherman", role: "Mass-produced tank", about: "Quick to replace.", paint: { body: "#6b6b3f", second: "#474a2c", pattern: "plain" }, respawn: 2,
-      stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal", "New one in": "2 seconds" } },
+    // secondWind: the first time it is destroyed it comes straight back on the spot, with its stats this much worse (0.25 is 25%)
+    sherman: { ...TANK, name: "Sherman", role: "Mass-produced tank", about: "Destroy it once and it comes right back.", paint: { body: "#6b6b3f", second: "#474a2c", pattern: "plain" }, secondWind: 0.25,
+      stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal", "Second wind": "Once, 25% weaker" } },
     // extraHit: chance that a shell which gets through armor breaks one more thing inside (normally it is two)
     t34: { ...TANK, name: "T-34", role: "Hard-hitting tank", about: "Shells do a bit more damage.", paint: { body: "#4a6640", second: "#2f4029", pattern: "plain" },
-      stats: { Armor: "80 mm front, 45 mm side", Damage: "A bit more", "New one in": "5 seconds" }, gun: { ...TANK.gun, extraHit: 0.4 } },
+      stats: { Armor: "80 mm front, 45 mm side", Damage: "A bit more" }, gun: { ...TANK.gun, extraHit: 0.4 } },
     fighter: {
       kind: "plane", name: "Kestrel", role: "Fighter",
       about: "Fast and nimble. Land at your airfield to rearm.",

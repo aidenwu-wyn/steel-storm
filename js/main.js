@@ -54,7 +54,7 @@ function refreshScreens() {
   const ok = Sim.canChange(me);
   if (mode === "menu") {
     if (!ok) return show("paused"); // no longer at base
-    const wait = Sim.waitFor(me, choice);
+    const wait = me.wait;
     $("deploy").disabled = wait > 0; $("deploy").textContent = wait > 0 ? `Ready in ${Math.ceil(wait)}` : "Deploy";
     $("back").hidden = !me.vehicle;
     $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : "Pick a vehicle to join the battle.";
@@ -66,7 +66,7 @@ function refreshScreens() {
     if (!far) askAbandon = false;
     const tank = !!me.vehicle && me.vehicle.kind === "tank";
     $("abandon").hidden = !tank || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
-    $("abandonText").textContent = `Abandon your tank? You will wait up to ${CONFIG.battle.respawn} seconds for a new vehicle.`;
+    $("abandonText").textContent = `Abandon your tank? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
     if (far) $("changeNote").textContent += " Or you can abandon your tank.";
     else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }
@@ -184,6 +184,11 @@ function handle(e) {
     if (e.by === me.id) { message("Enemy destroyed! +100", true); tone(440, 880, 0.3, 0.16); }
     if (e.victim === me.id) setTimeout(() => { if (!me.vehicle && !world.over && mode !== "title") show("menu"); }, 1300);
   }
+  if (e.type === "secondWind") {
+    feed.unshift({ text: `${e.name} got a second wind`, team: e.team, life: 7 }); feed.length = Math.min(feed.length, 5); noise(1.1, 380, 0.7 * loud); shake = Math.max(shake, 1.2 * loud);
+    if (e.to === me.id) { message("Second wind! You're back, but 25% weaker", true); tone(330, 990, 0.5, 0.18); }
+    if (e.by === me.id) message("They got a second wind! Hit them again", false);
+  }
   if (e.type === "blast") { noise(0.4 + e.size * 0.15, 500, Math.min(0.6, 0.2 * e.size) * loud); shake = Math.max(shake, e.size * 0.3 * loud); }
   if (e.type === "cannon") { noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
   if (e.type === "mg") noise(0.05, 2200, 0.13 * loud);
@@ -274,7 +279,8 @@ function tankHud(v) {
     if (!planes.length) text("No enemy planes in range", x, y + 62, 16, "#ffc861", "center");
   }
   if (!mg && v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
-  parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
+  const wind = v.spec.secondWind ? [v.revived ? ["Second wind used: 25% weaker", "#ffc861"] : ["Second wind ready", "#b9f07c"]] : [];
+  parts(v, [...wind, `${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
     [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
   if (v.repairing) text("Repairing...", x, H * 0.6, 24, "#ffc861", "center");
   else if (Object.values(v.broken).some(Boolean)) text("Stop and hold F to repair", x, H * 0.6, 22, "#ffc861", "center");
