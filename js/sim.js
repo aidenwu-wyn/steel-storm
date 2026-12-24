@@ -273,6 +273,10 @@ function strike(w, s, v, hit, at) {
   feelHit(w, v, s, r.result === "through" || trackHit);
   if (s.kind === "bullet") {
     w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: r.result === "through" });
+    // Remind tank players now and then that bullets can't hurt tanks.
+    if (r.result !== "through" && by && by.vehicle && by.vehicle.weapon === "mg" && w.time >= (by.mgHint || 0)) {
+      by.mgHint = w.time + 6; say(w, by, "Armor blocks bullets. Press 1 for the cannon", false);
+    }
     if (r.result === "through") hurtPart(w, v, r.side === "rear" || Math.random() < 0.5 ? "engine" : pick(["gun", "tracks"]), 5, by);
     return true;
   }

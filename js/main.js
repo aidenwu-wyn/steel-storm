@@ -137,7 +137,7 @@ function readInput() {
 
 // ---------- Camera ----------
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
-const isTarget = (o, v) => o.kind === "plane" && !o.ground && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 520;
+const isTarget = (o, v) => o.kind === "plane" && !o.ground && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
 const leadPoint = (o, v) => add(o, o.Z, o.speed * dist(o, v) / v.spec.mg.speed);
 function moveCamera(dt) {
   const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus;
@@ -262,7 +262,14 @@ function tankHud(v) {
   hit.y -= CONFIG.gravity * d * d / (2 * Sim.tankGun(v).speed ** 2);
   const p = View.project(hit); if (p.front) ring(p.x, p.y, 9, !mg && v.broken.gun ? "#ff7657" : ready ? "#b9f07c" : "#ffc861", 3);
   // Put the crosshair on the orange circle to hit a moving plane
-  if (mg) for (const o of world.vehicles) if (isTarget(o, v)) { const q = View.project(leadPoint(o, v)); if (q.front) ring(q.x, q.y, 8, "#ffc861"); }
+  if (mg) {
+    const planes = world.vehicles.filter(o => isTarget(o, v));
+    for (const o of planes) {
+      const q = View.project(leadPoint(o, v)); if (!q.front) continue;
+      ring(q.x, q.y, 14, "rgba(15,20,24,.6)", 7); ring(q.x, q.y, 14, "#ff9d2e", 4); text("Aim here", q.x, q.y + 32, 15, "#ff9d2e", "center");
+    }
+    if (!planes.length) text("No enemy planes in range", x, y + 62, 16, "#ffc861", "center");
+  }
   if (!mg && v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
   parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
     [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
