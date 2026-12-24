@@ -63,9 +63,11 @@ function refreshScreens() {
     $("changeNote").textContent = ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : "To change vehicle, land at your airfield and stop.";
     const far = Sim.canAbandon(world, me);
     if (!far) askAbandon = false;
-    $("abandon").hidden = !far || askAbandon; $("abandonAsk").hidden = !askAbandon;
+    const tank = !!me.vehicle && me.vehicle.kind === "tank";
+    $("abandon").hidden = !tank || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
     $("abandonText").textContent = `Abandon your tank? It costs your team ${CONFIG.battle.lossCost} tickets.`;
     if (far) $("changeNote").textContent += " Or you can abandon your tank.";
+    else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }
 }
 function play() { show("play"); grabMouse(); }
@@ -276,6 +278,7 @@ function tankHud(v) {
   if (v.repairing) text("Repairing...", x, H * 0.6, 24, "#ffc861", "center");
   else if (Object.values(v.broken).some(Boolean)) text("Stop and hold F to repair", x, H * 0.6, 22, "#ffc861", "center");
   if (home) text("At base: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
+  else if (Sim.canAbandon(world, me)) text("Far from base: press Esc to abandon tank", x, H - 26, 20, "#f3f1e7", "center");
 }
 function planeHud(v) {
   ring(W / 2, H / 2, 13, "#f3f1e7"); ctx.fillStyle = "#f3f1e7"; ctx.fillRect(W / 2 - 1.5, H / 2 - 1.5, 3, 3);
