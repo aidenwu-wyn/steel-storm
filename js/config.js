@@ -7,10 +7,12 @@ globalThis.CONFIG = {
     medium: {
       kind: "tank", name: "Badger", role: "Medium tank",
       about: "Strong front armor. Hit enemies from the side.",
-      stats: { Speed: "58 km/h", Armor: "80 mm front, 45 mm side", Weapon: "76 mm cannon" },
+      stats: { Speed: "58 km/h", Armor: "80 mm front, 45 mm side", Weapon: "76 mm cannon, machine gun" },
       speed: 16, reverse: 6, accel: 6, turn: 0.95, turretTurn: 1.0, crew: 4,
       armor: { front: 80, side: 45, rear: 35, top: 20, turretFront: 90, turretSide: 55, turretRear: 40 },
       gun: { speed: 330, pen: 122, penLoss: 0.04, reload: 4.5, ammo: 40 },
+      // Machine gun: great against planes, but it can't get through tank armor. spread: how much the bullets scatter.
+      mg: { speed: 430, pen: 15, delay: 0.09, ammo: 1000, damage: 10, spread: 0.004 },
     },
     fighter: {
       kind: "plane", name: "Kestrel", role: "Fighter",
@@ -23,8 +25,8 @@ globalThis.CONFIG = {
       // Dodge roll: how long it takes, how long to wait between rolls, how fast it slides sideways,
       // and the distances (nearest, farthest) at which it shakes off a chasing missile.
       dodge: { time: 0.8, wait: 4, slide: 45, shake: [35, 230] },
-      // cone: how close the cursor must be to the enemy. turn: how sharply the missile can chase.
-      missiles: 4, missile: { lockTime: 1, range: 650, cone: 0.06, speed: 210, turn: 0.25, life: 6 },
+      // wait: seconds between missiles. cone: how close the cursor must be to the enemy. turn: how sharply the missile can chase.
+      missiles: 4, missile: { wait: 2, lockTime: 1, range: 650, cone: 0.06, speed: 210, turn: 0.25, life: 6 },
     },
   },
 };

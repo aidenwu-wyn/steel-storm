@@ -140,7 +140,7 @@ function createWorld() {
   return { time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(),
     tickets: [CFG.battle.tickets, CFG.battle.tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0] };
 }
-const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, repair: false });
+const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, repair: false, weapon: "cannon" });
 function addPlayer(w, { name, team, bot = null }) {
   const p = { id: w.nextId++, name, team, bot, vehicle: null, wait: 0, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} };
   w.players.push(p);
@@ -174,8 +174,8 @@ function deploy(w, p, type) {
   const s = slots.reduce((a, b) => room(b) > room(a) + 0.1 ? b : a);
   const v = { id: w.nextId++, type, spec, kind: spec.kind, player: p, team: p.team, x: s.x, y: height(s.x, s.z) + (tank ? 0 : 1.6), z: s.z,
     yaw: home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
-  if (tank) Object.assign(v, { turret: 0, gun: 0, crew: spec.crew, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
-  else Object.assign(v, { ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, missiles: spec.missiles, missileKey: false, lock: null, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
+  if (tank) Object.assign(v, { turret: 0, gun: 0, weapon: "cannon", mgAmmo: spec.mg.ammo, mgCool: 0, crew: spec.crew, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
+  else Object.assign(v, { ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, missiles: spec.missiles, missileKey: false, missileWait: 0, lock: null, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
   axes(v); p.vehicle = v; p.input = emptyInput(); p.brain = {};
   w.vehicles.push(v);
   return { ok: true };
@@ -319,18 +319,20 @@ function stepTank(w, v, dt) {
   });
   v.x = clamp(v.x, -HALF + 10, HALF - 10); v.z = clamp(v.z, -HALF + 10, HALF - 10); v.y = height(v.x, v.z);
   axes(v);
+  v.weapon = i.weapon === "mg" ? "mg" : "cannon";
   if (i.aim) {
     const pivot = add(v, toWorld(v, V(0, 2.5, 0))), to = sub(i.aim, pivot), d = Math.max(5, len(to));
-    // Raise the gun a little to make up for the shell dropping on the way.
-    const up = Math.atan2(to.y, Math.hypot(to.x, to.z)) + G * d / (2 * sp.gun.speed ** 2), yaw = Math.atan2(to.x, to.z);
+    // Raise the gun a little to make up for the shell or bullet dropping on the way.
+    const up = Math.atan2(to.y, Math.hypot(to.x, to.z)) + G * d / (2 * tankGun(v).speed ** 2), yaw = Math.atan2(to.x, to.z);
     const l = toLocal(v, V(Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)));
     const ty = Math.atan2(l.x, l.z), tp = clamp(Math.asin(clamp(l.y, -1, 1)), -0.17, 0.4), turn = sp.turretTurn * dt;
     v.turret = wrap(v.turret + clamp(wrap(ty - v.turret), -turn, turn)); v.gun = toward(v.gun, tp, 0.6 * dt);
     v.onTarget = Math.abs(wrap(ty - v.turret)) + Math.abs(tp - v.gun) < 0.006;
   }
-  v.cool -= dt;
-  if (i.fire && v.cool <= 0 && v.ammo > 0 && !v.repairing) {
-    if (v.broken.gun) { if (v.cool < -0.0) { say(w, v.player, "Gun broken! Stop and hold F to repair", false); v.cool = 1; } }
+  v.cool -= dt; v.mgCool -= dt; // the cannon keeps reloading while the machine gun is in use
+  if (v.weapon === "mg") { if (i.fire && v.mgCool <= 0 && !v.repairing) fireTankMg(w, v); }
+  else if (i.fire && v.cool <= 0 && v.ammo > 0 && !v.repairing) {
+    if (v.broken.gun) { if (v.cool < -0.0) { say(w, v.player, "Cannon broken! Hold F to repair, or press 2", false); v.cool = 1; } }
     else {
       const dir = gunDir(v), from = add(v, toWorld(v, V(0, 2.5, 0)));
       w.shells.push({ id: w.nextId++, kind: "shell", ...add(from, dir, 1.7), v: V(dir.x * sp.gun.speed, dir.y * sp.gun.speed, dir.z * sp.gun.speed),
@@ -340,9 +342,22 @@ function stepTank(w, v, dt) {
     }
   }
   if (atHome(v)) {
-    v.ammo = sp.gun.ammo; repair(v, 15 * dt);
+    v.ammo = sp.gun.ammo; v.mgAmmo = sp.mg.ammo; repair(v, 15 * dt);
     if (v.crew < sp.crew && (v.heal = (v.heal || 0) + dt) > 6) { v.crew++; v.heal = 0; }
   }
+}
+// The stats of the weapon a tank is using now.
+const tankGun = v => v.weapon === "mg" ? v.spec.mg : v.spec.gun;
+// The machine gun sits beside the cannon and turns with it. It still works when the cannon is broken.
+function fireTankMg(w, v) {
+  const mg = v.spec.mg;
+  if (v.mgAmmo <= 0) { say(w, v.player, "Out of bullets. Return to base for more", false); v.mgCool = 1; return; }
+  const dir = gunDir(v), side = toWorld(v, V(Math.cos(v.turret), 0, -Math.sin(v.turret)));
+  const from = add(add(v, toWorld(v, V(0, 2.6, 0))), side, -0.42);
+  const aim = norm(V(dir.x + rand(-mg.spread, mg.spread), dir.y + rand(-mg.spread, mg.spread), dir.z + rand(-mg.spread, mg.spread)));
+  fireBullet(w, v.player, v.team, add(from, dir, 1.7), aim, mg.speed, mg);
+  v.mgAmmo--; v.mgCool = mg.delay;
+  w.events.push({ type: "mg", ...add(from, dir, 3), id: v.id, flash: true });
 }
 const gunDir = v => toWorld(v, V(Math.sin(v.turret) * Math.cos(v.gun), Math.sin(v.gun), Math.cos(v.turret) * Math.cos(v.gun)));
 
@@ -407,11 +422,13 @@ function stepPlane(w, v, dt) {
   }
   stepDodge(w, v, dt);
   stepLock(w, v, dt);
+  v.missileWait = Math.max(0, v.missileWait - dt);
   if (i.missile && !v.missileKey && !v.ground) {
     if (v.missiles <= 0) say(w, v.player, "No missiles left. Land at your airfield for more", false);
+    else if (v.missileWait > 0) say(w, v.player, `Next missile ready in ${Math.ceil(v.missileWait)}`, false);
     else if (!v.lock || !v.lock.ready) say(w, v.player, "No lock. Hold the cursor over an enemy", false);
     else {
-      v.missiles--;
+      v.missiles--; v.missileWait = sp.missile.wait;
       const speed = v.speed + 30;
       w.missiles.push({ id: w.nextId++, ...add(v, v.Y, -1.5), v: V(v.Z.x * speed, v.Z.y * speed, v.Z.z * speed), speed,
         by: v.player, team: v.team, target: v.lock.target, spec: sp.missile, life: sp.missile.life });
@@ -681,7 +698,7 @@ function step(w, dt) {
   if (w.tickets[0] <= 0 || w.tickets[1] <= 0 || w.time > CFG.battle.maxTime) w.over = { winner: w.tickets[0] === w.tickets[1] ? -1 : w.tickets[0] > w.tickets[1] ? 0 : 1 };
 }
 
-globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, step, height, canSee, raycast, gunDir, toWorld, armorCheck, vehicleHit, strike, axes,
+globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map: { HALF, BASES, FIELDS, POINTS, houses, rocks, trees }, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 if (typeof module !== "undefined") module.exports = globalThis.Sim;
 })();

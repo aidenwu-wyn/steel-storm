@@ -33,11 +33,13 @@ Each step needs approval before it is built.
 - 5 second wait after being destroyed
 
 ## Vehicles
-**Badger (medium tank):** 58 km/h, 76 mm cannon, 40 shells, crew of 4. Armor is 80 mm front, 45 mm side, 35 mm rear. The gun adjusts for shell drop by itself.
+**Badger (medium tank):** 58 km/h, 76 mm cannon, 40 shells, machine gun with 1000 bullets, crew of 4. Armor is 80 mm front, 45 mm side, 35 mm rear. The gun adjusts for shell drop by itself.
+
+**Tank machine gun:** press 2 for the machine gun and 1 for the cannon. It sits beside the cannon, is good against planes, and can't get through tank armor. An orange circle shows where to aim at a moving plane. The cannon keeps reloading while the machine gun is in use, and the machine gun still works if the cannon breaks. Bullets refill at base. Bot tanks only use their cannon for now.
 
 **Kestrel (fighter):** 290 km/h, machine guns, 4 lock-on missiles. It can stall and crash. Landing and stopping at the airfield repairs and rearms it.
 
-**Missiles (planes):** hold the cursor over an enemy plane or tank for 1 second to lock on (650 m range, with a clear view), then press F. Each missile needs its own lock. One hit destroys a plane; a healthy tank takes two. Bot pilots use them too.
+**Missiles (planes):** hold the cursor over an enemy plane or tank for 1 second to lock on (650 m range, with a clear view), then press F. Each missile needs its own lock, and there is a 2 second cooldown between missiles. One hit destroys a plane; a healthy tank takes two. Bot pilots use them too.
 
 **Dodge roll (planes):** Space does a full barrel roll that slides sideways and shakes off missiles 35 to 230 m away. It then needs 4 seconds. A or D picks the side. A well-timed hard turn can also dodge a missile. Bot pilots roll away from about a third of missiles.
 
@@ -57,6 +59,7 @@ Each step needs approval before it is built.
 |---|---|---|
 | Move | WASD | Mouse steers, W/S changes power |
 | Shoot | Left click, right click to zoom | Left click for guns, F for a locked missile |
+| Switch weapon | 1 for cannon, 2 for machine gun | |
 | Dodge | | Space to roll |
 | Boost | | Hold left Shift |
 | Repair | Stop and hold F | Land at your airfield and stop |

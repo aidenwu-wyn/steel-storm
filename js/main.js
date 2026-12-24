@@ -35,7 +35,7 @@ function tone(from, to, length, volume) {
 }
 
 // ---------- Screens and the vehicle menu ----------
-const HELP = [["W A S D", "Drive the tank"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire"], ["Right click", "Zoom in (tank)"], ["F (hold)", "Repair while stopped (tank)"],
+const HELP = [["W A S D", "Drive the tank"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire"], ["1 / 2", "Cannon / machine gun (tank)"], ["Right click", "Zoom in (tank)"], ["F (hold)", "Repair while stopped (tank)"],
   ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["M", "Mute"]];
 $("help").innerHTML = $("help2").innerHTML = HELP.map(([k, t]) => `<div><b>${k}</b><span>${t}</span></div>`).join("");
 $("cards").innerHTML = Object.entries(CONFIG.vehicles).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${v.name}</h2>${v.role}<br>${v.about}
@@ -94,6 +94,10 @@ addEventListener("keydown", e => {
   if (mode === "play" && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
   if (e.code === "KeyM" && !e.repeat) muted = !muted;
   if (e.code === "Escape" && mode === "play") show("paused");
+  if (mode === "play" && !e.repeat) {
+    if (e.code === "Digit1" || e.code === "Numpad1") pickWeapon("cannon");
+    if (e.code === "Digit2" || e.code === "Numpad2") pickWeapon("mg");
+  }
   if (mode === "play") keys[e.code] = true;
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
@@ -108,6 +112,11 @@ addEventListener("mousemove", e => {
   const plane = me.vehicle && me.vehicle.kind === "plane";
   look.pitch = clamp(look.pitch - clamp(e.movementY, -200, 200) * s, plane ? -1.2 : -0.7, plane ? 1.2 : 0.4);
 });
+function pickWeapon(weapon) {
+  const v = me.vehicle;
+  if (!v || v.kind !== "tank" || me.input.weapon === weapon) return;
+  me.input.weapon = weapon; tone(700, 420, 0.07, 0.08);
+}
 const lookDir = () => V(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch));
 function readInput() {
   const v = me.vehicle, i = me.input, on = mode === "play", k = (a, b) => on && (keys[a] || keys[b]) ? 1 : 0;
@@ -118,6 +127,9 @@ function readInput() {
 }
 
 // ---------- Camera ----------
+// Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
+const isTarget = (o, v) => o.kind === "plane" && !o.ground && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 520;
+const leadPoint = (o, v) => add(o, o.Z, o.speed * dist(o, v) / v.spec.mg.speed);
 function moveCamera(dt) {
   const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus;
   if (!v) {
@@ -137,6 +149,15 @@ function moveCamera(dt) {
   if (v && v.kind === "tank") {
     const skip = zoom ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
+    // With the machine gun, line the bullets up with the crosshair at the distance of the plane being aimed at.
+    if (v.weapon === "mg") {
+      let far = aimAt.sky ? 400 : Infinity, near = 0.25;
+      for (const o of world.vehicles) if (isTarget(o, v)) {
+        const to = sub(leadPoint(o, v), pos), angle = Math.acos(clamp(dot(norm(to), dir), -1, 1));
+        if (angle < near) { near = angle; far = Math.hypot(to.x, to.y, to.z); }
+      }
+      if (far < aimAt.range + skip) Object.assign(aimAt, add(pos, dir, far));
+    }
   }
 }
 
@@ -215,7 +236,7 @@ function drawHud(dt) {
 }
 function parts(v, extra) {
   const list = Object.entries(v.parts), y = H - 34 - list.length * 21;
-  extra.forEach((s, i) => text(s, 20, y - 12 - (extra.length - 1 - i) * 25, 21, "#f3f1e7"));
+  extra.forEach((s, i) => { const [label, color] = [].concat(s); text(label, 20, y - 12 - (extra.length - 1 - i) * 25, 21, color || "#f3f1e7"); });
   list.forEach(([k, h], i) => {
     const c = v.broken[k] ? "#ff7657" : h < 50 ? "#ffc861" : "#b9d98a";
     text(k[0].toUpperCase() + k.slice(1), 20, y + 16 + i * 21, 16, c); ctx.fillStyle = "rgba(20,28,33,.6)"; ctx.fillRect(82, y + 6 + i * 21, 100, 9); ctx.fillStyle = c; ctx.fillRect(82, y + 6 + i * 21, h, 9);
@@ -223,16 +244,19 @@ function parts(v, extra) {
   });
 }
 function tankHud(v) {
-  const x = W / 2, y = H / 2;
+  const x = W / 2, y = H / 2, mg = v.weapon === "mg", ready = mg ? v.mgAmmo > 0 : v.cool <= 0;
   ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
   for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { ctx.moveTo(x + a * 6, y + b * 6); ctx.lineTo(x + a * (zoom ? 60 : 16), y + b * (zoom ? 60 : 16)); } ctx.stroke();
   if (aimAt && !aimAt.sky) text(`${Math.round(aimAt.range)} m`, x + 24, y + 30, 15, "#f3f1e7", "left", false);
   // Circle: where the gun is really pointing
   const from = add(v, Sim.toWorld(v, V(0, 2.5, 0))), d = aimAt ? Math.max(20, dist(aimAt, from)) : 300, g = Sim.gunDir(v), hit = add(from, g, d);
-  hit.y -= CONFIG.gravity * d * d / (2 * v.spec.gun.speed ** 2);
-  const p = View.project(hit); if (p.front) ring(p.x, p.y, 9, v.broken.gun ? "#ff7657" : v.cool > 0 ? "#ffc861" : "#b9f07c", 3);
-  if (v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
-  parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Shells ${v.ammo}   Crew ${v.crew} / ${v.spec.crew}`]);
+  hit.y -= CONFIG.gravity * d * d / (2 * Sim.tankGun(v).speed ** 2);
+  const p = View.project(hit); if (p.front) ring(p.x, p.y, 9, !mg && v.broken.gun ? "#ff7657" : ready ? "#b9f07c" : "#ffc861", 3);
+  // Put the crosshair on the orange circle to hit a moving plane
+  if (mg) for (const o of world.vehicles) if (isTarget(o, v)) { const q = View.project(leadPoint(o, v)); if (q.front) ring(q.x, q.y, 8, "#ffc861"); }
+  if (!mg && v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
+  parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
+    [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
   if (v.repairing) text("Repairing...", x, H * 0.6, 24, "#ffc861", "center");
   else if (Object.values(v.broken).some(Boolean)) text("Stop and hold F to repair", x, H * 0.6, 22, "#ffc861", "center");
   if (home) text("At base: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
@@ -251,11 +275,11 @@ function planeHud(v) {
       const done = clamp(v.lock.time / v.spec.missile.lockTime, 0, 1), r = 46 - 22 * done, c = v.lock.ready ? "#ff5a3c" : "#ffc861";
       ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); // four corners that close in as the lock builds
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(p.x + a * r, p.y + b * (r - 10)); ctx.lineTo(p.x + a * r, p.y + b * r); ctx.lineTo(p.x + a * (r - 10), p.y + b * r); } ctx.stroke();
-      text(v.lock.ready ? "Locked: press F" : "Locking...", p.x, p.y + r + 22, 18, c, "center");
+      text(v.lock.ready ? (v.missileWait > 0 ? `Locked: ready in ${Math.ceil(v.missileWait)}` : "Locked: press F") : "Locking...", p.x, p.y + r + 22, 18, c, "center");
     }
   }
   const alt = Math.max(0, v.y - 1.6 - Sim.height(v.x, v.z));
-  parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, `Bullets ${v.ammo}   Missiles ${v.missiles}`, v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
+  parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
     v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : "Boost ready"]);
   const threat = Math.min(...world.missiles.filter(m => m.target === v).map(m => dist(m, v))); // no missiles gives Infinity
   if (threat < Infinity) text(threat < v.spec.dodge.shake[1] ? (v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");

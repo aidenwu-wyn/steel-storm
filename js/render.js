@@ -102,6 +102,7 @@ function tankModel(team) {
   box(turret, 0.08, 0.4, 1.1, 1.28, 0, -0.3, mark); box(turret, 0.08, 0.4, 1.1, -1.28, 0, -0.3, mark);
   const gun = new T.Group(); turret.add(gun); box(gun, 1.1, 0.7, 0.5, 0, 0, 1.35, body);
   const barrel = tube(gun, 0.13, 0.17, 3.9, 0, 0, 3.3, M.steel); tube(gun, 0.22, 0.22, 0.5, 0, 0, 5.1, M.steel);
+  tube(gun, 0.06, 0.06, 1.7, -0.42, 0.1, 2.1, M.steel); // machine gun
   return { g, turret, gun, barrel, kick: 0 };
 }
 function planeModel(team) {
@@ -173,6 +174,7 @@ function event(e) {
   if (e.type === "blast") blast(e.x, e.y, e.z, e.size);
   if (e.type === "destroyed") blast(e.x, e.y, e.z, 3.4);
   if (e.type === "cannon") { const m = models.get(e.id); if (m) m.kick = 0.8; for (let i = 0; i < 7; i++) puff(e.x + rnd(0.4), e.y + rnd(0.4), e.z + rnd(0.4), i < 3 ? 0xffd36b : 0xc9c4b6, 0.7, i < 3 ? 0.12 : 0.9, 0.8, rnd(2), 0, rnd(2)); }
+  if (e.type === "mg" && e.flash) puff(e.x, e.y, e.z, 0xffd36b, 0.2, 0.05);
   if (e.type === "spark" || e.type === "bounce") for (let i = 0; i < (e.type === "bounce" ? 9 : 2); i++) puff(e.x, e.y, e.z, e.hit === undefined && e.type === "spark" ? 0xa79a78 : 0xffe08a, 0.28, 0.3, 0, rnd(9), Math.random() * 8, rnd(9));
   if (e.type === "tree") falling.push({ n: e.n, yaw: e.yaw, tilt: 0 });
 }
