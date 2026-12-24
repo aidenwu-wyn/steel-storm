@@ -1,0 +1,212 @@
+"use strict";
+// Draws the 3D world. It only reads the game state and never changes the rules.
+(function () {
+const T = THREE, { map, height, vec } = Sim;
+const TEAM = [0x3f7fc4, 0xc8452f];
+let renderer, scene, camera, sun, treeMesh, leafMesh, flags = [];
+const models = new Map(), shellMeshes = new Map(), missileMeshes = new Map();
+let puffs = [], puffMesh, falling = [];
+const mat = (color, extra) => new T.MeshLambertMaterial({ color, ...extra });
+const M = {}, dummy = new T.Object3D(), tint = new T.Color();
+
+function box(parent, w, h, d, x, y, z, material) {
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+function tube(parent, r1, r2, l, x, y, z, material, axis = "z") {
+  const m = new T.Mesh(new T.CylinderGeometry(r1, r2, l, 12), material);
+  if (axis === "z") m.rotation.x = Math.PI / 2; if (axis === "x") m.rotation.z = Math.PI / 2;
+  m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+}
+function init(canvas) {
+  renderer = new T.WebGLRenderer({ canvas, antialias: true });
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  scene = new T.Scene(); scene.background = new T.Color(0xa9c6d6); scene.fog = new T.Fog(0xa9c6d6, 350, 1500);
+  camera = new T.PerspectiveCamera(65, 1, 0.5, 2600);
+  scene.add(new T.HemisphereLight(0xdcecf5, 0x6d6a4a, 1.7));
+  sun = new T.DirectionalLight(0xfff0d0, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 500 });
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
+  Object.assign(M, { steel: mat(0x2e3130), track: mat(0x37342e), wood: mat(0x6b4f35), wall: mat(0xd8c9a8), wall2: mat(0xb98f6b), roof: mat(0x8e4632),
+    rock: mat(0x86857c, { flatShading: true }), road: mat(0x77756c), paint: mat(0xe9e6da), glass: mat(0x9fd0e2), leaf: mat(0x4c6f37, { flatShading: true }),
+    bodies: [mat(0x5f7556), mat(0x8a7a50)], planes: [mat(0x748a96), mat(0x8f7d57)], teams: TEAM.map(c => mat(c)), prop: mat(0xdedede, { transparent: true, opacity: 0.25 }) });
+  buildGround(); buildScenery(); buildPuffs(); resize();
+}
+function buildGround() {
+  const size = 3000, n = 250, g = new T.PlaneGeometry(size, size, n, n); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, colors = [], c = new T.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), h = height(x, z); p.setY(i, h);
+    const slope = Math.abs(height(x + 6, z) - h) + Math.abs(height(x, z + 6) - h), v = Math.sin(x * 0.11) * Math.sin(z * 0.13 + x * 0.03);
+    c.set(0x82954f).lerp(tint.set(0xb3a869), Math.min(1, h / 26 + v * 0.18 + 0.1)).lerp(tint.set(0x7c7358), Math.min(0.7, slope / 7));
+    if (Math.max(Math.abs(x), Math.abs(z)) > map.HALF) c.multiplyScalar(0.84);
+    colors.push(c.r, c.g, c.b);
+  }
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3)); g.computeVertexNormals();
+  const ground = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true })); ground.receiveShadow = true; scene.add(ground);
+}
+function disc(x, z, r1, r2, material, y = 0.12) {
+  const m = new T.Mesh(new T.RingGeometry(r1, r2, 64), material); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
+}
+function buildScenery() {
+  map.FIELDS.forEach((f, t) => {
+    const strip = new T.Mesh(new T.PlaneGeometry(f.w * 2, f.l * 2), M.road); strip.rotation.x = -Math.PI / 2; strip.position.set(f.x, 0.1, f.z); strip.receiveShadow = true; scene.add(strip);
+    for (let i = -7; i <= 7; i++) { const m = new T.Mesh(new T.PlaneGeometry(1.4, 11), M.paint); m.rotation.x = -Math.PI / 2; m.position.set(f.x, 0.17, f.z + i * 22); scene.add(m); }
+    for (const e of [-1, 1]) box(scene, f.w * 2, 0.25, 2, f.x, 0.1, f.z + e * f.l, M.teams[t]);
+    for (const z of [-60, 0, 60]) { box(scene, 22, 9, 26, f.x - 62 * (f.x > 0 ? -1 : 1), height(f.x + 62 * (f.x > 0 ? 1 : -1), f.z + z) + 4, f.z + z, M.wall2); }
+  });
+  map.BASES.forEach((b, t) => { disc(b.x, b.z, 0, b.r, M.road); disc(b.x, b.z, b.r - 1.5, b.r, M.teams[t], 0.2); });
+  for (const h of [...map.BASES, ...map.FIELDS]) { // flak guns
+    const y = height(h.x + 42, h.z); box(scene, 5, 2, 5, h.x + 42, y + 1, h.z, M.wall2); const g = tube(scene, 0.2, 0.25, 6, h.x + 42, y + 4, h.z, M.steel, "y"); g.rotation.x = 0.5;
+  }
+  for (const q of map.POINTS) {
+    const ring = disc(q.x, q.z, q.r - 1.2, q.r, new T.MeshBasicMaterial({ color: 0xf3f1e7 }), 0.25), pole = tube(scene, 0.2, 0.25, 16, q.x, 8, q.z, M.steel, "y");
+    const flag = box(scene, 6, 3.6, 0.15, q.x + 3.2, 14, q.z, mat(0xf3f1e7)); flags.push({ ring, flag, pole });
+  }
+  map.houses.forEach((h, i) => {
+    box(scene, h.w * 2, h.h, h.d * 2, h.x, h.y + h.h / 2, h.z, i % 3 ? M.wall : M.wall2);
+    const r = new T.Mesh(new T.CylinderGeometry(0.01, 1, 1, 4, 1), M.roof); r.rotation.y = Math.PI / 4;
+    const holder = new T.Group(); r.scale.set(Math.SQRT2, 1, Math.SQRT2); holder.add(r); holder.scale.set(h.w + 0.7, 4.5, h.d + 0.7);
+    holder.position.set(h.x, h.y + h.h + 2.2, h.z); r.castShadow = true; scene.add(holder);
+    for (const s of [-1, 1]) for (const k of [-0.5, 0.5]) box(scene, 1.6, 1.8, 0.2, h.x + k * h.w, h.y + h.h * 0.55, h.z + s * h.d, M.steel);
+  });
+  const rocks = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), M.rock, map.rocks.length); rocks.castShadow = rocks.receiveShadow = true;
+  map.rocks.forEach((r, i) => { dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(i, i * 2, 0); dummy.scale.set(r.r, r.r, r.r); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); });
+  rocks.frustumCulled = false; scene.add(rocks);
+  const trunk = new T.CylinderGeometry(0.25, 0.4, 3, 6); trunk.translate(0, 1.5, 0);
+  const leaf = new T.ConeGeometry(2.1, 7, 7); leaf.translate(0, 5.6, 0);
+  treeMesh = new T.InstancedMesh(trunk, M.wood, map.trees.length); leafMesh = new T.InstancedMesh(leaf, M.leaf, map.trees.length);
+  leafMesh.castShadow = true; treeMesh.frustumCulled = leafMesh.frustumCulled = false;
+  map.trees.forEach((t, i) => { placeTree(i, 0, 0); leafMesh.setColorAt(i, tint.setHSL(0.24 + (i % 7) * 0.008, 0.3, 0.62 + (i % 5) * 0.06)); });
+  scene.add(treeMesh, leafMesh);
+}
+function placeTree(i, yaw, tilt) {
+  const t = map.trees[i]; dummy.position.set(t.x, t.y, t.z); dummy.scale.setScalar(t.s);
+  dummy.quaternion.setFromAxisAngle(new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), tilt); dummy.updateMatrix();
+  treeMesh.setMatrixAt(i, dummy.matrix); leafMesh.setMatrixAt(i, dummy.matrix);
+  treeMesh.instanceMatrix.needsUpdate = leafMesh.instanceMatrix.needsUpdate = true;
+}
+
+// ---------------- Vehicles ----------------
+function tankModel(team) {
+  const g = new T.Group(), body = M.bodies[team], mark = M.teams[team];
+  box(g, 2.5, 0.85, 6.2, 0, 1.35, -0.1, body); box(g, 3.7, 0.35, 5.6, 0, 1.85, -0.3, body);
+  const nose = box(g, 2.5, 0.25, 1.5, 0, 1.5, 3, body); nose.rotation.x = 0.7;
+  for (const s of [-1, 1]) {
+    box(g, 0.65, 0.95, 6.2, s * 1.5, 0.75, 0, M.track);
+    for (let i = 0; i < 6; i++) tube(g, 0.42, 0.42, 0.7, s * 1.52, 0.5, -2.5 + i, M.steel, "x");
+    box(g, 0.1, 0.35, 1.2, s * 1.87, 1.85, -1.4, mark);
+  }
+  const turret = new T.Group(); turret.position.y = 2.5; g.add(turret);
+  box(turret, 2.5, 0.85, 2.6, 0, 0, -0.1, body); box(turret, 1.8, 0.7, 0.9, 0, 0, -1.7, body); tube(turret, 0.45, 0.5, 0.35, 0.5, 0.58, -0.4, body, "y");
+  box(turret, 0.08, 0.4, 1.1, 1.28, 0, -0.3, mark); box(turret, 0.08, 0.4, 1.1, -1.28, 0, -0.3, mark);
+  const gun = new T.Group(); turret.add(gun); box(gun, 1.1, 0.7, 0.5, 0, 0, 1.35, body);
+  const barrel = tube(gun, 0.13, 0.17, 3.9, 0, 0, 3.3, M.steel); tube(gun, 0.22, 0.22, 0.5, 0, 0, 5.1, M.steel);
+  return { g, turret, gun, barrel, kick: 0 };
+}
+function planeModel(team) {
+  const g = new T.Group(), body = M.planes[team], mark = M.teams[team];
+  tube(g, 0.95, 0.85, 3, 0, 0, 2.4, body); const tail = tube(g, 0.85, 0.3, 5.4, 0, 0, -1.8, body); tail.scale.y = 1;
+  tube(g, 0.3, 0.95, 0.7, 0, 0, 4.2, mark);
+  box(g, 11.4, 0.2, 2.2, 0, -0.25, 0.9, body); box(g, 1.6, 0.22, 2.22, 4.3, -0.25, 0.9, mark); box(g, 1.6, 0.22, 2.22, -4.3, -0.25, 0.9, mark);
+  box(g, 4.2, 0.15, 1.1, 0, 0.15, -4.1, body); box(g, 0.15, 1.8, 1.2, 0, 1, -4.2, mark);
+  const c = new T.Mesh(new T.SphereGeometry(0.72, 10, 8), M.glass); c.scale.set(0.8, 0.9, 1.7); c.position.set(0, 0.75, 0.5); g.add(c);
+  const prop = new T.Group(); prop.position.z = 4.5; g.add(prop); box(prop, 0.22, 4.2, 0.06, 0, 0, 0, M.steel);
+  const blur = new T.Mesh(new T.CircleGeometry(2.1, 20), M.prop); blur.material.side = T.DoubleSide; prop.add(blur);
+  const gear = new T.Group(); g.add(gear);
+  for (const s of [-1, 1]) { box(gear, 0.12, 1, 0.15, s * 1.6, -0.8, 1.4, M.steel); tube(gear, 0.38, 0.38, 0.25, s * 1.6, -1.2, 1.4, M.track, "x"); }
+  const missiles = []; for (let i = 0; i < 4; i++) missiles.push(tube(g, 0.14, 0.14, 1.9, [-2.6, -1.6, 1.6, 2.6][i], -0.6, 0.8, M.paint));
+  return { g, prop, gear, missiles };
+}
+const basis = new T.Matrix4(), v3 = a => new T.Vector3(a.x, a.y, a.z);
+function syncVehicles(w, dt, hideId, myId) {
+  const seen = new Set();
+  for (const v of w.vehicles) {
+    seen.add(v.id);
+    let m = models.get(v.id);
+    if (!m) { m = v.kind === "tank" ? tankModel(v.team) : planeModel(v.team); models.set(v.id, m); scene.add(m.g); }
+    m.g.visible = v.id !== hideId;
+    m.g.position.set(v.x, v.y, v.z); m.g.quaternion.setFromRotationMatrix(basis.makeBasis(v3(v.X), v3(v.Y), v3(v.Z)));
+    if (v.kind === "tank") {
+      m.turret.rotation.y = v.turret; m.gun.rotation.x = -v.gun; m.kick *= Math.exp(-7 * dt); m.gun.position.z = -m.kick;
+      if (Math.abs(v.speed) > 5 && Math.random() < dt * 14) puff(v.x - v.Z.x * 3 + rnd(1.5), v.y + 0.4, v.z - v.Z.z * 3 + rnd(1.5), 0xa79a78, 1.2, 1.1, 0.6);
+    } else {
+      m.prop.rotation.z += (v.broken.engine ? 2 : 14 + v.throttle * 22) * dt; m.gear.visible = v.ground || v.y - height(v.x, v.z) < 14; m.missiles.forEach((b, i) => b.visible = i < v.missiles);
+    }
+    if (v.boosting) for (let i = 0; i < 2; i++) { const b = 5 + Math.random() * v.speed * dt; puff(v.x - v.Z.x * b, v.y - v.Z.y * b, v.z - v.Z.z * b, i ? 0xff8a34 : 0xffe08a, i ? 0.5 : 0.35, 0.16); }
+    const bad = Object.values(v.broken).filter(Boolean).length + (v.parts.engine < 50 ? 1 : 0);
+    const air = v.kind === "plane", mine = v.id === myId;
+    if (bad && Math.random() < dt * 16 * bad) puff(v.x + rnd(0.6), v.y + (air ? 0.3 : 2.2), v.z + rnd(0.6), 0x3b3a38, air ? (mine ? 0.35 : 1.1) : 1.3, mine && air ? 0.35 : 1.8, 2.5);
+  }
+  for (const [id, m] of models) if (!seen.has(id)) { scene.remove(m.g); m.g.traverse(o => o.geometry && o.geometry.dispose()); models.delete(id); }
+}
+const shellGeo = new T.BoxGeometry(0.16, 0.16, 1);
+const tracer = [new T.MeshBasicMaterial({ color: 0xbfe4ff }), new T.MeshBasicMaterial({ color: 0xffb27a })];
+function missileModel(m) {
+  const g = new T.Group(); tube(g, 0.16, 0.16, 2.2, 0, 0, 0, M.paint); tube(g, 0.01, 0.16, 0.5, 0, 0, 1.35, M.teams[m.team]);
+  box(g, 1, 0.06, 0.4, 0, 0, -0.9, M.steel); box(g, 0.06, 1, 0.4, 0, 0, -0.9, M.steel); return g;
+}
+function syncFlying(list, store, make) {
+  const seen = new Set();
+  for (const s of list) {
+    seen.add(s.id); let m = store.get(s.id);
+    if (!m) { m = make(s); store.set(s.id, m); scene.add(m); }
+    m.position.set(s.x, s.y, s.z); m.lookAt(s.x + s.v.x, s.y + s.v.y, s.z + s.v.z);
+  }
+  for (const [id, m] of store) if (!seen.has(id)) { scene.remove(m); store.delete(id); }
+}
+
+// ---------------- Smoke, fire and dirt ----------------
+const rnd = s => (Math.random() - 0.5) * 2 * s, PUFFS = 700;
+function buildPuffs() {
+  puffMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x3a332a }), PUFFS);
+  puffMesh.setColorAt(0, tint.set(0xffffff)); puffMesh.frustumCulled = false; puffMesh.count = 0; scene.add(puffMesh);
+}
+function puff(x, y, z, color, size, life, rise = 0, vx = 0, vy = 0, vz = 0) {
+  if (puffs.length >= PUFFS) puffs.shift();
+  puffs.push({ x, y, z, color, size, life, max: life, vx, vy: vy + rise, vz });
+}
+function blast(x, y, z, size) {
+  for (let i = 0; i < 9 + size * 6; i++) puff(x + rnd(size), y + rnd(size * 0.5) + 0.5, z + rnd(size), [0xffd36b, 0xff8a34, 0x4a443c, 0x6b6152][i % 4], size * (0.5 + Math.random() * 0.6), 0.4 + Math.random() * (i % 4 > 1 ? 1.6 : 0.4), 2, rnd(6 * size), Math.random() * 7 * size, rnd(6 * size));
+}
+function event(e) {
+  if (e.type === "blast") blast(e.x, e.y, e.z, e.size);
+  if (e.type === "destroyed") blast(e.x, e.y, e.z, 3.4);
+  if (e.type === "cannon") { const m = models.get(e.id); if (m) m.kick = 0.8; for (let i = 0; i < 7; i++) puff(e.x + rnd(0.4), e.y + rnd(0.4), e.z + rnd(0.4), i < 3 ? 0xffd36b : 0xc9c4b6, 0.7, i < 3 ? 0.12 : 0.9, 0.8, rnd(2), 0, rnd(2)); }
+  if (e.type === "spark" || e.type === "bounce") for (let i = 0; i < (e.type === "bounce" ? 9 : 2); i++) puff(e.x, e.y, e.z, e.hit === undefined && e.type === "spark" ? 0xa79a78 : 0xffe08a, 0.28, 0.3, 0, rnd(9), Math.random() * 8, rnd(9));
+  if (e.type === "tree") falling.push({ n: e.n, yaw: e.yaw, tilt: 0 });
+}
+function draw(w, dt, hideId, myId) {
+  syncVehicles(w, dt, hideId, myId);
+  syncFlying(w.shells, shellMeshes, s => { const m = new T.Mesh(shellGeo, tracer[s.team]); s.kind === "shell" ? m.scale.set(1.8, 1.8, 7) : m.scale.set(1, 1, 6); return m; });
+  syncFlying(w.missiles, missileMeshes, missileModel);
+  for (const m of w.missiles) for (let i = 0; i < 2; i++) { const b = Math.random() * dt; puff(m.x - m.v.x * b, m.y - m.v.y * b, m.z - m.v.z * b, i ? 0xe6e2d8 : 0xffb05c, i ? 0.55 : 0.4, i ? 0.9 : 0.12); }
+  w.points.forEach((q, i) => { const c = q.owner < 0 ? 0xf3f1e7 : TEAM[q.owner]; flags[i].flag.material.color.set(c); flags[i].ring.material.color.set(c); });
+  for (const f of falling) { f.tilt = Math.min(1.5, f.tilt + dt * 3); placeTree(f.n, f.yaw, f.tilt); }
+  falling = falling.filter(f => f.tilt < 1.5);
+  for (const p of puffs) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = Math.exp(-2.5 * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k; }
+  puffs = puffs.filter(p => p.life > 0);
+  puffs.forEach((p, i) => {
+    const age = p.life / p.max; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.x, p.life, p.z); dummy.scale.setScalar(p.size * (1.5 - age * 0.7) * Math.min(1, age * 2.5)); dummy.updateMatrix();
+    puffMesh.setMatrixAt(i, dummy.matrix); puffMesh.setColorAt(i, tint.set(p.color));
+  });
+  puffMesh.count = puffs.length; puffMesh.instanceMatrix.needsUpdate = true; puffMesh.instanceColor.needsUpdate = true;
+  renderer.render(scene, camera);
+}
+function look(pos, dir, fov, focus) {
+  camera.position.set(pos.x, pos.y, pos.z); camera.lookAt(pos.x + dir.x, pos.y + dir.y, pos.z + dir.z);
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.updateMatrixWorld();
+  sun.target.position.set(focus.x, focus.y, focus.z); sun.position.set(focus.x + 90, focus.y + 190, focus.z - 110);
+}
+function project(p) {
+  const v = new T.Vector3(p.x, p.y, p.z).project(camera);
+  return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1 && v.z > -1 };
+}
+function newWorld() { map.trees.forEach((t, i) => placeTree(i, 0, 0)); falling = []; puffs = []; }
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+globalThis.View = { init, draw, look, project, event, resize, newWorld, TEAM: ["#6fb1f2", "#ff7657"] };
+})();
