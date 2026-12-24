@@ -41,13 +41,14 @@ $("help").innerHTML = $("help2").innerHTML = HELP.map(([k, t]) => `<div><b>${k}<
 $("cards").innerHTML = Object.entries(CONFIG.vehicles).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${v.name}</h2>${v.role}<br>${v.about}
   <dl>${Object.entries(v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl></button>`).join("");
 function show(m) {
-  mode = m; keys = {}; buttons = {}; zoom = false;
+  mode = m; askAbandon = false; keys = {}; buttons = {}; zoom = false;
   for (const s of ["title", "menu", "paused", "end"]) $(s).hidden = s !== m;
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (m === "menu") pickCard(choice);
   if (m === "menu" || m === "paused") refreshScreens();
 }
 function pickCard(id) { choice = id; for (const c of $("cards").children) c.setAttribute("aria-pressed", c.dataset.id === id); }
+let askAbandon = false; // true while asking "are you sure?"
 function refreshScreens() {
   if (!me) return;
   const ok = Sim.canChange(me);
@@ -55,11 +56,16 @@ function refreshScreens() {
     if (!ok) return show("paused"); // no longer at base
     $("deploy").disabled = me.wait > 0; $("deploy").textContent = me.wait > 0 ? `Ready in ${Math.ceil(me.wait)}` : "Deploy";
     $("back").hidden = !me.vehicle;
-    $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "Your vehicle was destroyed. Pick your next one." : "Pick a vehicle to join the battle.";
+    $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : "Pick a vehicle to join the battle.";
   }
   if (mode === "paused") {
     $("change").disabled = !ok;
     $("changeNote").textContent = ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : "To change vehicle, land at your airfield and stop.";
+    const far = Sim.canAbandon(world, me);
+    if (!far) askAbandon = false;
+    $("abandon").hidden = !far || askAbandon; $("abandonAsk").hidden = !askAbandon;
+    $("abandonText").textContent = `Abandon your tank? It costs your team ${CONFIG.battle.lossCost} tickets.`;
+    if (far) $("changeNote").textContent += " Or you can abandon your tank.";
   }
 }
 function play() { show("play"); grabMouse(); }
@@ -73,6 +79,9 @@ function newBattle() {
 $("start").onclick = $("again").onclick = newBattle;
 $("resume").onclick = () => me.vehicle ? play() : show("menu");
 $("change").onclick = () => { if (Sim.canChange(me)) show("menu"); };
+$("abandon").onclick = () => { askAbandon = true; refreshScreens(); $("abandonNo").focus(); };
+$("abandonNo").onclick = () => { askAbandon = false; refreshScreens(); };
+$("abandonYes").onclick = () => { if (Sim.abandon(world, me)) show("menu"); else refreshScreens(); };
 $("back").onclick = () => { if (me.vehicle) play(); };
 $("cards").onclick = e => { const c = e.target.closest(".card"); if (c) pickCard(c.dataset.id); };
 $("deploy").onclick = () => {

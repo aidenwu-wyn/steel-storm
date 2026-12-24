@@ -3,6 +3,8 @@
 globalThis.CONFIG = {
   battle: { tickets: 400, drain: 0.6, lossCost: 10, respawn: 5, captureTime: 9, maxTime: 900, teamSize: 6, planesPerTeam: 2 },
   gravity: 9.8,
+  // A tank at least this many meters from the middle of its base can be abandoned.
+  abandonDistance: 100,
   vehicles: {
     medium: {
       kind: "tank", name: "Badger", role: "Medium tank",

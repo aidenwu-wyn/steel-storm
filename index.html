@@ -24,6 +24,7 @@
   .plain:hover:enabled { background: #4b606c; }
   button:disabled { opacity: .55; cursor: default; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .row[hidden] { display: none; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
   .card { background: #26333b; text-align: left; padding: 20px; border: 3px solid transparent; font-size: 17px; line-height: 1.4; }
   .card:hover { background: #2e3e48; }
@@ -52,7 +53,8 @@
 <div class="screen" id="paused" hidden><div class="box">
   <h1>Mouse released</h1>
   <p>The battle is still going!</p>
-  <div class="row"><button class="go" id="resume">Keep fighting</button><button class="plain" id="change">Change vehicle</button></div>
+  <div class="row"><button class="go" id="resume">Keep fighting</button><button class="plain" id="change">Change vehicle</button><button class="plain" id="abandon" hidden>Abandon tank</button></div>
+  <div class="row" id="abandonAsk" style="margin-top:18px" hidden><span id="abandonText" style="font-size:19px"></span><button class="plain" id="abandonNo">Keep my tank</button><button class="go" id="abandonYes">Yes, abandon it</button></div>
   <p id="changeNote" style="margin-top:14px"></p>
   <div class="keys" id="help2"></div>
 </div></div>

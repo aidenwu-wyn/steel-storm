@@ -210,6 +210,13 @@ function destroy(w, v, by, how) {
   w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, victim: p.id, by: by ? by.id : 0,
     text: by ? `${by.name} destroyed ${p.name}` : `${p.name} ${how || "crashed"}`, team: by ? by.team : -1 });
 }
+// Far from base, a player can give up their tank. It counts as a lost vehicle, with the usual ticket cost and wait.
+const canAbandon = (w, p) => !w.over && !!p.vehicle && p.vehicle.kind === "tank" && flat(p.vehicle, BASES[p.team]) >= CFG.abandonDistance;
+function abandon(w, p) {
+  if (!canAbandon(w, p)) return false;
+  destroy(w, p.vehicle, null, "abandoned a tank");
+  return true;
+}
 const LABEL = { engine: "Engine", tracks: "Track", gun: "Gun", wings: "Wings", tail: "Tail" };
 function hurtPart(w, v, part, amount, by) {
   if (v.broken[part]) return;
@@ -712,7 +719,7 @@ function step(w, dt) {
   if (w.tickets[0] <= 0 || w.tickets[1] <= 0 || w.time > CFG.battle.maxTime) w.over = { winner: w.tickets[0] === w.tickets[1] ? -1 : w.tickets[0] > w.tickets[1] ? 0 : 1 };
 }
 
-globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map: { HALF, BASES, FIELDS, POINTS, houses, rocks, trees }, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 if (typeof module !== "undefined") module.exports = globalThis.Sim;
 })();
