@@ -88,20 +88,62 @@ function placeTree(i, yaw, tilt) {
 }
 
 // ---------------- Vehicles ----------------
-function tankModel(team) {
-  const g = new T.Group(), body = M.bodies[team], mark = M.teams[team];
-  box(g, 2.5, 0.85, 6.2, 0, 1.35, -0.1, body); box(g, 3.7, 0.35, 5.6, 0, 1.85, -0.3, body);
-  const nose = box(g, 2.5, 0.25, 1.5, 0, 1.5, 3, body); nose.rotation.x = 0.7;
-  for (const s of [-1, 1]) {
-    box(g, 0.65, 0.95, 6.2, s * 1.5, 0.75, 0, M.track);
-    for (let i = 0; i < 6; i++) tube(g, 0.42, 0.42, 0.7, s * 1.52, 0.5, -2.5 + i, M.steel, "x");
-    box(g, 0.1, 0.35, 1.2, s * 1.87, 1.85, -1.4, mark);
-  }
-  const turret = new T.Group(); turret.position.y = 2.5; g.add(turret);
-  box(turret, 2.5, 0.85, 2.6, 0, 0, -0.1, body); box(turret, 1.8, 0.7, 0.9, 0, 0, -1.7, body); tube(turret, 0.45, 0.5, 0.35, 0.5, 0.58, -0.4, body, "y");
-  box(turret, 0.08, 0.4, 1.1, 1.28, 0, -0.3, mark); box(turret, 0.08, 0.4, 1.1, -1.28, 0, -0.3, mark);
-  const gun = new T.Group(); turret.add(gun); box(gun, 1.1, 0.7, 0.5, 0, 0, 1.35, body);
-  const barrel = tube(gun, 0.13, 0.17, 3.9, 0, 0, 3.3, M.steel); tube(gun, 0.22, 0.22, 0.5, 0, 0, 5.1, M.steel);
+// The shape of each tank. They are all about the same size, so none is easier to hit. Each returns its barrel.
+function tracks(g, wheels, radius, y) {
+  for (const s of [-1, 1]) { box(g, 0.65, 0.95, 6.2, s * 1.5, 0.75, 0, M.track); for (const z of wheels) tube(g, radius, radius, 0.7, s * 1.52, y, z, M.steel, "x"); }
+}
+const TANKS = {
+  medium(g, turret, gun, body, mark) {
+    box(g, 2.5, 0.85, 6.2, 0, 1.35, -0.1, body); box(g, 3.7, 0.35, 5.6, 0, 1.85, -0.3, body); box(g, 2.5, 0.25, 1.5, 0, 1.5, 3, body).rotation.x = 0.7;
+    tracks(g, [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], 0.42, 0.5);
+    box(turret, 2.5, 0.85, 2.6, 0, 0, -0.1, body); box(turret, 1.8, 0.7, 0.9, 0, 0, -1.7, body); tube(turret, 0.45, 0.5, 0.35, 0.5, 0.58, -0.4, body, "y");
+    for (const s of [-1, 1]) { box(g, 0.1, 0.35, 1.2, s * 1.87, 1.85, -1.4, mark); box(turret, 0.08, 0.4, 1.1, s * 1.28, 0, -0.3, mark); }
+    box(gun, 1.1, 0.7, 0.5, 0, 0, 1.35, body); tube(gun, 0.22, 0.22, 0.5, 0, 0, 5.1, M.steel);
+    return tube(gun, 0.13, 0.17, 3.9, 0, 0, 3.3, M.steel);
+  },
+  // Panzer IV: boxy, with armored skirts around the hull and turret, and lots of small wheels
+  panzer(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.8, 6, 0, 1.2, -0.1, body); box(g, 3.5, 0.65, 4.5, 0, 1.83, -0.5, body); box(g, 2.4, 0.2, 1.4, 0, 1.62, 2.35, body).rotation.x = 0.15;
+    tracks(g, [-2.52, -1.8, -1.08, -0.36, 0.36, 1.08, 1.8, 2.52], 0.31, 0.42);
+    box(turret, 2, 0.85, 2.2, 0, 0, 0, body); box(turret, 1.7, 0.6, 0.7, 0, 0, -1.55, body); tube(turret, 0.38, 0.42, 0.45, 0, 0.6, -0.7, body, "y");
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) box(g, 0.07, 0.8, 1.2, s * 1.88, 1.5, -2.2 + i * 1.27, body);
+      box(turret, 0.07, 0.75, 2.6, s * 1.3, 0, -0.5, body); box(turret, 0.5, 0.08, 0.08, s * 1.1, 0.2, 0.3, M.steel); box(turret, 0.5, 0.08, 0.08, s * 1.1, 0.2, -1.2, M.steel);
+      box(g, 0.1, 0.35, 1, s * 1.9, 1.6, -0.93, mark); box(turret, 0.1, 0.4, 1, s * 1.31, 0, -0.6, mark);
+    }
+    box(gun, 1, 0.65, 0.45, 0, 0, 1.25, body); tube(gun, 0.21, 0.21, 0.2, 0, 0, 5.2, M.steel); tube(gun, 0.21, 0.21, 0.2, 0, 0, 5.55, M.steel);
+    return tube(gun, 0.11, 0.15, 4.3, 0, 0, 3.4, M.steel);
+  },
+  // Sherman: tall hull, round turret, short gun, and wheels in pairs
+  sherman(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.9, 5.4, 0, 1.15, -0.3, body); box(g, 3.6, 0.8, 4.6, 0, 1.75, -0.75, body); box(g, 3.6, 0.2, 1.75, 0, 1.55, 2.1, body).rotation.x = 0.82;
+    tube(g, 0.52, 0.52, 2.4, 0, 1.0, 2.65, body, "x"); tracks(g, [-2.3, -1.55, -0.38, 0.38, 1.55, 2.3], 0.35, 0.45);
+    tube(turret, 1.02, 1.3, 0.85, 0, 0, 0, body, "y").scale.z = 1.12; box(turret, 1.7, 0.6, 1, 0, 0.05, -1.25, body);
+    tube(turret, 0.38, 0.4, 0.25, 0.45, 0.52, -0.3, body, "y"); tube(turret, 0.3, 0.32, 0.14, -0.45, 0.48, -0.3, body, "y");
+    for (const s of [-1, 1]) {
+      for (const z of [-1.93, 0, 1.93]) box(g, 0.74, 0.3, 0.5, s * 1.52, 0.72, z, body);
+      box(g, 0.1, 0.4, 1.2, s * 1.81, 1.8, -1.4, mark); box(turret, 0.12, 0.35, 0.8, s * 0.86, 0.1, -1.3, mark);
+    }
+    tube(gun, 0.42, 0.42, 1.2, 0, 0, 1.15, body, "x");
+    return tube(gun, 0.13, 0.17, 3.2, 0, 0, 2.9, M.steel);
+  },
+  // T-34: sloped sides, five big wheels, turret near the front, and fuel drums at the back
+  t34(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.75, 5.8, 0, 1.15, -0.1, body); box(g, 2.6, 0.75, 4.5, 0, 1.8, -0.7, body); box(g, 3.1, 0.18, 2.1, 0, 1.6, 2.2, body).rotation.x = 0.68;
+    tracks(g, [-2.4, -1.2, 0, 1.2, 2.4], 0.53, 0.55);
+    tube(turret, 0.92, 1.3, 0.85, 0, 0, 0.25, body, "y").scale.z = 1.2; box(turret, 1.5, 0.6, 0.7, 0, -0.05, -1.2, body);
+    for (const s of [-1, 1]) {
+      box(g, 0.14, 0.95, 4.5, s * 1.52, 1.8, -0.7, body).rotation.z = s * 0.6; tube(turret, 0.33, 0.33, 0.1, s * 0.4, 0.47, 0, body, "y");
+      tube(g, 0.25, 0.25, 1.2, s * 1.65, 2, -2.1, body); box(g, 0.16, 0.45, 1.2, s * 1.54, 1.82, 0.1, mark).rotation.z = s * 0.6; box(turret, 0.12, 0.35, 0.6, s * 0.76, 0, -1.2, mark);
+    }
+    box(gun, 0.8, 0.6, 0.6, 0, 0, 1.45, body);
+    return tube(gun, 0.12, 0.15, 4.1, 0, 0, 3.6, M.steel);
+  },
+};
+function tankModel(team, body, type) {
+  const g = new T.Group(), turret = new T.Group(), gun = new T.Group();
+  turret.position.y = 2.5; g.add(turret); turret.add(gun);
+  const barrel = (TANKS[type] || TANKS.medium)(g, turret, gun, body, M.teams[team]);
   tube(gun, 0.06, 0.06, 1.7, -0.42, 0.1, 2.1, M.steel); // machine gun
   return { g, turret, gun, barrel, kick: 0 };
 }
@@ -125,7 +167,7 @@ function syncVehicles(w, dt, hideId, myId) {
   for (const v of w.vehicles) {
     seen.add(v.id);
     let m = models.get(v.id);
-    if (!m) { m = v.kind === "tank" ? tankModel(v.team) : planeModel(v.team); models.set(v.id, m); scene.add(m.g); }
+    if (!m) { m = v.kind === "tank" ? tankModel(v.team, M.bodies[v.team], v.type) : planeModel(v.team); models.set(v.id, m); scene.add(m.g); }
     m.g.visible = v.id !== hideId;
     m.g.position.set(v.x, v.y, v.z); m.g.quaternion.setFromRotationMatrix(basis.makeBasis(v3(v.X), v3(v.Y), v3(v.Z)));
     if (v.kind === "tank") {

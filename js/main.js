@@ -54,7 +54,8 @@ function refreshScreens() {
   const ok = Sim.canChange(me);
   if (mode === "menu") {
     if (!ok) return show("paused"); // no longer at base
-    $("deploy").disabled = me.wait > 0; $("deploy").textContent = me.wait > 0 ? `Ready in ${Math.ceil(me.wait)}` : "Deploy";
+    const wait = Sim.waitFor(me, choice);
+    $("deploy").disabled = wait > 0; $("deploy").textContent = wait > 0 ? `Ready in ${Math.ceil(wait)}` : "Deploy";
     $("back").hidden = !me.vehicle;
     $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : "Pick a vehicle to join the battle.";
   }
@@ -65,7 +66,7 @@ function refreshScreens() {
     if (!far) askAbandon = false;
     const tank = !!me.vehicle && me.vehicle.kind === "tank";
     $("abandon").hidden = !tank || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
-    $("abandonText").textContent = `Abandon your tank? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
+    $("abandonText").textContent = `Abandon your tank? You will wait up to ${CONFIG.battle.respawn} seconds for a new vehicle.`;
     if (far) $("changeNote").textContent += " Or you can abandon your tank.";
     else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }
@@ -85,7 +86,7 @@ $("abandon").onclick = () => { askAbandon = true; refreshScreens(); $("abandonNo
 $("abandonNo").onclick = () => { askAbandon = false; refreshScreens(); };
 $("abandonYes").onclick = () => { if (Sim.abandon(world, me)) show("menu"); else refreshScreens(); };
 $("back").onclick = () => { if (me.vehicle) play(); };
-$("cards").onclick = e => { const c = e.target.closest(".card"); if (c) pickCard(c.dataset.id); };
+$("cards").onclick = e => { const c = e.target.closest(".card"); if (c) { pickCard(c.dataset.id); refreshScreens(); } };
 $("deploy").onclick = () => {
   const r = Sim.deploy(world, me, choice);
   if (!r.ok) { $("menuNote").textContent = r.reason; return; }
