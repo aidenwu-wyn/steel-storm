@@ -119,7 +119,7 @@ function vehicleHit(v, p, d) {
     return best;
   }
   const hull = segBox(lp, ld, HULL_C, HULL_H);
-  const c = Math.cos(v.turret), s = Math.sin(v.turret), spin = a => V(a.x * c - a.z * s, a.y, a.x * s + a.z * c);
+  const turn = v.spec.traverse ? 0 : v.turret, c = Math.cos(turn), s = Math.sin(turn), spin = a => V(a.x * c - a.z * s, a.y, a.x * s + a.z * c);
   const tp = spin(lp), td = spin(ld), tur = segBox(tp, td, TUR_C, TUR_H);
   if (tur && (!hull || tur.t < hull.t)) return { ...tur, turret: true, local: add(tp, td, tur.t), ld: td };
   return hull && { ...hull, local: add(lp, ld, hull.t), ld };
@@ -373,7 +373,11 @@ function stepTank(w, v, dt) {
     const up = Math.atan2(to.y, Math.hypot(to.x, to.z)) + G * d / (2 * tankGun(v).speed ** 2), yaw = Math.atan2(to.x, to.z);
     const l = toLocal(v, V(Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)));
     const ty = Math.atan2(l.x, l.z), tp = clamp(Math.asin(clamp(l.y, -1, 1)), -0.17, 0.4), turn = sp.turretTurn * dt;
-    v.turret = wrap(v.turret + clamp(wrap(ty - v.turret), -turn, turn)); v.gun = toward(v.gun, tp, 0.6 * dt);
+    const arc = sp.traverse || Math.PI, side = clamp(ty, -arc, arc); // no turret: the gun only swings a little
+    v.offArc = Math.abs(ty) > arc + 0.01;
+    // Without a turret, the whole vehicle turns to aim when you stop.
+    if (Math.abs(ty) > arc * 0.8 && sp.traverse && !stuck && !v.repairing && !i.throttle && !i.steer && Math.abs(v.speed) < 2) v.yaw = wrap(v.yaw + clamp(ty - Math.sign(ty) * arc * 0.5, -sp.turn * dt, sp.turn * dt));
+    v.turret = wrap(v.turret + clamp(wrap(side - v.turret), -turn, turn)); v.gun = toward(v.gun, tp, 0.6 * dt);
     v.onTarget = Math.abs(wrap(ty - v.turret)) + Math.abs(tp - v.gun) < 0.006;
   }
   v.cool -= dt; v.mgCool -= dt; // the cannon keeps reloading while the machine gun is in use
@@ -646,7 +650,7 @@ function botTank(w, p, v, dt) {
     if (b.plane && b.plane !== oldPlane) { b.mgReact = rand(0.5, 1.2); b.mgErr = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null, home = Object.values(v.broken).some(Boolean);
-  const air = b.plane && !b.plane.dead ? b.plane : null;
+  const air = b.plane && !b.plane.dead && !(v.spec.traverse && e) ? b.plane : null;
   i.weapon = air ? "mg" : "cannon";
   if (air) {
     // Aim ahead of the plane. The aim wanders, so bots miss a lot.
@@ -664,6 +668,7 @@ function botTank(w, p, v, dt) {
     if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9); }
   } else i.aim = add(add(v, V(0, 2.5, 0)), V(Math.sin(v.yaw), 0, Math.cos(v.yaw)), 100);
   if (home) { i.repair = true; return; }
+  if (v.spec.traverse && e) { b.back = 0; return; } // no turret: stop and turn to face the enemy
   const to = sub(b.goal, v), d = Math.hypot(to.x, to.z);
   if ((b.back || 0) > 0) { b.back -= dt; i.throttle = -1; i.steer = b.turn; return; }
   if (d < 6) { if (e) i.steer = clamp(wrap(v.yaw - Math.atan2(e.x - v.x, e.z - v.z)) * 2, -1, 1); return; }

@@ -283,6 +283,7 @@ function tankHud(v) {
   const wind = v.spec.secondWind ? [v.revived ? ["Second wind used: 25% weaker", "#ffc861"] : ["Second wind ready", "#b9f07c"]] : [];
   parts(v, [...wind, `${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
     [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
+  if (v.offArc) text(v.broken.tracks || v.broken.engine ? "Can't turn to aim until you repair" : v.speed > 2 || v.speed < -2 ? "No turret: stop or steer to aim there" : "Turning to aim...", x, y + 86, 16, "#ffc861", "center");
   if (v.repairing) text("Repairing...", x, H * 0.6, 24, "#ffc861", "center");
   else if (Object.values(v.broken).some(Boolean)) text("Stop and hold F to repair", x, H * 0.6, 22, "#ffc861", "center");
   if (home) text("At base: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");

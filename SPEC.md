@@ -43,6 +43,16 @@ Each step needs approval before it is built.
 | Sherman | Second wind | 80 / 45 / 35 mm |
 | T-34 | Shells that get through have a 40% chance to damage a third thing inside instead of two | 80 / 45 / 35 mm |
 
+**Anti-tank vehicles:** three vehicles built to destroy tanks. They follow the same rules as tanks: they start at the base, capture points, have a machine gun, and can be abandoned. Bots use them too, as part of their team's tanks.
+
+| Vehicle | Good at | Bad at | Top speed | Armor (front / side / rear) | Cannon gets through | Reload |
+|---|---|---|---|---|---|---|
+| Hellcat | Speed and quick shots | Almost no armor | 86 km/h | 30 / 20 / 20 mm | 165 mm | 3.8 s |
+| Jagdpanther | Its front stops normal tank shells. 40% chance to damage a third thing inside | No turret, weak sides | 50 km/h | 130 / 50 / 40 mm | 185 mm | 5.5 s |
+| SU-100 | Always damages three things inside | No turret, slow reload, 30 shells | 54 km/h | 90 / 45 / 40 mm | 220 mm | 7 s |
+
+A normal tank cannon gets through 122 mm. With no turret, the gun only swings about 11 degrees to each side. When you stop, the whole vehicle turns by itself to where you aim; while driving, you steer it. Broken tracks or a broken engine stop it from turning. Bots without a turret stop and face an enemy tank before shooting.
+
 **Second wind (Sherman):** the first time a Sherman is destroyed, it comes back instantly, on the spot and fully repaired, but 25% worse: armor, speed, turning, cannon power, reload time, machine gun damage, ammo, and crew (3 instead of 4). It happens by itself, once per Sherman, and lasts until you get a new vehicle. The first time costs no tickets and doesn't count as a kill; the second is a normal loss. Abandoning skips it. Bots get it too.
 
 **Tank machine gun:** press 2 for the machine gun and 1 for the cannon. It sits beside the cannon, is good against planes, and can't get through tank armor. It can wear down a tank's tracks from the side: about 5 seconds of steady hits breaks them. An orange "Aim here" circle shows where to aim at a moving plane up to 700 m away. If there are none, the screen says so. The cannon keeps reloading while the machine gun is in use, and the machine gun still works if the cannon breaks. Bullets refill at base. Bot tanks use both: the cannon on tanks, and the machine gun on nearby planes when there is no tank to shoot or the cannon is reloading.

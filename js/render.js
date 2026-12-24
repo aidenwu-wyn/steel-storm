@@ -163,6 +163,38 @@ const TANKS = {
     box(gun, 0.8, 0.6, 0.6, 0, 0, 1.45, body);
     return tube(gun, 0.12, 0.15, 4.1, 0, 0, 3.6, M.steel);
   },
+  // Hellcat: low and light, five big wheels, and a turret with no roof
+  hellcat(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.7, 5.8, 0, 1.1, -0.1, body); box(g, 3.5, 0.5, 4.5, 0, 1.68, -0.75, body); box(g, 3.5, 0.16, 1.9, 0, 1.5, 2.2, body).rotation.x = 0.5;
+    tracks(g, [-2.35, -1.18, 0, 1.18, 2.35], 0.47, 0.5);
+    box(turret, 2.3, 0.1, 2.6, 0, -0.42, -0.2, M.steel); box(turret, 2.1, 0.85, 0.2, 0, 0, 1.1, body).rotation.x = -0.25; box(turret, 2.2, 0.75, 0.75, 0, 0.05, -1.65, body);
+    for (const s of [-1, 1]) { box(turret, 0.14, 0.85, 2.5, s * 1.12, 0, -0.15, body).rotation.z = s * 0.14; box(turret, 0.12, 0.35, 1, s * 1.2, 0, -0.3, mark); box(g, 0.1, 0.3, 1.1, s * 1.77, 1.68, -1.6, mark); box(turret, 0.35, 0.35, 0.35, s * 0.55, 0.05, -0.5, M.track); }
+    box(gun, 0.9, 0.6, 0.5, 0, 0, 1.35, body); tube(gun, 0.2, 0.2, 0.45, 0, 0, 5.6, M.steel);
+    return tube(gun, 0.1, 0.14, 4.3, 0, 0, 3.5, M.steel);
+  },
+  // Jagdpanther: no turret. One big sloped body, overlapping wheels, and a very long gun
+  jagdpanther(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.8, 6.3, 0, 1.1, 0, body); box(g, 3.6, 0.5, 5.4, 0, 1.75, -0.4, body);
+    box(g, 2.7, 1.1, 2.7, 0, 2.5, -0.4, body); box(g, 2.9, 0.2, 2.75, 0, 2.23, 1.85, body).rotation.x = 0.78; box(g, 2.5, 0.2, 1.5, 0, 2.42, -2.05, body).rotation.x = -0.75;
+    tracks(g, [-2.45, -1.75, -1.05, -0.35, 0.35, 1.05, 1.75, 2.45], 0.46, 0.5);
+    for (const s of [-1, 1]) {
+      box(g, 0.16, 1.2, 3.1, s * 1.5, 2.45, -0.4, body).rotation.z = s * 0.32; box(g, 0.08, 0.45, 5.2, s * 1.85, 1.4, -0.3, body);
+      box(g, 0.12, 0.4, 1.2, s * 1.56, 2.5, -0.7, mark).rotation.z = s * 0.32; tube(g, 0.14, 0.14, 0.9, s * 0.5, 2.1, -3.05, M.steel, "y");
+    }
+    tube(g, 0.35, 0.38, 0.2, 0.7, 3.12, -0.9, body, "y");
+    tube(gun, 0.36, 0.55, 0.9, 0, 0, 1.75, body); tube(gun, 0.24, 0.24, 0.25, 0, 0, 6.3, M.steel); tube(gun, 0.24, 0.24, 0.25, 0, 0, 6.7, M.steel);
+    return tube(gun, 0.13, 0.18, 5, 0, 0, 4.4, M.steel);
+  },
+  // SU-100: no turret. A T-34 body with a tall cabin at the front, and a fat gun
+  su100(g, turret, gun, body, mark) {
+    box(g, 2.4, 0.75, 5.8, 0, 1.15, -0.1, body); box(g, 3.3, 0.55, 5, 0, 1.75, -0.5, body);
+    box(g, 2.6, 1.05, 2.4, 0, 2.5, 0.3, body); box(g, 2.8, 0.2, 2.1, 0, 2.2, 2.2, body).rotation.x = 0.95;
+    tracks(g, [-2.4, -1.2, 0, 1.2, 2.4], 0.53, 0.55);
+    for (const s of [-1, 1]) { box(g, 0.16, 1.15, 2.6, s * 1.42, 2.45, 0.3, body).rotation.z = s * 0.25; box(g, 0.12, 0.4, 1.1, s * 1.5, 2.5, 0.2, mark).rotation.z = s * 0.25; for (const z of [-1.7, -2.6]) tube(g, 0.27, 0.27, 0.8, s * 1.45, 2.25, z, body); }
+    tube(g, 0.5, 0.5, 0.95, -1.15, 2.75, 0, body, "y"); tube(g, 0.4, 0.45, 0.2, -1.15, 3.3, 0, body, "y");
+    box(gun, 1.1, 0.8, 0.8, 0, 0, 1.7, body);
+    return tube(gun, 0.16, 0.2, 5, 0, 0, 4.4, M.steel);
+  },
 };
 function tankModel(team, body, type) {
   const g = new T.Group(), turret = new T.Group(), gun = new T.Group();

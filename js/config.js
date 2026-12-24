@@ -32,6 +32,23 @@ globalThis.CONFIG = {
     // extraHit: chance that a shell which gets through armor breaks one more thing inside (normally it is two)
     t34: { ...TANK, name: "T-34", role: "Hard-hitting tank", about: "Shells do a bit more damage.", paint: { body: "#4a6640", second: "#2f4029", pattern: "plain" },
       stats: { Armor: "80 mm front, 45 mm side", Damage: "A bit more" }, gun: { ...TANK.gun, extraHit: 0.4 } },
+    // Anti-tank vehicles work like tanks, but are built to destroy other tanks. page: which page of the menu they are on.
+    // traverse: these have no turret, so the gun only swings this far to each side (0.2 is about 11 degrees). The whole vehicle turns to aim farther.
+    hellcat: { ...TANK, page: "antitank", name: "Hellcat", role: "Fast tank hunter", about: "The fastest thing on tracks, but its armor is paper thin.", paint: { body: "#6d7048", second: "#40452c", pattern: "plain" },
+      stats: { Speed: "86 km/h", Armor: "30 mm front, 20 mm side", Cannon: "Strong, quick reload" },
+      speed: 24, reverse: 9, accel: 9, turn: 1.1, turretTurn: 1.2,
+      armor: { front: 30, side: 20, rear: 20, top: 16, turretFront: 35, turretSide: 20, turretRear: 20 },
+      gun: { ...TANK.gun, speed: 380, pen: 165, reload: 3.8 } },
+    jagdpanther: { ...TANK, page: "antitank", name: "Jagdpanther", role: "Armored tank hunter", about: "Normal tanks can't get through its front. No turret, so watch your sides!", paint: { body: "#a08c5c", second: "#5e5a3a", pattern: "plain" },
+      stats: { Speed: "50 km/h", Armor: "130 mm front, 50 mm side", Cannon: "Very strong, no turret" },
+      speed: 14, turn: 0.8, turretTurn: 0.6, traverse: 0.2,
+      armor: { front: 130, side: 50, rear: 40, top: 20, turretFront: 130, turretSide: 50, turretRear: 40 },
+      gun: { ...TANK.gun, speed: 400, pen: 185, reload: 5.5, extraHit: 0.4 } },
+    su100: { ...TANK, page: "antitank", name: "SU-100", role: "Heavy tank hunter", about: "The biggest gun, but slow to reload. No turret.", paint: { body: "#4d6142", second: "#31402b", pattern: "plain" },
+      stats: { Speed: "54 km/h", Armor: "90 mm front, 45 mm side", Cannon: "Strongest, slow reload, no turret" },
+      speed: 15, turn: 0.85, turretTurn: 0.6, traverse: 0.2,
+      armor: { front: 90, side: 45, rear: 40, top: 20, turretFront: 90, turretSide: 45, turretRear: 40 },
+      gun: { ...TANK.gun, speed: 380, pen: 220, reload: 7, ammo: 30, extraHit: 1 } },
     fighter: {
       kind: "plane", name: "Kestrel", role: "Fighter",
       about: "Fast and nimble. Land at your airfield to rearm.",
