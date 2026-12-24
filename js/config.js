@@ -14,7 +14,8 @@ globalThis.CONFIG = {
       armor: { front: 80, side: 45, rear: 35, top: 20, turretFront: 90, turretSide: 55, turretRear: 40 },
       gun: { speed: 330, pen: 122, penLoss: 0.04, reload: 4.5, ammo: 40 },
       // Machine gun: great against planes, but it can't get through tank armor. spread: how much the bullets scatter.
-      mg: { speed: 430, pen: 15, delay: 0.09, ammo: 1000, damage: 10, spread: 0.004,
+      // trackDamage: how much each bullet wears down a tank's tracks when it hits them from the side (they have 100).
+      mg: { speed: 430, pen: 15, delay: 0.09, ammo: 1000, damage: 10, spread: 0.004, trackDamage: 2,
         // Bot tanks: how far away they shoot at planes, and how badly they aim (bigger misses more).
         botRange: 300, botMiss: 0.06 },
     },

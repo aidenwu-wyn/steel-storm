@@ -269,13 +269,14 @@ function strike(w, s, v, hit, at) {
     if (v.broken.wings || (v.broken.engine && v.broken.tail)) destroy(w, v, by, "was shot down by flak");
     return true;
   }
-  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen), trackHit = s.kind === "shell" && r.side === "side" && !hit.turret && hit.local.y < 1.05;
+  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen), trackHit = (s.kind === "shell" || (s.trackDamage > 0 && !v.broken.tracks)) && r.side === "side" && !hit.turret && hit.local.y < 1.05;
   feelHit(w, v, s, r.result === "through" || trackHit);
   if (s.kind === "bullet") {
-    w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: r.result === "through" });
-    // Remind tank players now and then that bullets can't hurt tanks.
+    w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: r.result === "through" || trackHit });
+    if (trackHit) { hurtPart(w, v, "tracks", s.trackDamage, by); return true; }
+    // Remind tank players now and then what bullets can do to a tank.
     if (r.result !== "through" && by && by.vehicle && by.vehicle.weapon === "mg" && w.time >= (by.mgHint || 0)) {
-      by.mgHint = w.time + 6; say(w, by, "Armor blocks bullets. Press 1 for the cannon", false);
+      by.mgHint = w.time + 6; say(w, by, v.broken.tracks ? "Tracks are broken. Press 1 for the cannon" : "Armor blocks bullets. Hit the tracks from the side", false);
     }
     if (r.result === "through") hurtPart(w, v, r.side === "rear" || Math.random() < 0.5 ? "engine" : pick(["gun", "tracks"]), 5, by);
     return true;
@@ -545,7 +546,7 @@ function stepMissiles(w, dt) {
 }
 function fireBullet(w, by, team, from, dir, speed, gun) {
   w.shells.push({ id: w.nextId++, kind: "bullet", ...from, v: V(dir.x * speed, dir.y * speed, dir.z * speed), by, team,
-    pen: gun.pen, penLoss: 0.01, damage: gun.damage, travel: 0, life: 1.7 });
+    pen: gun.pen, penLoss: 0.01, damage: gun.damage, trackDamage: gun.trackDamage || 0, travel: 0, life: 1.7 });
 }
 function stepShells(w, dt) {
   for (const s of w.shells) {
