@@ -20,7 +20,7 @@ Each step needs approval before it is built.
 ## Battle
 - Two teams of 6, each with a mix of tanks and planes
 - Three capture points: A, B, and C. Only tanks can capture.
-- Each team starts with 400 tickets. Holding fewer points than the enemy drains them, and each lost vehicle costs 10.
+- Each team starts with 400 tickets. Holding fewer points than the enemy drains them, and each lost vehicle costs 10 (abandoned tanks are free).
 - A team with no tickets loses. After 15 minutes, the team with more tickets wins.
 - One map with hills, trees, rocks, a village, and a base and airfield for each team
 - Flak guns protect each base and airfield from enemy planes
@@ -31,7 +31,7 @@ Each step needs approval before it is built.
 - Not available in the field or in the air
 - The battle keeps going while it is open, and a parked vehicle can still be hit
 - 5 second wait after being destroyed
-- **Abandon tank:** 100 m or more from the middle of your base, press Esc and click "Abandon tank" to give it up and pick a new vehicle. It asks if you are sure first. The screen reminds you while you drive, and closer to base the button is grayed out and says how much farther to go. It counts as a lost vehicle: 10 tickets and the 5 second wait. An enemy who hit you in the last 15 seconds gets the kill.
+- **Abandon tank:** 100 m or more from the middle of your base, press Esc and click "Abandon tank" to give it up and pick a new vehicle. It asks if you are sure first. The screen reminds you while you drive, and closer to base the button is grayed out and says how much farther to go. It costs no tickets, but you still wait 5 seconds. An enemy who hit you in the last 15 seconds gets the kill.
 
 ## Vehicles
 **Badger (medium tank):** 58 km/h, 76 mm cannon, 40 shells, machine gun with 1000 bullets, crew of 4. Armor is 80 mm front, 45 mm side, 35 mm rear. The gun adjusts for shell drop by itself.

@@ -65,7 +65,7 @@ function refreshScreens() {
     if (!far) askAbandon = false;
     const tank = !!me.vehicle && me.vehicle.kind === "tank";
     $("abandon").hidden = !tank || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
-    $("abandonText").textContent = `Abandon your tank? It costs your team ${CONFIG.battle.lossCost} tickets.`;
+    $("abandonText").textContent = `Abandon your tank? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
     if (far) $("changeNote").textContent += " Or you can abandon your tank.";
     else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }

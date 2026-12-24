@@ -199,22 +199,22 @@ const say = (w, p, text, good) => { if (p && !p.bot) w.events.push({ type: "mess
 function feelHit(w, v, shot, hurt) {
   if (!v.player.bot) w.events.push({ type: "hurt", to: v.player.id, angle: Math.atan2(-shot.v.x, -shot.v.z), hurt });
 }
-function destroy(w, v, by, how) {
+function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
   if (v.dead) return;
   v.dead = true;
   const p = v.player;
   if (!by && w.time - v.hitTime < 15) by = v.hitBy;
   p.vehicle = null; p.wait = CFG.battle.respawn; p.deaths++;
-  w.tickets[v.team] = Math.max(0, w.tickets[v.team] - CFG.battle.lossCost);
+  if (!free) w.tickets[v.team] = Math.max(0, w.tickets[v.team] - CFG.battle.lossCost);
   if (by && by.team !== v.team) { by.kills++; by.score += 100; }
   w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, victim: p.id, by: by ? by.id : 0,
     text: by ? `${by.name} destroyed ${p.name}` : `${p.name} ${how || "crashed"}`, team: by ? by.team : -1 });
 }
-// Far from base, a player can give up their tank. It counts as a lost vehicle, with the usual ticket cost and wait.
+// Far from base, a player can give up their tank. It costs no tickets, but they still wait for a new vehicle.
 const canAbandon = (w, p) => !w.over && !!p.vehicle && p.vehicle.kind === "tank" && flat(p.vehicle, BASES[p.team]) >= CFG.abandonDistance;
 function abandon(w, p) {
   if (!canAbandon(w, p)) return false;
-  destroy(w, p.vehicle, null, "abandoned a tank");
+  destroy(w, p.vehicle, null, "abandoned a tank", true);
   return true;
 }
 const LABEL = { engine: "Engine", tracks: "Track", gun: "Gun", wings: "Wings", tail: "Tail" };
