@@ -62,6 +62,8 @@ Each step needs approval before it is built.
 - Plane parts: engine, wings, and tail
 - Tanks repair by stopping and holding F. Crew only recover at base.
 
+**Buildings:** tank cannons can knock them down; rockets, missiles, and bullets can't. A house takes 2 shells. The screen says how many more it needs. A destroyed building leaves flat rubble that everyone can drive, shoot, and see over. Shells from either team count, bot tanks included, but bots don't aim at buildings on purpose. Every building is back at the start of the next battle.
+
 **Hit marks:** when you are hit, a small curved mark near the crosshair points to where the shot came from, then fades in about a second. Red means damage, white means your armor stopped it.
 
 ## Controls

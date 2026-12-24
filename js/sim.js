@@ -61,6 +61,7 @@ for (let i = 0; i < 950; i++) {
   if (clump > -0.1 && openSpot(x, z, 0) && POINTS.every(p => Math.hypot(x - p.x, z - p.z) > 45) &&
     houses.every(h => Math.abs(x - h.x) > h.w + 3 || Math.abs(z - h.z) > h.d + 3)) trees.push({ x, z, s, y: height(x, z) });
 }
+const allHouses = [...houses];
 
 // ---------------- Shapes and lines of sight ----------------
 // Where does a line from p (moving by d) enter a box? Returns { t, n } with t from 0 to 1.
@@ -135,9 +136,25 @@ function raycast(w, p, dir, max, ignore) {
   return { point: add(p, d, t), dist: t * max, vehicle, sky: !hit && !vehicle };
 }
 
+// ---------------- Destroying buildings ----------------
+// "houses" holds only what is still standing, so a destroyed building stops blocking tanks, shells, and views.
+function rebuildHouses() {
+  houses.splice(0, houses.length, ...allHouses);
+  houses.forEach((h, n) => { h.n = n; h.hits = 0; });
+}
+const BUILDING = { ruin: "Wall", hedge: "Hedge", bunker: "Bunker", chimney: "Chimney", church: "Church" };
+function hitHouse(w, h, by) {
+  const kind = h.k || "house", name = BUILDING[kind] || "Building", left = (CFG.buildings[kind] ?? CFG.buildings.house) - ++h.hits;
+  if (left > 0) return say(w, by, `${name} hit! ${left} more to destroy it`, true);
+  houses.splice(houses.indexOf(h), 1); w.rubble.push(h);
+  w.events.push({ type: "collapse", n: h.n, x: h.x, y: h.y + h.h / 2, z: h.z });
+  say(w, by, `${name} destroyed!`, true);
+}
+
 // ---------------- World, players and the vehicle menu ----------------
 function createWorld() {
-  return { time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(),
+  rebuildHouses();
+  return { time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [],
     tickets: [CFG.battle.tickets, CFG.battle.tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0] };
 }
 const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, repair: false, weapon: "cannon" });
@@ -579,7 +596,7 @@ function stepShells(w, dt) {
     const at = add(s, d, t);
     s.travel += L * t; s.x = at.x; s.y = at.y; s.z = at.z;
     if (target) { if (strike(w, s, target, hit, at)) s.life = 0; }
-    else if (scene) { s.life = 0; w.events.push(s.kind === "shell" ? { type: "blast", ...at, size: 0.8 } : { type: "spark", ...at }); }
+    else if (scene) { s.life = 0; w.events.push(s.kind === "shell" ? { type: "blast", ...at, size: 0.8 } : { type: "spark", ...at });if (scene.house && s.kind === "shell" && !s.spent) hitHouse(w, scene.house, s.by); }
   }
   w.shells = w.shells.filter(s => s.life > 0);
 }

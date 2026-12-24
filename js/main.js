@@ -189,6 +189,7 @@ function handle(e) {
     if (e.to === me.id) { message("Second wind! You're back, but 25% weaker", true); tone(330, 990, 0.5, 0.18); }
     if (e.by === me.id) message("They got a second wind! Hit them again", false);
   }
+  if (e.type === "collapse") { noise(1.6, 260, 0.8 * loud); shake = Math.max(shake, 1.2 * loud); }
   if (e.type === "blast") { noise(0.4 + e.size * 0.15, 500, Math.min(0.6, 0.2 * e.size) * loud); shake = Math.max(shake, e.size * 0.3 * loud); }
   if (e.type === "cannon") { noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
   if (e.type === "mg") noise(0.05, 2200, 0.13 * loud);

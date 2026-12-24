@@ -30,7 +30,7 @@ function init(canvas) {
   Object.assign(M, { steel: mat(0x2e3130), track: mat(0x37342e), wood: mat(0x6b4f35), wall: mat(0xd8c9a8), wall2: mat(0xb98f6b), roof: mat(0x8e4632),
     rock: mat(0x86857c, { flatShading: true }), road: mat(0x77756c), paint: mat(0xe9e6da), glass: mat(0x9fd0e2), leaf: mat(0x4c6f37, { flatShading: true }),
     bodies: [mat(0x5f7556), mat(0x8a7a50)], planes: [mat(0x748a96), mat(0x8f7d57)], teams: TEAM.map(c => mat(c)), prop: mat(0xdedede, { transparent: true, opacity: 0.25 }) });
-  buildGround(); buildScenery(); buildPuffs(); resize();
+  buildGround(); buildScenery(); buildPuffs(); buildRubble(); resize();
 }
 function buildGround() {
   const size = 3000, n = 250, g = new T.PlaneGeometry(size, size, n, n); g.rotateX(-Math.PI / 2);
@@ -48,6 +48,28 @@ function buildGround() {
 function disc(x, z, r1, r2, material, y = 0.12) {
   const m = new T.Mesh(new T.RingGeometry(r1, r2, 64), material); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
 }
+// ---------------- Destroyed buildings ----------------
+// housePieces remembers what each building is made of, so it can be taken away. Chunks of rubble stay behind; tanks drive over them.
+const RUBBLE = 2500; let housePieces = [], rubbleMesh, rubbleNext = 0;
+function buildRubble() {
+  rubbleMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mat(0xffffff), RUBBLE); rubbleMesh.count = 0;
+  for (let i = 0; i < RUBBLE; i++) rubbleMesh.setColorAt(i, tint.set(0xffffff));
+  rubbleMesh.castShadow = rubbleMesh.receiveShadow = true; rubbleMesh.frustumCulled = false; scene.add(rubbleMesh);
+}
+function collapse(n) {
+  const h = standing[n], hedge = h.k === "hedge", area = h.w * h.d * 4, colors = hedge ? [M.leaf, M.wood] : h.k === "bunker" ? [M.concrete, M.rock] : [M.wall, M.wall2, M.roof];
+  for (const m of housePieces[n]) m.visible = false;
+  for (let i = 0; i < Math.min(34, 5 + area / 7); i++) {
+    const s = hedge ? 0.5 : 0.6 + Math.random() * Math.min(2, h.w * 0.35, h.h * 0.3), x = h.x + rnd(h.w + 0.8), z = h.z + rnd(h.d + 0.8);
+    dummy.position.set(x, height(x, z) + s * 0.12, z); dummy.rotation.set(rnd(0.5), rnd(3), rnd(0.5)); dummy.scale.set(s * 1.3, s * 0.6, s); dummy.updateMatrix();
+    rubbleMesh.setMatrixAt(rubbleNext, dummy.matrix); rubbleMesh.setColorAt(rubbleNext, tint.copy(colors[i % colors.length].color).multiplyScalar(0.8));
+    rubbleNext = (rubbleNext + 1) % RUBBLE; rubbleMesh.count = Math.max(rubbleMesh.count, rubbleNext);
+  }
+  rubbleMesh.instanceMatrix.needsUpdate = rubbleMesh.instanceColor.needsUpdate = true;
+  // A cloud of dust hides the fall
+  for (let i = 0; i < Math.min(45, 8 + area / 5); i++) puff(h.x + rnd(h.w), h.y + 1.5 + Math.random() * h.h, h.z + rnd(h.d), hedge ? 0x5d7a45 : [0xb9ad97, 0x9a8f7c, 0xd0c6b2][i % 3], hedge ? 0.7 : 1.2 + Math.random() * 1.8, 0.8 + Math.random() * 1.6, 0.6, rnd(6), rnd(2), rnd(6));
+}
+const standing = [...map.houses];
 function buildScenery() {
   map.FIELDS.forEach((f, t) => {
     const strip = new T.Mesh(new T.PlaneGeometry(f.w * 2, f.l * 2), M.road); strip.rotation.x = -Math.PI / 2; strip.position.set(f.x, 0.1, f.z); strip.receiveShadow = true; scene.add(strip);
@@ -64,11 +86,13 @@ function buildScenery() {
     const flag = box(scene, 6, 3.6, 0.15, q.x + 3.2, 14, q.z, mat(0xf3f1e7)); flags.push({ ring, flag, pole });
   }
   map.houses.forEach((h, i) => {
+    const from = scene.children.length;
     box(scene, h.w * 2, h.h, h.d * 2, h.x, h.y + h.h / 2, h.z, i % 3 ? M.wall : M.wall2);
     const r = new T.Mesh(new T.CylinderGeometry(0.01, 1, 1, 4, 1), M.roof); r.rotation.y = Math.PI / 4;
     const holder = new T.Group(); r.scale.set(Math.SQRT2, 1, Math.SQRT2); holder.add(r); holder.scale.set(h.w + 0.7, 4.5, h.d + 0.7);
     holder.position.set(h.x, h.y + h.h + 2.2, h.z); r.castShadow = true; scene.add(holder);
     for (const s of [-1, 1]) for (const k of [-0.5, 0.5]) box(scene, 1.6, 1.8, 0.2, h.x + k * h.w, h.y + h.h * 0.55, h.z + s * h.d, M.steel);
+    housePieces[i] = scene.children.slice(from);
   });
   const rocks = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), M.rock, map.rocks.length); rocks.castShadow = rocks.receiveShadow = true;
   map.rocks.forEach((r, i) => { dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(i, i * 2, 0); dummy.scale.set(r.r, r.r, r.r); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); });
@@ -218,6 +242,7 @@ function event(e) {
   if (e.type === "cannon") { const m = models.get(e.id); if (m) m.kick = 0.8; for (let i = 0; i < 7; i++) puff(e.x + rnd(0.4), e.y + rnd(0.4), e.z + rnd(0.4), i < 3 ? 0xffd36b : 0xc9c4b6, 0.7, i < 3 ? 0.12 : 0.9, 0.8, rnd(2), 0, rnd(2)); }
   if (e.type === "mg" && e.flash) puff(e.x, e.y, e.z, 0xffd36b, 0.2, 0.05);
   if (e.type === "spark" || e.type === "bounce") for (let i = 0; i < (e.type === "bounce" ? 9 : 2); i++) puff(e.x, e.y, e.z, e.hit === undefined && e.type === "spark" ? 0xa79a78 : 0xffe08a, 0.28, 0.3, 0, rnd(9), Math.random() * 8, rnd(9));
+  if (e.type === "collapse") collapse(e.n);
   if (e.type === "tree") falling.push({ n: e.n, yaw: e.yaw, tilt: 0 });
 }
 function draw(w, dt, hideId, myId) {
@@ -247,7 +272,7 @@ function project(p) {
   const v = new T.Vector3(p.x, p.y, p.z).project(camera);
   return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1 && v.z > -1 };
 }
-function newWorld() { map.trees.forEach((t, i) => placeTree(i, 0, 0)); falling = []; puffs = []; }
+function newWorld() { housePieces.flat().forEach(m => { m.visible = true; }); rubbleMesh.count = rubbleNext = 0; map.trees.forEach((t, i) => placeTree(i, 0, 0)); falling = []; puffs = []; }
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

@@ -17,6 +17,8 @@ globalThis.CONFIG = {
   gravity: 9.8,
   // A tank at least this many meters from the middle of its base can be abandoned.
   abandonDistance: 100,
+  // How many tank cannon shells it takes to knock down each kind of building.
+  buildings: { house: 2 },
   vehicles: {
     // Tanks copy everything from TANK above, then change what makes them special.
     medium: { ...TANK, name: "Badger", role: "Medium tank", about: "A solid all-round tank.",
