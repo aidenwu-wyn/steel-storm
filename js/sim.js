@@ -17,51 +17,301 @@ const toward = (v, goal, step) => v + clamp(goal - v, -step, step);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = l => l[Math.floor(Math.random() * l.length)];
 
-// ---------------- Map (the same every time) ----------------
+// ---------------- Maps (each one is the same every time) ----------------
 const HALF = 700;
 const BASES = [{ x: 0, z: -540, yaw: 0, r: 48 }, { x: 0, z: 540, yaw: Math.PI, r: 48 }];
 const FIELDS = [{ x: 390, z: -500, yaw: 0, w: 32, l: 170 }, { x: -390, z: 500, yaw: Math.PI, w: 32, l: 170 }];
-const POINTS = [{ name: "A", x: 270, z: 0, r: 38 }, { name: "B", x: 0, z: 0, r: 38 }, { name: "C", x: -270, z: 0, r: 38 }];
 const fieldDist = (f, x, z) => Math.hypot(Math.max(0, Math.abs(x - f.x) - f.w), Math.max(0, Math.abs(z - f.z) - f.l));
-function rawHeight(x, z) {
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+let seed = 7;
+const srand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, between = (a, b) => a + srand() * (b - a);
+
+// A plan says where everything goes. Buildings, walls, and hedges are all boxes in "houses", and "k" says how to draw them.
+// ground(x, z) names the kind of ground, for its color. shape(x, z, hills) changes the height of the land.
+function newPlan(points = [270, 0, -270]) {
+  const P = { points: points.map((x, i) => ({ name: "ABC"[i], x, z: 0, r: 38 })), houses: [], rocks: [], trees: [], west: -HALF, hills: 1, ground: () => "", shape: (x, z, h) => h };
+  // Soldiers start at camps closer to the front, one facing each point, so they don't have to run all the way from base.
+  P.camps = [0, 1].map(t => P.points.map(p => ({ x: p.x, z: t ? 230 : -230, r: 20 })));
+  P.open = (x, z, gap) => BASES.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 15 + gap) && FIELDS.every(f => fieldDist(f, x, z) > 25 + gap) && P.camps.flat().every(c => Math.hypot(x - c.x, z - c.z) > c.r + gap);
+  P.nearPoint = (x, z) => Math.min(...P.points.map(p => Math.hypot(x - p.x, z - p.z)));
+  P.house = (x, z, w, d, h, k = "house") => P.houses.push({ x, z, w, d, h, k });
+  P.clear = (x, z, gap) => P.houses.every(h => Math.abs(x - h.x) > h.w + gap || Math.abs(z - h.z) > h.d + gap);
+  P.scatter = (n, range, make) => { for (let i = 0; i < n; i++) make(between(-range, range), between(-range, range)); };
+  P.forest = (n, ok) => P.scatter(n, 690, (x, z) => { const s = between(0.8, 1.5); if (x > P.west + 20 && ok(x, z) && P.open(x, z, 0) && P.nearPoint(x, z) > 45 && P.clear(x, z, 3)) P.trees.push({ x, z, s }); });
+  return P;
+}
+// A broken building: outside walls with gaps, so soldiers can fight inside. The gaps are too small for tanks.
+function ruin(P, x, z, w, d, tall) {
+  for (const [side, long, across] of [[0, w, d], [1, w, d], [2, d, w], [3, d, w]]) {
+    const n = Math.max(3, Math.round(long / 2.3)), piece = long / n, door = Math.floor(srand() * n), sign = side % 2 ? 1 : -1;
+    let gap = false;
+    for (let i = 0; i < n; i++) {
+      if (!gap && (i === door || srand() < 0.15) && i > 0 && i < n - 1) { gap = true; continue; }
+      gap = false;
+      const at = -long + piece * (2 * i + 1), h = between(0.3, 1) * tall;
+      if (side < 2) P.house(x + at, z + sign * across, piece, 0.5, h, "ruin"); else P.house(x + sign * across, z + at, 0.5, piece, h, "ruin");
+    }
+  }
+}
+// Trenches are lines of [x, z, x, z] between z = -180 and 180. They are 2 m deep.
+function dig(P, lines) {
+  P.trenches = lines;
+  P.trenchAt = (x, z) => Math.min(...P.trenches.map(([a, b, c, d]) => Math.hypot(Math.max(Math.min(a, c) - x, 0, x - Math.max(a, c)), Math.max(Math.min(b, d) - z, 0, z - Math.max(b, d)))));
+  P.trenchDepth = (x, z) => Math.abs(z) < 180 && x > -505 && x < 370 ? 2 * (1 - smooth(P.trenchAt(x, z) / 5)) : 0;
+}
+const zigzag = (x, s, c) => { const l = []; for (let i = 0; i + 3 < c.length; i += 2) l.push([x + c[i], c[i + 1] * s, x + c[i + 2], c[i + 3] * s]); return l; };
+// An island: the sea is next to point C like on Normandy, and also all around the edge of the map.
+function island(P) {
+  P.west = -560; P.sea = -1.2; P.island = true;
+  const edge = (x, z) => Math.max(x, Math.abs(z)) - HALF;
+  P.coast = (x, z, h) => h * smooth((x + 400) / 130) * (1 - smooth((edge(x, z) + 60) / 50)) - 3.4 * Math.max(smooth((-498 - x) / 85), smooth((edge(x, z) + 8) / 60));
+  P.shore = (x, z) => x < -545 || edge(x, z) > 25 ? "sea" : x < -405 + 14 * Math.sin(x / 9 + z / 40) || edge(x, z) > -22 ? "sand" : "";
+}
+// City blocks with straight streets between them. The far side is the same layout turned around, so it is fair.
+function city(P, chance, allowed, build) {
+  for (let gz = 22; gz < 210; gz += 44) for (let gx = -330; gx <= 330; gx += 44) {
+    const go = srand() < chance, w = between(9, 13), d = between(9, 13);
+    if (go && P.nearPoint(gx, gz) > 48 && P.open(gx, gz, 16) && allowed(gx, gz)) for (const s of [1, -1]) build(gx * s, gz * s, w, d);
+  }
+}
+const PLANS = {
+  hills() {
+    const P = newPlan();
+    for (const [x, z, w, d, h] of [[-30, -28, 7, 6, 7], [32, -24, 6, 8, 8], [-34, 22, 6, 7, 6], [28, 30, 8, 6, 9], [-62, 0, 6, 9, 7], [64, 4, 7, 7, 7],
+      [0, -58, 9, 6, 8], [6, 62, 7, 6, 11], [-60, -52, 6, 6, 6], [58, 56, 6, 7, 7], [-52, 58, 7, 6, 7], [54, -58, 6, 6, 6]]) P.house(x, z, w, d, h);
+    for (const p of [P.points[0], P.points[2]]) for (const [dx, dz] of [[-30, -34], [34, 28], [-36, 30]]) P.house(p.x + dx, p.z + dz, 6, 6, 6);
+    P.scatter(75, 650, (x, z) => { const r = between(2.5, 6); if (P.open(x, z, 10) && P.nearPoint(x, z) > 85) P.rocks.push({ x, z, r }); });
+    P.forest(950, (x, z) => Math.sin(x / 70) + Math.cos(z / 60 + x / 200) > -0.1);
+    return P;
+  },
+  // The sea is on one side, next to point C. Both teams get the same hedgerows.
+  normandy() {
+    const P = newPlan([270, 0, -450]); P.west = -560; P.hills = 0.7; P.sea = -1.2;
+    P.shape = (x, z, h) => h * smooth((x + 400) / 130) - 3.4 * smooth((-498 - x) / 85);
+    P.ground = x => x < -545 ? "sea" : x < -405 + 14 * Math.sin(x / 9) ? "sand" : "";
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
+    for (const [x, z, w, d, h] of [[-34, 34, 7, 6, 8], [36, 30, 6, 8, 8], [-64, 12, 6, 6, 7], [66, 16, 7, 6, 8], [4, 62, 8, 6, 9], [236, 34, 6, 7, 7], [308, 30, 7, 6, 8], [322, 66, 6, 6, 7], [262, 68, 7, 6, 7]]) both(x, z, w, d, h);
+    P.house(-72, -40, 5, 9, 11, "church"); P.house(-72, -28, 3.5, 3.5, 22, "church");
+    for (const z of [58, 105, 165]) both(-398, z, 5, 7, 4, "bunker");
+    // Hedgerows around each field, with gaps at the corners to drive through
+    const hedge = (x, z, long, sideways) => {
+      for (let i = -long; i < long; i += 12) { const a = x + (sideways ? i + 6 : 0), b = z + (sideways ? 0 : i + 6); if (P.open(a, b, 14) && P.nearPoint(a, b) > 50 && P.clear(a, b, 12)) hedges.push([a, b, sideways ? 6 : 1.1, sideways ? 1.1 : 6]); }
+    }, hedges = [];
+    for (let x = -300; x <= 600; x += 90) for (const z of [95, 185, 275, 365, 455]) { if (srand() < 0.75) hedge(x + 45, z, 30, true); if (srand() < 0.7) hedge(x, z + 45, 30, false); }
+    for (const [x, z, w, d] of hedges) both(x, z, w, d, 2.5, "hedge");
+    for (let i = 0; i < 26; i++) { const x = between(-540, -494), z = between(45, 420); for (const s of [1, -1]) if (P.open(x, z * s, 4)) P.rocks.push({ x, z: z * s, r: 1.3, k: "trap" }); }
+    P.forest(520, (x, z) => x > -380 && Math.sin(x / 50) + Math.cos(z / 45) > 0.1);
+    return P;
+  },
+  stalingrad() {
+    const P = newPlan(); P.hills = 0.5;
+    P.ground = (x, z) => Math.abs(x) < 352 && Math.abs(z) < 218 ? "street" : "";
+    for (const s of [1, -1]) { // two factories between the points, a little off the straight road
+      ruin(P, 135 * s, 40 * s, 32, 17, 13);
+      for (const x of [115, 135]) P.house(x * s, 64 * s, 1.7, 1.7, 30, "chimney");
+    }
+    city(P, 0.86, (x, z) => Math.abs(Math.abs(x) - 135) > 48 || z > 90, (x, z, w, d) => {
+      if (srand() < 0.25) P.house(x, z, w * 0.8, d * 0.8, between(9, 17), "shell"); else ruin(P, x, z, w, d, between(6, 13));
+    });
+    P.scatter(170, 640, (x, z) => { const r = between(1.2, 2.6); if (P.open(x, z, 8) && P.nearPoint(x, z) > 42 && P.clear(x, z, r + 6)) P.rocks.push({ x, z, r }); });
+    P.forest(260, (x, z) => Math.abs(z) > 230);
+    P.fires = [[-190, 150], [190, -150], [60, 170], [-60, -170], [340, 60], [-340, -60]];
+    return P;
+  },
+  kursk() {
+    const P = newPlan(); P.hills = 0.55;
+    // Zigzag trenches in front of each point, and one farther back
+    dig(P, P.points.flatMap(p => [1, -1].flatMap(s => [[-80, 60, -45, 60, -45, 75, -10, 75], [15, 75, 45, 75, 45, 60, 80, 60], [-60, 145, -20, 145, -20, 160, 35, 160, 35, 145, 65, 145]].flatMap(c => zigzag(p.x, s, c)))));
+    P.shape = (x, z, h) => h - P.trenchDepth(x, z);
+    P.ground = (x, z) => Math.abs(z) < 180 && Math.abs(x) < 370 && P.trenchAt(x, z) < 3 ? "trench" : ["", "wheat", "", "stubble"][(Math.floor((x + 2000) / 130) * 3 + Math.floor((z + 2000) / 170)) % 4];
+    for (const [x, z] of [[-34, 38], [38, 32], [306, 34], [236, 40]]) for (const s of [1, -1]) P.house(x * s, z * s, 6, 5, 6);
+    P.scatter(95, 640, (x, z) => { if (P.open(x, z, 10) && P.nearPoint(x, z) > 50 && P.trenchAt(x, z) > 9) P.rocks.push({ x, z, r: 1.9, k: "hay" }); });
+    for (const x of [-540, -135, 135, 540]) for (let z = 200; z < 460; z += 8) for (const s of [1, -1]) { const a = x + between(-3, 3), size = between(0.8, 1.4); if (P.open(a, z * s, 0)) P.trees.push({ x: a, z: z * s, s: size }); }
+    return P;
+  },
+  leningrad() {
+    const P = newPlan(); P.hills = 0.4; P.bridges = [-270, -90, 90, 270];
+    // The river winds between the points and goes around point B, which is an island.
+    const mid = x => 150 * Math.sin(x / 172);
+    P.river = (x, z) => Math.abs(z - mid(x)) / Math.hypot(1, 150 / 172 * Math.cos(x / 172));
+    P.riverMid = mid;
+    P.shape = (x, z, h) => {
+      const wet = (1 - smooth((P.river(x, z) - 24) / 9)) * smooth((P.nearPoint(x, z) - 48) / 9), bank = smooth((P.river(x, z) - 30) / 60);
+      return h * bank - 3.2 * wet * (P.bridges.some(b => Math.abs(x - b) < 6) ? 0 : 1);
+    };
+    P.ground = (x, z) => P.river(x, z) < 26 && P.nearPoint(x, z) > 54 ? "ice" : Math.abs(x) < 352 && Math.abs(z) < 218 ? "street" : "";
+    city(P, 0.85, (x, z) => P.river(x, z) > 52 && P.bridges.every(b => Math.abs(x - b) > 21 || P.river(x, z) > 75), (x, z, w, d) => P.house(x, z, w, d, between(11, 20), "block"));
+    P.scatter(60, 640, (x, z) => { const r = between(2, 4.5); if (Math.abs(z) > 235 && P.open(x, z, 10)) P.rocks.push({ x, z, r }); });
+    P.forest(800, (x, z) => Math.abs(z) > 225 || Math.abs(x) > 370 ? P.river(x, z) > 36 && Math.sin(x / 60) + Math.cos(z / 55) > -0.2 : false);
+    return P;
+  },
+  // Point A is in the crater on top of the volcano. A road goes up on each team's side.
+  iwojima() {
+    const P = newPlan([270, 0, -450]), top = 55, at = P.points[0]; island(P); P.hills = 0.55;
+    const line = [-80, 60, -45, 60, -45, 75, -10, 75], line2 = [15, 75, 45, 75, 45, 60, 80, 60];
+    dig(P, [1, -1].flatMap(s => [...zigzag(0, s, line), ...zigzag(0, s, line2), ...zigzag(-425, s, [-50, 66, -15, 66, -15, 80, 45, 80]), ...zigzag(-210, s, [-40, 40, 0, 40, 0, 55, 40, 55])]));
+    P.volcano = (x, z) => {
+      const dx = x - at.x, r = Math.hypot(dx, z), k = r ? Math.abs(z) / r : 0, foot = 135 + 80 * k * k; // steep at the sides, gentler toward the teams
+      const rim = 5 * Math.exp(-(((r - 58) / 8) ** 2)) * smooth((Math.abs(dx) - 9) / 10); // the edge of the crater, with a gap for each road
+      return top * (1 - smooth((r - 50) / (foot - 50))) + rim;
+    };
+    P.shape = (x, z, h) => { const v = Math.hypot(x - at.x, z) < 225 ? P.volcano(x, z) : 0; return P.coast(x, z, h * (1 - smooth(v / 6))) + v - P.trenchDepth(x, z); };
+    const road = (x, z) => Math.abs(x - at.x - 7 * Math.sin((Math.abs(z) - 60) / 25)) < 5 && Math.abs(z) > 50 && Math.abs(z) < 216;
+    P.ground = (x, z) => P.shore(x, z) || (P.trenchDepth(x, z) > 1.2 ? "trench" : road(x, z) || (Math.abs(z) < 15 && x > -190 && x < 105) ? "road" : P.volcano(x, z) > 4 ? "ash" : ""); // the old airstrip runs through point B
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
+    for (const [x, z] of [[-385, 62], [-385, 112], [-385, 170], [-110, 95], [95, 110], [215, 140], [325, 140], [-250, 90]]) both(x, z, 5, 6, 4, "bunker");
+    both(-45, 32, 7, 5, 7, "shell"); both(48, 34, 6, 6, 6, "shell"); both(-120, 34, 6, 5, 5, "shell");
+    P.scatter(260, 660, (x, z) => { const r = between(1.2, 4), z2 = Math.abs(z); if (z2 > 45 && x > -480 && !road(x, z2) && Math.abs(x - at.x) > 14 && P.trenchAt(x, z2) > r + 7) for (const s of [1, -1]) if (P.open(x, z2 * s, 8) && P.nearPoint(x, z2) > 62 && P.clear(x, z2 * s, r + 7)) P.rocks.push({ x, z: z2 * s, r }); });
+    P.forest(420, (x, z) => x > -370 && Math.abs(x) < 660 && Math.abs(z) < 660 && P.volcano(x, z) < 8 && Math.sin(x / 45) + Math.cos(z / 50) > 0.3 && P.trenchAt(x, z) > 7);
+    for (const [x, z] of [[-24, 20], [22, 26], [-34, 0], [36, 0]]) for (const s of z ? [1, -1] : [1]) P.rocks.push({ x: at.x + x, z: z * s, r: 2.4 }); // cover inside the crater
+    P.steam = [[at.x + 72, 0], [at.x - 72, 0]];
+    return P;
+  },
+  // Point B is a castle on a hill. Two steep ridges cross the island, one in front of each team, with passes to drive through.
+  okinawa() {
+    const P = newPlan([270, 0, -450]); island(P); P.hills = 0.6; P.passes = [-215, -90, 90, 215, 400];
+    dig(P, [1, -1].flatMap(s => [...zigzag(270, s, [-80, 62, -45, 62, -45, 76, -10, 76]), ...zigzag(270, s, [15, 76, 45, 76, 45, 62, 80, 62]), ...zigzag(-425, s, [-50, 66, -15, 66, -15, 80, 45, 80])]));
+    P.ridge = (x, z) => {
+      const off = Math.abs(z) - 138 - 9 * Math.sin(x / 48), gap = Math.min(...P.passes.map(p => Math.abs(x - p)));
+      return (15 + 3 * Math.sin(x / 31)) * Math.exp(-((off / 19) ** 2)) * smooth((gap - 9) / 24) * smooth((x + 385) / 60) * (1 - smooth((x - 560) / 90));
+    };
+    P.hill = (x, z) => 9 * (1 - smooth((Math.hypot(x, z) - 58) / 48));
+    P.shape = (x, z, h) => P.coast(x, z, h * smooth((Math.abs(z) - 175) / 60)) + (Math.abs(z) < 215 ? P.ridge(x, z) + P.hill(x, z) : 0) - P.trenchDepth(x, z);
+    P.ground = (x, z) => P.shore(x, z) || (P.trenchDepth(x, z) > 1.2 ? "trench" : Math.abs(z) < 200 && Math.abs(z) > 85 && P.passes.some(p => Math.abs(x - p) < 6) ? "road" : Math.abs(z) > 250 && Math.sin(x / 38) * Math.sin(z / 44) > 0.45 ? "field" : Math.abs(z) < 215 && P.ridge(x, z) > 5 ? "cliff" : "");
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
+    // Castle walls with a gate in the middle of each side and open corners, and two red halls inside
+    for (const s of [1, -1]) { both(22.5 * s, 46, 13.5, 1.4, 6, "castle"); both(46 * s, 22.5, 1.4, 13.5, 6, "castle"); P.house(26 * s, 0, 5.5, 9, 7, "hall"); }
+    for (const [x, z, w, d, h] of [[232, 36, 6, 5, 5], [306, 34, 5, 6, 5], [330, 14, 6, 5, 5], [212, 12, 5, 6, 5], [150, 40, 6, 5, 5], [-150, 36, 6, 5, 5], [-180, 62, 5, 6, 5]]) both(x, z, w, d, h);
+    for (const [x, z] of [[-385, 62], [-385, 112], [-385, 170], [-150, 106], [150, 106], [-30, 112], [30, 112], [310, 106]]) both(x, z, 5, 5, 4, "bunker");
+    P.scatter(130, 660, (x, z) => { const r = between(1.5, 4), z2 = Math.abs(z); if (z2 > 85 && x > -480 && P.passes.every(p => Math.abs(x - p) > 18) && P.trenchAt(x, z2) > r + 7) for (const s of [1, -1]) if (P.open(x, z2 * s, 8) && P.nearPoint(x, z2) > 70 && P.clear(x, z2 * s, r + 7)) P.rocks.push({ x, z: z2 * s, r }); });
+    P.forest(1000, (x, z) => x > -370 && Math.abs(x) < 660 && Math.abs(z) < 660 && Math.sin(x / 55) + Math.cos(z / 40) > -0.1 && P.trenchAt(x, z) > 7 && P.ground(x, z) === "" && Math.hypot(x, z) > 75);
+    return P;
+  },
+  // Dunes everywhere, four rocky ridges, and trenches and sandbags around the points.
+  alamein() {
+    const P = newPlan(); P.hills = 0.45;
+    dig(P, P.points.flatMap(p => [1, -1].flatMap(s => [[-80, 62, -45, 62, -45, 77, -10, 77], [15, 77, 45, 77, 45, 62, 80, 62]].flatMap(c => zigzag(p.x, s, c)))));
+    P.dune = (x, z) => 11 * (0.5 + 0.5 * Math.sin((Math.abs(z) * 0.9 + x * 0.35 + 22 * Math.sin(x / 90)) / 27)) ** 1.6;
+    P.ridge = (x, z) => { const a = Math.abs(Math.abs(x) - 135), off = Math.abs(z) - 158 - 7 * Math.sin(x / 23); return (10 + 2 * Math.sin(x / 9)) * Math.exp(-((off / 15) ** 2)) * (1 - smooth((a - 48) / 26)); };
+    P.shape = (x, z, h, far) => { const r = P.ridge(x, z); return (h + P.dune(x, z) * far) * (1 - smooth(r / 7)) + r - P.trenchDepth(x, z); };
+    P.ground = (x, z) => P.trenchDepth(x, z) > 1.2 ? "trench" : P.ridge(x, z) > 4 ? "cliff" : Math.abs(z) < 4.5 && Math.abs(x) < 620 ? "road" : "";
+    for (const p of P.points) for (const s of [1, -1]) for (const a of [-24, -8, 8, 24]) P.house(p.x + a, 47 * s, 3.4, 0.7, 2.7, "bags");
+    for (const [x, z] of [[135, 26], [118, 40], [385, 40]]) for (const a of [1, -1]) for (const s of [1, -1]) P.house(x * a, z * s, 5, 4.5, 5.5, "hut");
+    const both = (x, z, r, k) => { for (const s of [1, -1]) if (P.open(x, z * s, 8) && P.nearPoint(x, z) > 58 && P.clear(x, z * s, r + 6) && P.trenchAt(x, z * s) > r + 7) P.rocks.push({ x, z: z * s, r, k }); };
+    for (let i = 0; i < 36; i++) both((srand() < 0.5 ? 1 : -1) * between(75, 195), between(138, 180), between(1.5, 4)); // rocks on the ridges
+    P.scatter(45, 640, (x, z) => { const r = between(1.2, 3.5); if (z > 90) both(x, z, r); });
+    for (const [x, z] of [[60, 120], [-70, 105], [190, 95], [-200, 110], [340, 130], [-345, 95], [20, 185], [-480, 60], [470, 75]]) both(x, z, 2.5, "wreck");
+    for (const [cx, cz] of [[135, 0], [-135, 0], [500, 150], [500, -150], [-520, 190], [-520, -190]]) for (let i = 0; i < 16; i++) { // palms
+      const x = cx + between(-32, 32), z = cz + between(-24, 24), size = between(0.8, 1.3); if (Math.abs(z) > 7 && P.open(x, z, 0) && P.clear(x, z, 2)) P.trees.push({ x, z, s: size });
+    }
+    return P;
+  },
+  // One island for each team. The water between them is so shallow that tanks and soldiers can cross it, and sandbars lead to the points.
+  midway() {
+    const P = newPlan(); island(P); P.hills = 0.22; P.sea = -1.9; P.shoal = true;
+    const bar = (x, z, a, b, c, d, r) => { const l = (c - a) ** 2 + (d - b) ** 2, t = l ? clamp(((x - a) * (c - a) + (z - b) * (d - b)) / l, 0, 1) : 0; return Math.hypot(x - a - t * (c - a), z - b - t * (d - b)) - r; };
+    const half = (x, z) => Math.min(Math.hypot(Math.max(Math.abs(x - 192) - 248, 0), Math.max(Math.abs(z + 502) - 153, 0)) - 60, // the island with the airfield
+      bar(x, z, -40, -400, -270, -230, 56), bar(x, z, 0, -300, 0, -230, 60), bar(x, z, 270, -300, 270, -230, 60), ...P.points.map(p => Math.min(bar(x, z, p.x, -230, p.x, 0, 27), bar(x, z, p.x, 0, p.x, 0, 84))));
+    P.land = (x, z) => Math.min(half(x, z), half(-x, -z)) + 5 * Math.sin(x / 19 + 1) * Math.sin(z / 23); // meters to the beach, negative on land
+    const open = (x, z) => Math.max(smooth((-562 - x) / 60), smooth((Math.max(x, Math.abs(z)) - 705) / 60)); // the deep ocean
+    P.shape = (x, z, h) => { const o = open(x, z); if (o === 1) return -7; const k = smooth(-P.land(x, z) / 34); return (-2.6 + (h + 2.6) * k) * (1 - o) - 7 * o; };
+    P.ground = (x, z) => { if (x < -560 || Math.max(x, Math.abs(z)) > 715) return "sea"; const d = P.land(x, z); return d > -9 ? "reef" : d > -34 || Math.abs(z) < 235 ? "sand" : ""; };
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(-x, -z, ...rest); };
+    for (const [x, z, w, d, h, k] of [[120, -330, 9, 14, 8, "warehouse"], [165, -330, 9, 14, 8, "warehouse"], [220, -420, 6, 5, 5, "hut"], [220, -450, 6, 5, 5, "hut"], [250, -420, 6, 5, 5, "hut"], [250, -450, 6, 5, 5, "hut"],
+      [160, -480, 5, 5, 14, "shell"], [130, -400, 5, 5, 4, "bunker"], [235, -545, 9, 14, 8, "warehouse"]]) both(x, z, w, d, h, k);
+    for (const p of P.points) for (const s of [1, -1]) { for (const a of [-22, 0, 22]) P.house(p.x + a, 45 * s, 4, 0.7, 2.7, "bags"); P.house(p.x + 50 * s, 0, 3.5, 5, 4, "bunker"); }
+    P.scatter(420, 690, (x, z) => { const size = between(0.7, 1.3); if (P.land(x, z) < -20 && P.nearPoint(x, z) > 42 && P.open(x, z, 2) && P.clear(x, z, 3)) P.trees.push({ x, z, s: size }); });
+    return P;
+  },
+  // A thick forest with roads cut through it, foxholes beside them, and a village at point B.
+  bulge() {
+    const P = newPlan(); P.hills = 0.95;
+    const seg = (x, z, [a, b, c, d]) => { const l = (c - a) ** 2 + (d - b) ** 2, t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / l, 0, 1); return Math.hypot(x - a - t * (c - a), z - b - t * (d - b)); };
+    const lines = [[-640, 0, 640, 0], [0, 0, 0, 480], [0, 440, 270, 200], [270, 200, 270, 0], [0, 440, -270, 200], [-270, 200, -270, 0], [-270, 200, 270, 200]];
+    P.road = (x, z) => { const u = x + 7 * Math.sin(z / 38) * Math.min(1, P.nearPoint(x, z) / 90), v = Math.abs(z + 6 * Math.sin(x / 43) * Math.min(1, P.nearPoint(x, z) / 90)); return Math.min(...lines.map(l => seg(u, v, l))); };
+    P.holes = [];
+    for (const p of P.points) for (const [x, z] of [[-60, 70], [-30, 80], [25, 75], [55, 85], [-75, 120], [40, 125]]) for (const s of [1, -1]) P.holes.push([p.x + x, z * s]);
+    P.hole = (x, z) => { let d = 99; if (Math.abs(z) < 145 && Math.abs(x) < 360) for (const [a, b] of P.holes) d = Math.min(d, Math.hypot(x - a, z - b)); return 1.5 * (1 - smooth((d - 2) / 6)); };
+    P.shape = (x, z, h) => h - P.hole(x, z);
+    P.ground = (x, z) => P.hole(x, z) > 0.8 ? "trench" : P.road(x, z) < 5 && P.open(x, z, -20) ? "road" : "";
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
+    for (const [x, z, w, d, h] of [[-32, 30, 7, 6, 8], [30, 32, 6, 7, 8], [-62, 20, 6, 6, 7], [62, 22, 7, 6, 8], [-26, 58, 6, 6, 7], [240, 34, 6, 6, 7], [306, 30, 7, 6, 7], [-240, 34, 6, 6, 7], [-306, 30, 7, 6, 7]]) both(x, z, w, d, h);
+    P.house(48, -52, 5, 8, 11, "church"); P.house(48, -40, 3.5, 3.5, 22, "church");
+    for (const p of P.points) for (const a of [-11, 11]) both(p.x + a, 44, 3.4, 0.7, 2.7, "bags"); // roadblocks
+    P.scatter(70, 640, (x, z) => { const r = between(1.2, 3); if (P.open(x, z, 8) && P.nearPoint(x, z) > 60 && P.road(x, z) > r + 9 && P.hole(x, z) < 0.1 && P.clear(x, z, r + 6)) P.rocks.push({ x, z, r }); });
+    const tree = (x, z) => { const size = between(1.1, 2); if (P.open(x, z, 0) && P.nearPoint(x, z) > 45 && P.road(x, z) > 9 && P.hole(x, z) < 0.3 && P.clear(x, z, 3)) P.trees.push({ x, z, s: size }); };
+    P.scatter(650, 690, tree); for (let i = 0; i < 1850; i++) tree(between(-390, 390), between(-310, 310));
+    return P;
+  },
+  // A stone quay with cranes and warehouses at point C, low houses around point B, and point A on Observatory Hill.
+  incheon() {
+    const P = newPlan([270, 0, -450]); P.west = -560; P.hills = 0.8; P.sea = -1.2; P.quiet = true;
+    const quay = z => 1 - smooth((Math.abs(z) - 262) / 28);
+    P.hill = (x, z) => 13 * (1 - smooth((Math.hypot(x - 270, z) - 52) / 75));
+    P.shape = (x, z, h) => { const q = quay(z); return h * smooth((x + 400) / 130) * (1 - smooth(P.hill(x, z) / 5)) + P.hill(x, z) - 4.2 * (q * smooth((-552 - x) / 10) + (1 - q) * smooth((-480 - x) / 90)); };
+    P.ground = (x, z) => x < (quay(z) > 0.5 ? -558 : -530) ? "sea" : x < -372 ? quay(z) > 0.5 ? "street" : x < -420 ? "mud" : "" : P.hill(x, z) > 0.5 ? (Math.abs(z) < 5 ? "road" : "") : x < 352 && Math.abs(z) < 218 ? "street" : "";
+    const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
+    for (let z = 8; z < 255; z += 13) if (z % 39 !== 8 || z < 20) both(-549, z, 0.7, 5, 2.6, "seawall");
+    for (const z of [62, 150, 215]) both(-534, z, 2.4, 2.4, 27, "crane");
+    for (const [x, z] of [[-500, 92], [-400, 84], [-500, 135], [-400, 132], [-500, 180], [-398, 180]]) both(x, z, 10, 14, 9, "warehouse");
+    for (const [x, z] of [[-520, 40], [-516, 45], [-425, 46], [-470, 52], [-466, 57], [-385, 30], [-450, 110], [-446, 116], [-452, 160], [-520, 115]]) both(x, z, 1.7, 1.7, 3.8, "crate");
+    P.house(-58, -52, 5, 9, 11, "church"); P.house(-58, -40, 3.5, 3.5, 22, "church");
+    for (let gz = 22; gz < 210; gz += 32) for (let gx = -330; gx <= 340; gx += 32) {
+      const go = srand() < 0.8, w = between(5, 8), d = between(5, 8), kind = srand(), tall = between(5, 7);
+      if (go && P.nearPoint(gx, gz) > 48 && P.open(gx, gz, 12) && P.clear(gx, -gz, 11) && P.hill(gx, gz) < 9) { if (kind < 0.12) both(gx, gz, w, d, between(12, 16), "block"); else if (kind < 0.24) both(gx, gz, w, d, 9, "shell"); else both(gx, gz, w, d, tall); }
+    }
+    for (const a of [-20, 0, 20]) both(270 + a, 44, 3.4, 0.7, 2.7, "bags");
+    P.scatter(60, 640, (x, z) => { const r = between(1.5, 4); if (Math.abs(z) > 240 && x > -400 && P.open(x, z, 10)) P.rocks.push({ x, z, r }); });
+    P.forest(620, (x, z) => x > -390 && (Math.abs(z) > 235 || x > 370) && Math.sin(x / 55) + Math.cos(z / 45) > -0.3);
+    P.fires = [[-400, 84], [-500, -180], [90, 120], [-120, -150]];
+    return P;
+  },
+};
+function makePlan(id) { seed = 7; return Object.assign(PLANS[id](), { id }); }
+
+// The map in use now. These lists keep their identity and are refilled when the map changes.
+const POINTS = [], CAMPS = [[], []], houses = [], rocks = [], trees = [], map = { id: "", plan: null, west: -HALF, HALF, CAMPS, BASES, FIELDS, POINTS, houses, rocks, trees };
+const CELL = 5, EDGE = 1600, N = EDGE * 2 / CELL + 1, grid = new Float32Array(N * N);
+function rawHeight(P, x, z) {
   const s = 9 * Math.sin(x / 95 + 1.3) * Math.cos(z / 110 - 0.4) + 6 * Math.sin(x / 53 + z / 71) + 5 * Math.cos(z / 60 - x / 130) + 4;
   let d = Infinity;
-  for (const p of POINTS) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - 48);
+  for (const p of P.points) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - 48);
   for (const b of BASES) d = Math.min(d, Math.hypot(x - b.x, z - b.z) - 55);
   for (const f of FIELDS) d = Math.min(d, fieldDist(f, x, z) - 12);
   const m = clamp(d / 110, 0, 1);
-  return (s + Math.sqrt(s * s + 16)) / 2 * m * m * (3 - 2 * m);
+  const far = m * m * (3 - 2 * m); // 0 at points, bases, and airfields, which must stay flat
+  return P.shape(x, z, P.hills * (s + Math.sqrt(s * s + 16)) / 2 * far, far);
 }
-const CELL = 5, EDGE = 1600, N = EDGE * 2 / CELL + 1, grid = new Float32Array(N * N);
-for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) grid[j * N + i] = rawHeight(i * CELL - EDGE, j * CELL - EDGE);
+function loadMap(id) {
+  if (map.id === id) return;
+  const P = makePlan(id);
+  Object.assign(map, { id, plan: P, west: P.west, sea: P.sea ?? -99, island: !!P.island }); // sea: the water level, if there is any
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) grid[j * N + i] = rawHeight(P, i * CELL - EDGE, j * CELL - EDGE);
+  for (const [to, from] of [[POINTS, P.points], [CAMPS[0], P.camps[0]], [CAMPS[1], P.camps[1]], [houses, P.houses], [rocks, P.rocks], [trees, P.trees]]) to.splice(0, to.length, ...from);
+  for (const o of [...POINTS, ...rocks, ...trees]) o.y = height(o.x, o.z);
+  for (const h of houses) { // reach down to the lowest corner, so nothing floats on a slope
+    const top = height(h.x, h.z) - 1.5 + h.h;
+    h.y = Math.min(height(h.x, h.z), ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => height(h.x + a * h.w, h.z + b * h.d))) - 1.5; h.h = top - h.y;
+  }
+  sortHouses();
+}
+// The buildings near a spot (within 45 m), so checks don't have to go through the whole city.
+const BLOCK = 40, blocks = new Map(), none = [], blockKey = (x, z) => Math.floor((x + 2000) / BLOCK) * 1000 + Math.floor((z + 2000) / BLOCK);
+function sortHouses() {
+  blocks.clear();
+  for (const h of houses) for (let x = Math.floor((h.x - h.w - 45 + 2000) / BLOCK); x <= Math.floor((h.x + h.w + 45 + 2000) / BLOCK); x++) for (let z = Math.floor((h.z - h.d - 45 + 2000) / BLOCK); z <= Math.floor((h.z + h.d + 45 + 2000) / BLOCK); z++) {
+    const k = x * 1000 + z; if (!blocks.has(k)) blocks.set(k, []); blocks.get(k).push(h);
+  }
+}
+const forgetHouse = h => { for (const list of blocks.values()) { const i = list.indexOf(h); if (i >= 0) list.splice(i, 1); } };
+const housesNear = p => blocks.get(blockKey(p.x, p.z)) || none;
 function height(x, z) {
   const u = clamp((x + EDGE) / CELL, 0, N - 1.001), v = clamp((z + EDGE) / CELL, 0, N - 1.001);
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * N + i;
   return (grid[n] * (1 - a) + grid[n + 1] * a) * (1 - b) + (grid[n + N] * (1 - a) + grid[n + N + 1] * a) * b;
 }
 const groundNormal = (x, z) => norm(V(height(x - 3, z) - height(x + 3, z), 6, height(x, z - 3) - height(x, z + 3)));
-
-let seed = 7;
-const srand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const houses = [], rocks = [], trees = [];
-function openSpot(x, z, gap) {
-  return BASES.every(b => Math.hypot(x - b.x, z - b.z) > b.r + 15 + gap) && FIELDS.every(f => fieldDist(f, x, z) > 25 + gap);
-}
-function addHouse(x, z, w, d, h) { houses.push({ x, z, w, d, h, y: height(x, z) - 1.5 }); }
-for (const [x, z, w, d, h] of [[-30, -28, 7, 6, 7], [32, -24, 6, 8, 8], [-34, 22, 6, 7, 6], [28, 30, 8, 6, 9], [-62, 0, 6, 9, 7], [64, 4, 7, 7, 7],
-  [0, -58, 9, 6, 8], [6, 62, 7, 6, 11], [-60, -52, 6, 6, 6], [58, 56, 6, 7, 7], [-52, 58, 7, 6, 7], [54, -58, 6, 6, 6]]) addHouse(x, z, w, d, h);
-for (const p of [POINTS[0], POINTS[2]]) for (const [dx, dz] of [[-30, -34], [34, 28], [-36, 30]]) addHouse(p.x + dx, p.z + dz, 6, 6, 6);
-for (let i = 0; i < 75; i++) {
-  const x = srand() * 1300 - 650, z = srand() * 1300 - 650, r = 2.5 + srand() * 3.5;
-  if (openSpot(x, z, 10) && POINTS.every(p => Math.hypot(x - p.x, z - p.z) > 85)) rocks.push({ x, z, r, y: height(x, z) });
-}
-for (let i = 0; i < 950; i++) {
-  const x = srand() * 1380 - 690, z = srand() * 1380 - 690, s = 0.8 + srand() * 0.7;
-  const clump = Math.sin(x / 70) + Math.cos(z / 60 + x / 200);
-  if (clump > -0.1 && openSpot(x, z, 0) && POINTS.every(p => Math.hypot(x - p.x, z - p.z) > 45) &&
-    houses.every(h => Math.abs(x - h.x) > h.w + 3 || Math.abs(z - h.z) > h.d + 3)) trees.push({ x, z, s, y: height(x, z) });
-}
-const allHouses = [...houses];
+loadMap("hills");
 
 // ---------------- Shapes and lines of sight ----------------
 // Where does a line from p (moving by d) enter a box? Returns { t, n } with t from 0 to 1.
@@ -80,14 +330,17 @@ function segBox(p, d, c, h) {
   return { t: t0, n };
 }
 const houseBox = h => [V(h.x, h.y + h.h / 2, h.z), V(h.w, h.h / 2, h.d)];
+// Out over the sea. "extra" moves the line toward the land.
+const atSea = (x, z, extra = 0) => map.sea > -99 && (x < map.west + extra || (map.island && Math.max(x, Math.abs(z)) > HALF + 30 - extra));
 function sceneryHit(p, d) {
   let best = null;
   const L = len(d), steps = Math.max(2, Math.ceil(L / 4));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (p.y + d.y * t < height(p.x + d.x * t, p.z + d.z * t)) { best = { t, ground: true }; break; }
+    const x = p.x + d.x * t, z = p.z + d.z * t, y = p.y + d.y * t, land = height(x, z);
+    if (y < land || (y < map.sea && atSea(x, z))) { best = { t, ground: true, water: land < map.sea }; break; }
   }
-  for (const h of houses) {
+  for (const h of L < 40 ? housesNear(p) : houses) {
     const reach = L + h.w + h.d;
     if (Math.abs(h.x - p.x) > reach || Math.abs(h.z - p.z) > reach) continue;
     const hit = segBox(p, d, ...houseBox(h));
@@ -103,16 +356,34 @@ function sceneryHit(p, d) {
   return best;
 }
 const canSee = (a, b) => !sceneryHit(a, sub(b, a));
+// Radar: how big a plane looks, how far away v can find it, and whether v's radar sees it now. Friends always show, enemies can hide behind things.
+const radarSize = e => CFG.radar.size[e.type] || 1;
+const radarReach = (v, e) => CFG.radar.range * (v.spec.radar || 1) * Math.min(1, radarSize(e));
+const onRadar = (v, e) => e.kind === "plane" && e !== v && !e.dead && !e.ground && (e.team === v.team ? flat(e, v) < CFG.radar.range * (v.spec.radar || 1) : dist(e, v) < radarReach(v, e) && canSee(v, add(e, V(0, 1, 0))));
 
 const toLocal = (v, p) => V(dot(p, v.X), dot(p, v.Y), dot(p, v.Z));
 const toWorld = (v, l) => V(v.X.x * l.x + v.Y.x * l.y + v.Z.x * l.z, v.X.y * l.x + v.Y.y * l.y + v.Z.y * l.z, v.X.z * l.x + v.Y.z * l.y + v.Z.z * l.z);
+// Aircraft carrier: the hull, the flight deck, and the island (the tower on the right side)
+const DECK = { top: 12, x: 19, z: 80 }, ISLAND = [V(-15.5, 19, 15), V(3, 7, 13)];
+const CARRIER_BOX = [[V(0, 5, 0), V(13, 6.2, 76)], [V(0, 11.2, 0), V(19, 0.8, 80)], ISLAND];
+const SHIP_BOX = { carrier: CARRIER_BOX, destroyer: [[V(0, 2, 0), V(4.4, 3.6, 30)], [V(0, 9, 3), V(3, 4.5, 9)]],
+  battleship: [[V(0, 3, 0), V(8, 5, 54)], [V(0, 12, -3), V(5, 5, 17)], [V(0, 21, 4), V(3, 6, 4)]] };
+const MAN_C = V(0, 0.95, 0), MAN_H = V(0.42, 0.95, 0.42);
 const HULL_C = V(0, 1.25, 0), HULL_H = V(1.8, 0.75, 3.3), TUR_C = V(0, 2.5, 0), TUR_H = V(1.35, 0.55, 1.6);
 function vehicleHit(v, p, d) {
   const lp = toLocal(v, sub(p, v)), ld = toLocal(v, d);
+  if (v.kind === "ship") {
+    let best = null;
+    for (const [c, h] of SHIP_BOX[v.type]) { const hit = segBox(lp, ld, c, h); if (hit && (!best || hit.t < best.t)) best = hit; }
+    if (best) best.local = add(lp, ld, best.t);
+    return best;
+  }
+  if (v.kind === "soldier") { const hit = segBox(lp, ld, MAN_C, MAN_H); if (hit) hit.local = add(lp, ld, hit.t); return hit; }
   if (v.kind === "plane") {
     let best = null;
+    const k = v.spec.scale || 1, up = 1.6 * (k - 1); // bombers are bigger, and stand on the same wheels height
     for (const [c, h] of [[V(0, 0, -0.5), V(0.9, 1.1, 4.8)], [V(0, 0, 0.8), V(5.8, 0.6, 1.3)], [V(0, 0.6, -4.6), V(2.1, 1.1, 0.8)]]) {
-      const hit = segBox(lp, ld, c, h);
+      const hit = segBox(lp, ld, V(c.x * k, c.y * k + up, c.z * k), V(h.x * k, h.y * k, h.z * k));
       if (hit && (!best || hit.t < best.t)) best = hit;
     }
     if (best) best.local = add(lp, ld, best.t);
@@ -139,67 +410,191 @@ function raycast(w, p, dir, max, ignore) {
 // ---------------- Destroying buildings ----------------
 // "houses" holds only what is still standing, so a destroyed building stops blocking tanks, shells, and views.
 function rebuildHouses() {
-  houses.splice(0, houses.length, ...allHouses);
+  houses.splice(0, houses.length, ...map.plan.houses);
   houses.forEach((h, n) => { h.n = n; h.hits = 0; });
+  sortHouses();
 }
-const BUILDING = { ruin: "Wall", hedge: "Hedge", bunker: "Bunker", chimney: "Chimney", church: "Church" };
+const BUILDING = { ruin: "Wall", hedge: "Hedge", bunker: "Bunker", chimney: "Chimney", church: "Church", castle: "Castle wall", hall: "Hall", bags: "Sandbags", crane: "Crane", warehouse: "Warehouse", seawall: "Sea wall", crate: "Crate" };
 function hitHouse(w, h, by) {
   const kind = h.k || "house", name = BUILDING[kind] || "Building", left = (CFG.buildings[kind] ?? CFG.buildings.house) - ++h.hits;
   if (left > 0) return say(w, by, `${name} hit! ${left} more to destroy it`, true);
-  houses.splice(houses.indexOf(h), 1); w.rubble.push(h);
+  houses.splice(houses.indexOf(h), 1); forgetHouse(h); w.rubble.push(h);
   w.events.push({ type: "collapse", n: h.n, x: h.x, y: h.y + h.h / 2, z: h.z });
   say(w, by, `${name} destroyed!`, true);
 }
 
 // ---------------- World, players and the vehicle menu ----------------
-function createWorld() {
-  rebuildHouses();
-  return { time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [],
-    tickets: [CFG.battle.tickets, CFG.battle.tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0] };
+function createWorld(mapId = "hills") {
+  loadMap(mapId); rebuildHouses();
+  const w = { map: mapId, time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [],
+    tickets: [teams().tickets, teams().tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0], flares: [], shipWait: [{}, {}], carriers: [null, null], carrierBack: [0, 0] };
+  stepCarriers(w);
+  return w;
 }
-const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, repair: false, weapon: "cannon" });
+const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, flares: false, repair: false, reload: false, weapon: "cannon" });
 function addPlayer(w, { name, team, bot = null }) {
   const p = { id: w.nextId++, name, team, bot, vehicle: null, wait: 0, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} };
   w.players.push(p);
   return p;
 }
-// Bot tank drivers get a random tank each time.
-const TANKS = Object.keys(CFG.vehicles).filter(id => CFG.vehicles[id].kind === "tank");
+const isBomber = id => !!(CFG.vehicles[id] && CFG.vehicles[id].bombs);
+const kindOf = id => CFG.vehicles[id].kind, ofKind = kind => Object.keys(CFG.vehicles).filter(id => kindOf(id) === kind);
+// Bots take whatever their team is most short of, so each team stays at 10 soldiers, 5 planes, and 5 tanks
+// no matter what the player picks. They get a random tank or plane each time.
+const hasSea = () => map.sea > -99;
+const teams = () => ({ ...CFG.battle, ...CFG.maps[map.id].battle }); // some maps have their own mix
+const shipCount = () => Object.values(teams().ships).reduce((a, b) => a + b);
+function botPick(w, p) {
+  const need = { ...teams().team, ...(hasSea() && { ship: shipCount() }) }, ships = { ...teams().ships }, most = n => Object.keys(n).reduce((a, b) => n[b] > n[a] ? b : a);
+  for (const o of w.players) {
+    if (o === p || o.team !== p.team) continue;
+    const kind = o.vehicle ? o.vehicle.kind : o.next ? kindOf(o.next) : o.bot ? null : o.lastKind || "tank";
+    if (kind) need[kind]--;
+    const id = o.vehicle ? o.vehicle.type : o.next || (o.bot ? "" : o.lastType);
+    if (id in ships) ships[id]--;
+  }
+  const kind = most(need);
+  if (kind === "plane") { // keep one bomber in the air
+    const n = w.players.filter(o => o !== p && o.team === p.team && isBomber(o.vehicle ? o.vehicle.type : o.next || (o.bot ? "" : o.lastType))).length;
+    return pick(ofKind(kind).filter(id => isBomber(id) === n < teams().bombers));
+  }
+  return kind === "ship" ? most(ships) : pick(ofKind(kind));
+}
 function addBots(w) {
-  const names = ["Ash", "Brick", "Comet", "Dusty", "Echo", "Flint", "Grizzly", "Hawk", "Icebox", "Jester", "Kodiak", "Lucky"];
+  const names = ["Ash", "Brick", "Comet", "Dusty", "Echo", "Flint", "Grizzly", "Hawk", "Icebox", "Jester", "Kodiak", "Lucky", "Maple", "Nacho", "Otter", "Pepper",
+    "Quill", "Rocket", "Shadow", "Tango", "Upton", "Viper", "Waffle", "Xray", "Yeti", "Ziggy", "Acorn", "Biscuit", "Cactus", "Domino", "Ember", "Falcon", "Gizmo", "Husky", "Indigo", "Jaguar", "Kiwi", "Lemon", "Moose", "Noodle", "Pickle", "Quokka", "Radish", "Salsa", "Turnip", "Umbra", "Velvet", "Walnut", "Yodel", "Zebra", "Bagel", "Clover"];
+  const size = Object.values(teams().team).reduce((a, b) => a + b) + (hasSea() ? shipCount() : 0);
   for (const team of [0, 1]) {
-    let planes = CFG.battle.planesPerTeam;
-    while (w.players.filter(p => p.team === team).length < CFG.battle.teamSize)
-      addPlayer(w, { name: names.shift(), team, bot: planes-- > 0 ? "fighter" : "medium" });
+    while (w.players.filter(p => p.team === team).length < size) addPlayer(w, { name: names.shift() || "Bot", team, bot: true });
   }
 }
+// Where ships start, at each team's end of the sea
+const harbor = team => V(-750, map.sea, team ? 560 : -560);
+// A plane parked at an airfield or on a carrier. Bots leave those alone, but a Harrier in a field is fair game.
+const resting = v => !!v.ground && (!!v.deck || FIELDS.some(f => fieldDist(f, v.x, v.z) < 30));
 function atHome(v) {
+  if (v.kind === "ship") return flat(v, harbor(v.team)) < 140 && Math.abs(v.speed) < 1;
+  if (v.kind === "soldier") return v.speed < 0.6 && (flat(v, BASES[v.team]) < BASES[v.team].r || CAMPS[v.team].some(c => flat(v, c) < c.r));
   if (v.kind === "tank") return flat(v, BASES[v.team]) < BASES[v.team].r && Math.abs(v.speed) < 0.6;
+  if (v.deck) return !v.deck.dead && !v.launch && v.speed < 1.2;
   return v.ground && v.speed < 1.2 && fieldDist(FIELDS[v.team], v.x, v.z) < 1;
 }
 // The vehicle menu is allowed at base, at the airfield, or with no vehicle. Never in the field.
 const canChange = p => !p.vehicle || atHome(p.vehicle);
-function deploy(w, p, type) {
+// ---------------- Aircraft carriers ----------------
+// The carrier whose deck is above or below this spot, if any
+const deckAt = (w, x, z) => w.carriers.find(c => { if (!c) return false; const l = toLocal(c, V(x - c.x, 0, z - c.z)); return Math.abs(l.x) < DECK.x && Math.abs(l.z) < DECK.z; });
+// The height of whatever a plane would touch here: the ground, the water, or a carrier's deck
+const floor = (w, x, z) => deckAt(w, x, z) ? map.sea + DECK.top : atSea(x, z, 30) ? Math.max(height(x, z), map.sea) : height(x, z);
+function stepCarriers(w) {
+  if (!hasSea()) return;
+  for (const team of [0, 1]) {
+    if (w.carriers[team] || w.time < w.carrierBack[team]) continue;
+    const spec = CFG.carrier, fw = team ? -1 : 1; // it sails by itself, so its crew is not one of the players
+    const crew = { id: w.nextId++, name: spec.names[team], team, bot: true, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} };
+    const v = { id: w.nextId++, type: "carrier", spec, kind: "ship", player: crew, team, x: -890, y: map.sea, z: -fw * (w.carrierBack[team] ? 660 : 530), yaw: BASES[team].yaw, speed: 0, way: 1, move: V(0, 0, 0), parts: { hull: 100 }, turrets: spec.guns.spots.map(() => 0), cools: spec.guns.spots.map((_, i) => i * 1.2), up: 0.1, broken: {}, hitBy: null, hitTime: -99, born: w.time };
+    axes(v); crew.vehicle = v; w.carriers[team] = v; w.vehicles.push(v);
+    if (w.carrierBack[team]) tellTeam(w, team, "A new carrier has arrived!", true);
+  }
+}
+const tellTeam = (w, team, text, good) => { for (const p of w.players) if (p.team === team) say(w, p, text, good); };
+// Carriers sail slowly forward, then slowly back, so the deck always points at the battle.
+function stepCarrier(w, v, dt) {
+  const back = Math.abs(v.z); // meters behind the front line
+  if (back < 390) v.way = -1; else if (back > 540) v.way = 1;
+  v.speed = toward(v.speed, v.spec.speed * v.way * (v.way < 0 ? 0.6 : 1), 0.8 * dt);
+  v.move = V(v.Z.x * v.speed * dt, 0, v.Z.z * v.speed * dt); v.x += v.move.x; v.z += v.move.z; v.y = map.sea;
+  stepCarrierGuns(w, v, dt);
+}
+// The carrier's small guns. They shoot at whoever hit it last, or else the closest enemy ship.
+function stepCarrierGuns(w, v, dt) {
+  const g = v.spec.guns, foe = v.hitBy && w.time - v.hitTime < 20 && v.hitBy.vehicle, near = (e, range) => e && !e.dead && e.kind === "ship" && e.team !== v.team && flat(e, v) < range;
+  if (!near(v.foe, g.range) || (v.look = (v.look || 0) - dt) <= 0) {
+    v.look = 1;
+    v.foe = near(foe, g.back) ? foe : w.vehicles.filter(e => near(e, g.range)).sort((a, b) => flat(a, v) - flat(b, v))[0] || null;
+  }
+  const e = v.foe;
+  g.spots.forEach(([x, y, z], n) => {
+    v.cools[n] = Math.max(0, v.cools[n] - dt);
+    const from = add(v, toWorld(v, V(x, y, z))), at = e && add(add(e, V(0, 3, 0)), e.Z, e.speed * flat(e, from) / (g.speed * 0.98)), to = at && sub(at, from);
+    const want = to ? wrap(Math.atan2(to.x, to.z) - v.yaw) : 0, clear = Math.sin(want) * Math.sign(x) > -0.35; // it can't fire across its own ship
+    v.turrets[n] = wrap(v.turrets[n] + clamp(wrap((clear ? want : 0) - v.turrets[n]), -g.turn * dt, g.turn * dt));
+    if (!e || !clear || v.cools[n] > 0 || Math.abs(wrap(want - v.turrets[n])) > 0.03) return;
+    v.cools[n] = g.reload * rand(0.9, 1.1);
+    const miss = 2 + flat(at, from) * g.miss, t = sub(add(at, V(rand(-miss, miss), 0, rand(-miss, miss))), from), d = Math.hypot(t.x, t.z), up = v.up = lob(d, t.y, g.speed), c = Math.cos(up) / d;
+    const dir = V(t.x * c, Math.sin(up), t.z * c), start = add(from, dir, 4);
+    w.shells.push({ id: w.nextId++, kind: "shell", ...start, v: V(dir.x * g.speed, dir.y * g.speed, dir.z * g.speed), by: v.player, team: v.team, pen: g.pen, penLoss: g.penLoss, ship: g.ship, blast: 4, travel: 0, life: 20 });
+    w.events.push({ type: "cannon", ...start, id: v.id, turret: n });
+  });
+}
+// A plane standing or rolling on a carrier. Returns false if it was lost.
+function stepOnDeck(w, v, dt, wantPitch) {
+  const c = v.deck, sp = c.spec;
+  if (c.dead) { destroy(w, v, null, "went down with the carrier", true); return false; }
+  v.x += c.move.x; v.z += c.move.z; v.roll = toward(v.roll, 0, 2 * dt); v.pitch = toward(v.pitch, 0, 1.5 * dt);
+  const l = toLocal(c, sub(v, c));
+  if (v.caught) { // the cable stops it
+    v.throttle = 0; v.speed = Math.max(0, v.speed - sp.cable * dt);
+    if (v.speed <= 0) { v.caught = false; say(w, v.player, "Nice landing! Hold W to launch again", true); }
+  } else if (!v.launch) { // the deck crew turns it toward the front, and pulls it back if there is too little deck left
+    v.speed = 0;
+    const off = wrap(c.yaw - v.yaw); v.yaw = wrap(v.yaw + clamp(off, -dt, dt));
+    if (l.z > 0) l.z = Math.max(0, l.z - 14 * dt);
+    else if (v.throttle > 0.3 && Math.abs(off) < 0.02) { v.launch = true; w.events.push({ type: "catapult", x: v.x, y: v.y, z: v.z }); }
+  } else v.speed += sp.catapult * dt;
+  const go = toLocal(c, V(Math.sin(v.yaw) * v.speed * dt, 0, Math.cos(v.yaw) * v.speed * dt));
+  l.x = clamp(l.x + go.x, -6.5, 14); l.z += go.z;
+  if (!v.launch) l.z = clamp(l.z, -74, 74);
+  Object.assign(v, add(c, toWorld(c, V(l.x, DECK.top + 1.6, l.z))));
+  if (l.z > DECK.z) { v.deck = null; v.launch = false; v.ground = false; v.y += 0.3; v.pitch = clamp(wantPitch, 0.06, 0.15); }
+  return true;
+}
+// Seconds until a player can have this vehicle. A sunk ship takes longer to replace.
+const deployWait = (w, p, type) => Math.max(p.wait, p.shipReady && p.shipReady[type] ? p.shipReady[type] - w.time : 0);
+function deploy(w, p, type, from = "airfield") { // from: planes can also start on the "carrier"
   const spec = CFG.vehicles[type];
   if (w.over) return { ok: false, reason: "The battle is over" };
   if (!spec) return { ok: false, reason: "Unknown vehicle" };
+  if (spec.bombs) from = "airfield"; // too big for the carrier
   if (!canChange(p)) return { ok: false, reason: "Return to base to change vehicle" };
-  if (p.wait > 0) return { ok: false, reason: "Not ready yet" };
+  if (spec.kind === "ship" && !hasSea()) return { ok: false, reason: "This map has no sea" };
+  if (deployWait(w, p, type) > 0) return { ok: false, reason: "Not ready yet" };
+  const deck = spec.kind === "plane" && from === "carrier" ? w.carriers[p.team] : null;
+  if (spec.kind === "plane" && from === "carrier" && !deck) return { ok: false, reason: "Your team has no carrier right now" };
   if (p.vehicle) w.vehicles = w.vehicles.filter(v => v !== p.vehicle);
+  if (spec.kind === "soldier") return deploySoldier(w, p, type, spec);
+  if (spec.kind === "ship") {
+    const back = harbor(p.team).z, room = s => Math.min(type === "battleship" ? 45 : 34, ...w.vehicles.filter(o => o.kind === "ship").map(o => flat(o, s)));
+    const { x, z } = (type === "battleship" ? [[-790, 1], [-837, 1], [-790, 0.77]] : [[-675, 1], [-710, 1], [-745, 1]]).map(([x, k]) => V(x, 0, back * k)).reduce((a, b) => room(b) > room(a) + 0.1 ? b : a);
+    return enter(w, p, { id: w.nextId++, type, spec, kind: "ship", player: p, team: p.team, x, y: map.sea, z, yaw: BASES[p.team].yaw, speed: 0, up: 0.1, turrets: spec.turrets.map(t => t.rear ? Math.PI : 0), cools: spec.turrets.map(() => 0), ready: 0, parts: { hull: 100 }, broken: {}, hitBy: null, hitTime: -99, born: w.time });
+  }
   const tank = spec.kind === "tank", home = tank ? BASES[p.team] : FIELDS[p.team], fw = p.team ? -1 : 1;
   const slots = tank ? [-30, -18, -6, 6, 18, 30].map(x => V(home.x + x, 0, home.z + 22 * fw))
+    : deck ? [[-4, -8], [9.5, -8], [-4, -30], [9.5, -30], [-4, -52], [9.5, -52]].map(([x, z]) => add(deck, toWorld(deck, V(x, 0, z))))
     : [0, 1, 2, 3, 4, 5].map(i => V(home.x + (i % 3 - 1) * 20, 0, home.z - fw * (120 - 26 * Math.floor(i / 3))));
-  const room = s => Math.min(99, ...w.vehicles.map(v => flat(v, s)));
+  const room = s => Math.min(99, ...w.vehicles.filter(v => v !== deck).map(v => flat(v, s)));
   const s = slots.reduce((a, b) => room(b) > room(a) + 0.1 ? b : a);
   const v = { id: w.nextId++, type, spec, kind: spec.kind, player: p, team: p.team, x: s.x, y: height(s.x, s.z) + (tank ? 0 : 1.6), z: s.z,
     yaw: home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
   if (tank) Object.assign(v, { turret: 0, gun: 0, weapon: "cannon", mgAmmo: spec.mg.ammo, mgCool: 0, crew: spec.crew, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
-  else Object.assign(v, { ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, missiles: spec.missiles, missileKey: false, missileWait: 0, lock: null, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
-  axes(v); p.vehicle = v; p.input = emptyInput(); p.brain = {};
+  else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
+  return enter(w, p, v);
+}
+function enter(w, p, v) {
+  axes(v); p.vehicle = v; p.lastKind = v.kind; p.lastType = v.type; p.input = emptyInput(); p.brain = {};
   w.vehicles.push(v);
   return { ok: true };
 }
+function deploySoldier(w, p, type, spec) {
+  // Any camp without enemies close by, or else the safest one.
+  const danger = c => w.vehicles.filter(e => e.team !== p.team && e.kind !== "plane" && flat(e, c) < 110).length, camps = CAMPS[p.team];
+  const least = Math.min(...camps.map(danger)), c = pick(camps.filter(c => danger(c) === least)), a = rand(0, 7), r = rand(3, 13);
+  const x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r;
+  return enter(w, p, { id: w.nextId++, type, spec, kind: "soldier", player: p, team: p.team, x, y: height(x, z), z, yaw: BASES[p.team].yaw, pitch: 0, speed: 0, vx: 0, vz: 0, vy: 0, air: false,
+    cool: 0, rocketCool: 0, reloading: 0, ammo: spec.gun.clip, rockets: spec.rocket.ammo, refill: 0, weapon: "rifle", parts: { health: spec.health }, broken: {}, hurtTime: -99, hitBy: null, hitTime: -99, born: w.time });
+}
 function axes(v) {
+  if (v.kind === "soldier" || v.kind === "ship") { v.Y = V(0, 1, 0); v.Z = V(Math.sin(v.yaw), 0, Math.cos(v.yaw)); v.X = V(v.Z.z, 0, -v.Z.x); return; }
   if (v.kind === "tank") {
     v.Y = groundNormal(v.x, v.z);
     v.X = norm(cross(v.Y, V(Math.sin(v.yaw), 0, Math.cos(v.yaw))));
@@ -214,9 +609,10 @@ function axes(v) {
 const say = (w, p, text, good) => { if (p && !p.bot) w.events.push({ type: "message", to: p.id, text, good }); };
 
 // ---------------- Damage ----------------
-// Tells a player they were hit, and which way the shot came from.
+// Tells a player they were hit and which way the shot came from, and tells the shooter it landed.
 function feelHit(w, v, shot, hurt) {
   if (!v.player.bot) w.events.push({ type: "hurt", to: v.player.id, angle: Math.atan2(-shot.v.x, -shot.v.z), hurt });
+  if (shot.by && !shot.by.bot && shot.by !== v.player) w.events.push({ type: "landed", to: shot.by.id, target: v.id, hurt }); // tells the shooter
 }
 function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
   if (v.dead) return;
@@ -224,16 +620,20 @@ function destroy(w, v, by, how, free = false) { // free: costs the team no ticke
   const p = v.player;
   if (!by && w.time - v.hitTime < 15) by = v.hitBy;
   p.vehicle = null; p.wait = CFG.battle.respawn; p.deaths++;
-  if (!free) w.tickets[v.team] = Math.max(0, w.tickets[v.team] - CFG.battle.lossCost);
-  if (by && by.team !== v.team) { by.kills++; by.score += 100; }
-  w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, victim: p.id, by: by ? by.id : 0,
-    text: by ? `${by.name} destroyed ${p.name}` : `${p.name} ${how || "crashed"}`, team: by ? by.team : -1 });
+  if (!free) w.tickets[v.team] = Math.max(0, w.tickets[v.team] - (v.spec.lossCost ?? CFG.battle.lossCost));
+  if (v.spec.carrier) { w.carriers[v.team] = null; w.carrierBack[v.team] = w.time + v.spec.wait; tellTeam(w, v.team, "Your carrier was sunk! A new one is on its way", false); }
+  else if (v.kind === "ship" && !free) { p.shipReady = { ...p.shipReady, [v.type]: w.time + v.spec.wait }; w.shipWait[v.team][v.type] = w.time + v.spec.wait; }
+  const points = v.spec.points || 100;
+  if (by && by.team !== v.team) { by.kills++; by.score += points; }
+  w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, big: !!v.spec.flak, unit: v.type, id: v.id, points, victim: p.id, by: by ? by.id : 0,
+    text: by ? `${by.name} ${{ soldier: "took out", ship: "sank" }[v.kind] || "destroyed"} ${p.name}` : `${p.name} ${how || "crashed"}`, team: by ? by.team : -1 });
 }
 // Far from base, a player can give up their tank. It costs no tickets, but they still wait for a new vehicle.
-const canAbandon = (w, p) => !w.over && !!p.vehicle && p.vehicle.kind === "tank" && flat(p.vehicle, BASES[p.team]) >= CFG.abandonDistance;
+// Soldiers can do the same anywhere outside a camp.
+const canAbandon = (w, p) => !w.over && !!p.vehicle && (p.vehicle.kind === "soldier" || p.vehicle.kind === "ship" ? !atHome(p.vehicle) : p.vehicle.kind === "tank" && flat(p.vehicle, BASES[p.team]) >= CFG.abandonDistance);
 function abandon(w, p) {
   if (!canAbandon(w, p)) return false;
-  destroy(w, p.vehicle, null, "abandoned a tank", true);
+  destroy(w, p.vehicle, null, { tank: "abandoned a tank", ship: "left their ship" }[p.vehicle.kind] || "left the front", true);
   return true;
 }
 const LABEL = { engine: "Engine", tracks: "Track", gun: "Gun", wings: "Wings", tail: "Tail" };
@@ -277,19 +677,69 @@ function armorCheck(v, hit, pen) {
   const effective = mm / cos;
   return { side, angle, effective, result: angle > 70 ? "bounce" : effective > pen ? "stopped" : "through" };
 }
+function hurtSoldier(w, v, amount, by) {
+  if (v.dead) return;
+  if (by) { v.hitBy = by; v.hitTime = w.time; }
+  v.hurtTime = w.time; v.parts.health = Math.max(0, v.parts.health - amount);
+  if (v.parts.health <= 0) destroy(w, v, by);
+}
+// Explosions hurt enemy soldiers nearby: a lot in the middle, less toward the edge. Walls and hills give cover.
+function splash(w, at, radius, by, team, skip) {
+  for (const v of w.vehicles) {
+    if (v.kind !== "soldier" || v.dead || v.team === team || v === skip) continue;
+    const mid = add(v, V(0, 1, 0)), d = dist(mid, at);
+    if (d > radius || (d > 1.5 && !canSee(add(at, norm(sub(mid, at)), 0.7), mid))) continue;
+    feelHit(w, v, { v: sub(mid, at), by }, true);
+    hurtSoldier(w, v, 130 * (1 - 0.7 * d / radius), by);
+  }
+}
+// Ship shells that land close to a tank can break its tracks and engine.
+function shake(w, at, radius, by, team, skip) {
+  for (const v of w.vehicles) {
+    if (v.kind !== "tank" || v.dead || v.team === team || v === skip || dist(middle(v), at) > radius) continue;
+    feelHit(w, v, { v: sub(v, at), by }, true);
+    if (by) { v.hitBy = by; v.hitTime = w.time; }
+    hurtPart(w, v, "tracks", rand(40, 80), by); hurtPart(w, v, "engine", rand(20, 50), by);
+    if (Math.random() < 0.3) loseCrew(w, v, 1, by);
+  }
+}
+const reach = v => v.spec.reach || 8; // how far parts of it can be from its middle
+function hurtShip(w, v, amount, by) {
+  const before = v.parts.hull;
+  v.parts.hull = Math.max(0, before - amount * (v.spec.armor ?? 1));
+  if (v.spec.carrier) { if (before >= 50 && v.parts.hull < 50) tellTeam(w, v.team, "Your carrier is badly damaged! Protect it!", false); }
+  else
+  if (before >= 50 && v.parts.hull < 50) say(w, v.player, "Your ship is badly damaged!", false);
+  if (v.parts.hull <= 0) destroy(w, v, by);
+}
 function strike(w, s, v, hit, at) {
   const by = s.by;
   if (by) { v.hitBy = by; v.hitTime = w.time; }
+  if (v.kind === "ship") { // ships are huge, so only big weapons do much
+    const amount = s.ship || (s.kind === "shell" ? 5 : s.kind === "rocket" ? 4 : 0.03);
+    feelHit(w, v, s, amount > 0.1);
+    w.events.push(s.kind === "bullet" ? { type: "spark", ...at, by: by ? by.id : 0, hit: amount > 0.1 } : { type: "blast", ...at, size: s.big ? 2 * s.boom : 1.2 });
+    if (s.kind !== "bullet") { say(w, by, "Ship hit!", true); if (by) by.score += 10; }
+    hurtShip(w, v, amount, by);
+    return true;
+  }
+  if (v.kind === "soldier") {
+    feelHit(w, v, s, true);
+    w.events.push(s.kind === "bullet" ? { type: "spark", ...at, by: by ? by.id : 0, hit: true } : { type: "blast", ...at, size: 0.9 });
+    hurtSoldier(w, v, s.kind === "bullet" ? s.hurt : 200, by);
+    return true;
+  }
   if (v.kind === "plane") {
     feelHit(w, v, s, true);
-    if (s.kind === "shell") { say(w, by, "Direct hit!", true); destroy(w, v, by); return true; }
-    const l = hit.local, part = Math.abs(l.x) > 1.2 && l.z > -3 ? "wings" : l.z < -2.5 ? "tail" : "engine";
-    hurtPart(w, v, part, s.damage, by);
+    if (s.kind !== "bullet") { say(w, by, "Direct hit!", true); destroy(w, v, by); return true; }
+    const k = v.spec.scale || 1, l = V(hit.local.x / k, 0, hit.local.z / k), part = Math.abs(l.x) > 1.2 && l.z > -3 ? "wings" : l.z < -2.5 ? "tail" : "engine";
+    hurtPart(w, v, part, s.damage * (v.spec.tough || 1), by);
     w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: true });
     if (v.broken.wings || (v.broken.engine && v.broken.tail)) destroy(w, v, by, "was shot down by flak");
     return true;
   }
-  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen), trackHit = (s.kind === "shell" || (s.trackDamage > 0 && !v.broken.tracks)) && r.side === "side" && !hit.turret && hit.local.y < 1.05;
+  if (s.bomb) { feelHit(w, v, s, true); w.events.push({ type: "blast", ...at, size: 2.2 * s.boom }); say(w, by, "Direct hit!", true); destroy(w, v, by); return true; }
+  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen), trackHit = (s.kind !== "bullet" || (s.trackDamage > 0 && !v.broken.tracks)) && r.side === "side" && !hit.turret && hit.local.y < 1.05;
   feelHit(w, v, s, r.result === "through" || trackHit);
   if (s.kind === "bullet") {
     w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: r.result === "through" || trackHit });
@@ -297,6 +747,9 @@ function strike(w, s, v, hit, at) {
     // Remind tank players now and then what bullets can do to a tank.
     if (r.result !== "through" && by && by.vehicle && by.vehicle.weapon === "mg" && w.time >= (by.mgHint || 0)) {
       by.mgHint = w.time + 6; say(w, by, v.broken.tracks ? "Tracks are broken. Press 1 for the cannon" : "Armor blocks bullets. Hit the tracks from the side", false);
+    }
+    if (r.result !== "through" && by && by.vehicle && by.vehicle.kind === "soldier" && w.time >= (by.mgHint || 0)) {
+      by.mgHint = w.time + 6; say(w, by, "Rifles can't hurt tanks. Press 2 for rockets", false);
     }
     if (r.result === "through") hurtPart(w, v, r.side === "rear" || Math.random() < 0.5 ? "engine" : pick(["gun", "tracks"]), 5, by);
     return true;
@@ -311,8 +764,8 @@ function strike(w, s, v, hit, at) {
   }
   w.events.push({ type: "bounce", ...at });
   say(w, by, r.result === "bounce" ? "Bounced!" : "Armor too thick", false);
-  say(w, v.player, r.result === "bounce" ? "Shell bounced off you" : "Your armor held", true);
-  if (r.result === "stopped") return true;
+  say(w, v.player, r.result === "bounce" ? (s.kind === "rocket" ? "Rocket bounced off you" : "Shell bounced off you") : "Your armor held", true);
+  if (r.result === "stopped" || s.kind === "rocket") { if (s.kind === "rocket") w.events.push({ type: "blast", ...at, size: 0.9 }); return true; }
   const n = norm(toWorld(v, hit.n)), k = dot(s.v, n);
   s.v = add(s.v, n, -2 * k); s.v = V(s.v.x * 0.45, s.v.y * 0.45 + 8, s.v.z * 0.45);
   s.spent = true; s.life = 1;
@@ -337,19 +790,23 @@ function stepTank(w, v, dt) {
   v.x += Math.sin(v.yaw) * v.speed * dt; v.z += Math.cos(v.yaw) * v.speed * dt;
   const push = (nx, nz, depth) => { v.x += nx * depth; v.z += nz * depth; v.speed *= 0.93; };
   const R = 2.6;
-  for (const h of houses) {
+  for (const h of housesNear(v)) {
     const nx = clamp(v.x, h.x - h.w, h.x + h.w), nz = clamp(v.z, h.z - h.d, h.z + h.d), dx = v.x - nx, dz = v.z - nz, d = Math.hypot(dx, dz);
     if (d > 0 && d < R) push(dx / d, dz / d, R - d);
   }
   for (const o of [...rocks, ...w.vehicles]) {
     if (o === v || o.dead) continue;
+    if (o.kind === "soldier") { // tanks run over enemy soldiers in their way
+      if (o.team !== v.team && Math.abs(v.speed) > 3 && Math.abs(o.y - v.y) < 2) { const l = toLocal(v, sub(o, v)); if (Math.abs(l.x) < 1.9 && Math.abs(l.z) < 3.5) destroy(w, o, v.player); }
+      continue;
+    }
     const need = R + (o.r || 2.6), dx = v.x - o.x, dz = v.z - o.z, d = Math.hypot(dx, dz);
     if (d > 0 && d < need && Math.abs((o.y || 0) - v.y) < 6) push(dx / d, dz / d, (need - d) * (o.r ? 1 : 0.5));
   }
   if (Math.abs(v.speed) > 2) trees.forEach((t, n) => {
     if (Math.abs(t.x - v.x) < 2.6 && Math.abs(t.z - v.z) < 2.6 && !w.downTrees.has(n)) { w.downTrees.add(n); w.events.push({ type: "tree", n, yaw: v.yaw }); }
   });
-  v.x = clamp(v.x, -HALF + 10, HALF - 10); v.z = clamp(v.z, -HALF + 10, HALF - 10); v.y = height(v.x, v.z);
+  v.x = clamp(v.x, map.west + 10, HALF - 10); v.z = clamp(v.z, -HALF + 10, HALF - 10); v.y = height(v.x, v.z);
   axes(v);
   v.weapon = i.weapon === "mg" ? "mg" : "cannon";
   if (i.aim) {
@@ -397,16 +854,117 @@ function fireTankMg(w, v) {
 }
 const gunDir = v => toWorld(v, V(Math.sin(v.turret) * Math.cos(v.gun), Math.sin(v.gun), Math.cos(v.turret) * Math.cos(v.gun)));
 
+// ---------------- Ships ----------------
+const turretYaw = (rear, yaw) => rear ? Math.sign(yaw || 1) * Math.max(0.75, Math.abs(yaw)) : clamp(yaw, -2.4, 2.4); // they can't fire through their own ship
+// The angle to raise a gun so a shell lands on a spot far away (d) and higher or lower (y).
+function lob(d, y, speed) { const s = speed * speed, q = s * s - G * (G * d * d + 2 * y * s); return q < 0 ? Math.PI / 4 : Math.atan((s - Math.sqrt(q)) / (G * Math.max(1, d))); }
+function stepShip(w, v, dt) {
+  if (v.spec.carrier) return stepCarrier(w, v, dt);
+  const sp = v.spec, g = sp.gun, i = v.player.input, goal = i.throttle > 0 ? sp.speed * i.throttle : sp.reverse * i.throttle;
+  v.speed = toward(v.speed, goal * (v.parts.hull < 30 ? 0.6 : 1), sp.accel * dt);
+  v.yaw = wrap(v.yaw - clamp(i.steer, -1, 1) * sp.turn * clamp(v.speed / 6, -1, 1) * dt);
+  v.x += Math.sin(v.yaw) * v.speed * dt; v.z += Math.cos(v.yaw) * v.speed * dt; v.y = map.sea;
+  for (const o of w.vehicles) if (o !== v && o.kind === "ship" && !o.dead) for (const end of sp.keel ? [-1, 0, 1] : [0]) { // keep clear of the whole length of other ships
+    const at = add(v, v.Z, end * sp.keel), q = add(o, o.Z, clamp(dot(sub(at, o), o.Z), -o.spec.keel, o.spec.keel)), d = flat(q, at), room = sp.wide + o.spec.wide;
+    if (d > 0 && d < room) { v.x += (at.x - q.x) / d * (room - d) * 0.5; v.z += (at.z - q.z) / d * (room - d) * 0.5; }
+  }
+  const x = clamp(v.x, -990, -655), z = clamp(v.z, -640, 640); v.edge = x !== v.x || z !== v.z; if (v.edge) v.speed *= 1 - dt; v.x = x; v.z = z; // stay in deep water
+  axes(v);
+  if (atHome(v)) v.parts.hull = Math.min(100, v.parts.hull + 2 * dt);
+  v.ready = 0;
+  for (const [n, { y, z, rear }] of sp.turrets.entries()) {
+    v.cools[n] = Math.max(0, v.cools[n] - dt);
+    if (!i.aim) continue;
+    const from = add(v, toWorld(v, V(0, y, z))), to = sub(i.aim, from), want = wrap(Math.atan2(to.x, to.z) - v.yaw), yaw = turretYaw(rear, want), turn = sp.turretTurn * dt;
+    // The rear turret swings around the back, and the front one around the front.
+    const a = rear ? wrap(v.turrets[n] + Math.PI) : v.turrets[n], b = rear ? wrap(yaw + Math.PI) : yaw;
+    v.turrets[n] = wrap(a + clamp(b - a, -turn, turn) + (rear ? Math.PI : 0));
+    const aimed = Math.abs(wrap(want - v.turrets[n])) < 0.03; if (aimed) v.ready++;
+    if (n === 0 || aimed) v.up = lob(Math.hypot(to.x, to.z), to.y, g.speed);
+    if (!i.fire || !aimed || v.cools[n] > 0) continue;
+    v.cools[n] = g.reload;
+    const far = Math.hypot(to.x, to.z), miss = 2 + far * g.miss;
+    for (const side of g.guns) {
+      const spot = add(i.aim, V(rand(-miss, miss), 0, rand(-miss, miss))), t = sub(spot, from), d = Math.hypot(t.x, t.z), first = lob(d, t.y, g.speed);
+      const up = lob(d - g.barrel * Math.cos(first), t.y - g.barrel * Math.sin(first), g.speed), c = Math.cos(up) / d; // aimed from the end of the barrel
+      const dir = V(t.x * c, Math.sin(up), t.z * c), start = add(add(from, dir, g.barrel), V(dir.z, 0, -dir.x), side);
+      w.shells.push({ id: w.nextId++, kind: "shell", big: true, ...start, v: V(dir.x * g.speed, dir.y * g.speed, dir.z * g.speed), by: v.player, team: v.team, pen: g.pen, penLoss: g.penLoss, ship: g.ship, blast: g.blast, boom: g.boom,
+        travel: 0, life: 20, spot, warn: w.time + d / (g.speed * Math.cos(up)) - 1.9 });
+      if (side === g.guns[g.guns.length - 1]) w.events.push({ type: "cannon", big: true, boom: g.boom, ...start, id: v.id, turret: n });
+    }
+  }
+}
+
+// ---------------- Soldiers ----------------
+function stepSoldier(w, v, dt) {
+  const sp = v.spec, i = v.player.input, eye = add(v, V(0, 1.5, 0));
+  let face = i.aimDir || (i.aim ? norm(sub(i.aim, eye)) : v.Z);
+  const yaw = Math.atan2(face.x, face.z), off = wrap(yaw - v.yaw);
+  v.yaw = i.aimDir ? yaw : wrap(v.yaw + clamp(off, -7 * dt, 7 * dt)); // bots take a moment to turn
+  v.pitch = Math.asin(clamp(face.y, -1, 1));
+  const run = i.boost && i.throttle > 0 && !i.fire, size = Math.max(1, Math.hypot(i.throttle, i.steer)), top = (run ? sp.sprint : sp.walk) / size;
+  const s = Math.sin(v.yaw), c = Math.cos(v.yaw), wx = (s * i.throttle - c * i.steer) * top, wz = (c * i.throttle + s * i.steer) * top;
+  const grip = Math.min(1, (v.air ? 2 : 11) * dt);
+  v.vx += (wx - v.vx) * grip; v.vz += (wz - v.vz) * grip; v.x += v.vx * dt; v.z += v.vz * dt; v.running = run;
+  const push = (x, z, need) => { const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz); if (d > 0 && d < need) { v.x += dx / d * (need - d); v.z += dz / d * (need - d); } };
+  for (const h of housesNear(v)) {
+    const dx = v.x - h.x, dz = v.z - h.z, ox = h.w + 0.5 - Math.abs(dx), oz = h.d + 0.5 - Math.abs(dz);
+    if (ox > 0 && oz > 0 && h.k === "hedge") { v.vx *= 1 - 9 * dt; v.vz *= 1 - 9 * dt; continue; } // slow going
+    if (ox > 0 && oz > 0) { if (ox < oz) v.x += ox * (Math.sign(dx) || 1); else v.z += oz * (Math.sign(dz) || 1); }
+  }
+  for (const o of rocks) if (Math.abs(o.x - v.x) < 8 && Math.abs(o.z - v.z) < 8) push(o.x, o.z, o.r + 0.4);
+  for (const o of w.vehicles) if (o !== v && !o.dead && Math.abs(o.x - v.x) < 4 && Math.abs(o.z - v.z) < 4 && Math.abs(o.y - v.y) < 3) push(o.x, o.z, o.kind === "soldier" ? 0.9 : 2.6);
+  v.x = clamp(v.x, map.west + 5, HALF - 5); v.z = clamp(v.z, -HALF + 5, HALF - 5);
+  const floor = height(v.x, v.z);
+  if (i.dodge && !v.jumpKey && !v.air) { v.air = true; v.vy = sp.jump; }
+  v.jumpKey = i.dodge;
+  if (v.air) { v.vy -= G * 1.3 * dt; v.y += v.vy * dt; if (v.y <= floor) { v.air = false; v.y = floor; } } else v.y = floor;
+  v.speed = Math.hypot(v.vx, v.vz); axes(v);
+
+  if (w.time - v.hurtTime > sp.healWait) v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt);
+  const home = atHome(v) || w.points.some(q => q.owner === v.team && flat(q, v) < q.r);
+  if (home && v.rockets < sp.rocket.ammo) { if ((v.refill += dt) > sp.rocket.refill) { v.refill = 0; v.rockets++; say(w, v.player, "Rocket picked up", true); } } else v.refill = 0;
+
+  v.weapon = i.weapon === "rocket" ? "rocket" : "rifle";
+  v.cool -= dt; v.rocketCool -= dt;
+  if (v.reloading > 0) { if ((v.reloading -= dt) <= 0) v.ammo = sp.gun.clip; }
+  else if (v.ammo <= 0 || (i.reload && v.ammo < sp.gun.clip)) v.reloading = sp.gun.reload;
+  if (!i.fire || (!i.aimDir && Math.abs(off) > 0.15)) return;
+  const gun = v.weapon === "rocket" ? sp.rocket : sp.gun, from = add(add(v, V(0, 1.45, 0)), v.X, -0.25);
+  const to = i.aim ? sub(i.aim, from) : null, d = to ? len(to) : 0;
+  let dir = to && d > 3 ? norm(to) : face;
+  if (d > 3) dir = norm(add(dir, V(0, G * (gun.drop ?? 1) * d / (2 * gun.speed ** 2), 0))); // make up for the drop
+  if (v.weapon === "rocket") {
+    if (v.rocketCool > 0) return;
+    if (v.rockets <= 0) { say(w, v.player, "No rockets left. Get more at a camp or a point your team holds", false); v.rocketCool = 1; return; }
+    v.rockets--; v.rocketCool = gun.reload;
+    w.shells.push({ id: w.nextId++, kind: "rocket", ...add(from, dir, 0.6), v: V(dir.x * gun.speed, dir.y * gun.speed, dir.z * gun.speed), by: v.player, team: v.team, pen: gun.pen, penLoss: gun.penLoss, drop: gun.drop, blast: gun.blast, travel: 0, life: 4 });
+    w.events.push({ type: "rocket", ...add(from, dir, -1), id: v.id });
+  } else if (v.cool <= 0 && v.ammo > 0 && v.reloading <= 0) {
+    v.cool = gun.delay; v.ammo--;
+    const m = gun.spread * (v.speed > 2 ? 2 : 1);
+    fireBullet(w, v.player, v.team, add(from, dir, 0.6), norm(add(dir, V(rand(-m, m), rand(-m, m), rand(-m, m)))), gun.speed, gun);
+    w.events.push({ type: "mg", ...add(from, dir, 0.9), id: v.id, flash: true });
+  }
+}
+
+// Coming in low over the deck, or a little behind it
+const behindDeck = (c, v) => { const l = toLocal(c, sub(v, c)); return Math.abs(l.x) < 30 && l.z > -190 && l.z < DECK.z; };
+const hitsIsland = (c, v) => { const l = sub(toLocal(c, sub(v, c)), ISLAND[0]), h = ISLAND[1]; return Math.abs(l.x) < h.x + 1.5 && Math.abs(l.y) < h.y + 0.5 && Math.abs(l.z) < h.z + 2; };
 function stepPlane(w, v, dt) {
   const sp = v.spec, i = v.player.input, by = null, push = stepBoost(w, v, dt);
   v.throttle = clamp(v.throttle + i.throttle * 0.8 * dt, 0, 1);
   let aim = i.aimDir || v.Z;
-  v.outside = Math.hypot(v.x, v.z) > 1050;
+  v.outside = Math.hypot(v.x, v.z) > 1050 && !w.carriers.some(c => c && flat(c, v) < 700); // there is room to turn around behind a carrier
   if (v.outside) aim = norm(V(-v.x, 0, -v.z)); // fly back to the battle
+  stepFlares(w, v, dt);
   const wantYaw = Math.atan2(aim.x, aim.z), wantPitch = clamp(Math.asin(clamp(aim.y, -1, 1)), -1.25, 1.25);
-  const power = v.broken.engine ? 0 : v.parts.engine < 50 ? 0.7 : 1, ty = height(v.x, v.z);
+  const power = v.broken.engine ? 0 : v.parts.engine < 50 ? 0.7 : 1, ty = floor(w, v.x, v.z), ship = sp.bombs ? null : w.carriers[v.team];
+  const hov = sp.hover && !v.broken.engine && !v.ground ? clamp((45 - v.speed) / 25, 0, 1) : 0; v.hovering = hov; // 0 is flying, 1 is fully hovering
   const handling = (v.parts.wings < 50 ? 0.65 : 1) * (v.broken.tail ? 0.3 : v.parts.tail < 50 ? 0.7 : 1);
   if (v.ground) {
+    if (v.deck) { if (!stepOnDeck(w, v, dt, wantPitch)) return; }
+    else {
     v.speed += (v.throttle * power * sp.thrust + push) * dt - 0.0025 * v.speed ** 2 * dt;
     if (v.throttle < 0.05) v.speed = Math.max(0, v.speed - 11 * dt);
     const turn = i.steer ? -i.steer : clamp(wrap(wantYaw - v.yaw) * 2, -1, 1);
@@ -414,41 +972,60 @@ function stepPlane(w, v, dt) {
     v.roll = toward(v.roll, 0, 2 * dt); v.pitch = toward(v.pitch, 0, 1.5 * dt);
     v.x += Math.sin(v.yaw) * v.speed * dt; v.z += Math.cos(v.yaw) * v.speed * dt; v.y = height(v.x, v.z) + 1.6;
     if (v.speed > sp.stall + 5 && wantPitch > 0.03) { v.ground = false; v.pitch = 0.08; v.y += 0.3; }
+    else if (sp.hover && !v.broken.engine && v.throttle > 0.3 && wantPitch > 0.12) { v.ground = false; v.y += 0.4; v.rise = 3; } // straight up
+    else if (sp.hover) { if (!resting(v)) { v.speed = Math.min(v.speed, 10); if (v.speed < 1.2) repair(v, 5 * dt); } } // parked in a field: slow repairs, so it can always leave
     else if (fieldDist(FIELDS[v.team], v.x, v.z) > 30 && fieldDist(FIELDS[1 - v.team], v.x, v.z) > 30) return destroy(w, v, by, "ran off the runway");
+    }
     if (atHome(v)) {
       repair(v, 20 * dt);
       if ((v.rearm = (v.rearm || 0) + dt) > 1.5) {
         if (v.missiles < sp.missiles) { v.missiles++; say(w, v.player, "Missile loaded", true); }
+        if (v.bombs < (sp.bombs || 0)) { v.bombs++; say(w, v.player, v.bombs === sp.bombs ? "All bombs loaded" : "Bomb loaded", true); }
         v.ammo = sp.gun.ammo; v.rearm = 0;
       }
     }
   } else {
-    const grip = clamp((v.speed - sp.stall * 0.6) / 25, 0.15, 1) * handling, yawErr = wrap(wantYaw - v.yaw);
+    const grip = Math.max(hov, clamp((v.speed - sp.stall * 0.6) / 25, 0.15, 1)) * handling, yawErr = wrap(wantYaw - v.yaw);
     const wantRoll = clamp(-yawErr * 2.6, -1.25, 1.25);
     v.roll = toward(v.roll, wantRoll, 3.2 * handling * dt);
     v.yaw = wrap(v.yaw - Math.sin(v.roll) * sp.turn * grip * dt * Math.min(1, Math.abs(yawErr) * 6 + 0.1));
     let pitchGoal = wantPitch;
     // Low over a runway the plane settles gently instead of stalling, which makes landing easier.
-    const cushion = v.y - ty < 22 && FIELDS.some(f => fieldDist(f, v.x, v.z) < 12);
-    v.stalling = v.speed < sp.stall && !cushion;
+    const cushion = v.y - ty < 22 && (FIELDS.some(f => fieldDist(f, v.x, v.z) < 12) || (!!ship && behindDeck(ship, v)));
+    v.stalling = v.speed < sp.stall && !cushion && !hov;
     if (v.stalling) pitchGoal = -0.5;
     v.pitch = toward(v.pitch, pitchGoal, clamp(Math.abs(pitchGoal - v.pitch) * 3, 0.05, sp.climb) * (v.stalling ? 0.7 : grip) * dt);
-    v.speed += (v.throttle * power * sp.thrust + push - sp.thrust / sp.speed ** 2 * v.speed ** 2 - G * Math.sin(v.pitch) - (v.throttle < 0.05 ? 4 : 0)) * dt;
-    v.speed = clamp(v.speed, 8, 125);
+    v.speed += (v.throttle * power * sp.thrust + push - sp.thrust / sp.speed ** 2 * v.speed ** 2 - G * Math.sin(v.pitch) * (1 - hov) - (v.throttle < 0.05 ? sp.hover ? sp.hover.brake : 4 : 0)) * dt;
+    v.speed = clamp(v.speed, sp.hover && !v.broken.engine ? 0 : 8, sp.boost.top);
     const sink = Math.min(cushion ? 4 : 99, Math.max(0, sp.stall + 4 - v.speed) * 0.5) + (v.parts.wings < 50 ? 1.5 : 0);
-    v.vy = Math.sin(v.pitch) * v.speed - sink;
+    v.vy = Math.sin(v.pitch) * v.speed - sink * (1 - hov);
+    if (hov) { // aim up to rise. Hold S once it has slowed down to sink. Otherwise it stays at the same height.
+      const go = wantPitch > 0.12 ? Math.min(1, (wantPitch - 0.12) * 3) * sp.hover.rise : i.throttle < 0 && v.throttle < 0.05 && v.speed < 15 ? -sp.hover.sink : 0;
+      v.rise = toward(v.rise || 0, go, 9 * dt); v.vy = v.vy * (1 - hov) + v.rise * hov;
+    } else v.rise = 0;
     const c = Math.cos(v.pitch) * v.speed;
     v.x += Math.sin(v.yaw) * c * dt; v.z += Math.cos(v.yaw) * c * dt; v.y = Math.min(480, v.y + v.vy * dt);
-    if (v.y < ty + 1.6) {
+    const below = deckAt(w, v.x, v.z), top = map.sea + DECK.top;
+    if (w.carriers.some(c => c && hitsIsland(c, v))) return destroy(w, v, by, "hit a carrier");
+    if (below) {
+      if (v.y < top - 2.5) return destroy(w, v, by, "hit a carrier");
+      if (v.y < top + 1.6) {
+        if (sp.bombs || below.team !== v.team || v.vy < -9 || v.speed > 62 || Math.abs(v.roll) > 0.6) return destroy(w, v, by, "crashed on a carrier");
+        Object.assign(v, { ground: true, deck: below, caught: true, launch: false, y: top + 1.6, boosting: false }); w.events.push({ type: "land", cable: true, x: v.x, y: v.y, z: v.z });
+      }
+    } else if (v.y < ty + 1.6) {
       const runway = FIELDS.some(f => fieldDist(f, v.x, v.z) < 12);
       if (runway && v.vy > -9 && v.speed < 62 && Math.abs(v.roll) < 0.6) {
         v.ground = true; v.y = ty + 1.6; w.events.push({ type: "land", x: v.x, y: v.y, z: v.z });
         if (fieldDist(FIELDS[v.team], v.x, v.z) < 12) say(w, v.player, "Nice landing! Hold S to stop", true);
+      } else if (hov && v.vy > -7 && v.speed < 15 && !atSea(v.x, v.z) && groundNormal(v.x, v.z).y > 0.94) {
+        Object.assign(v, { ground: true, y: ty + 1.6, hovering: 0, rise: 0 }); w.events.push({ type: "land", x: v.x, y: v.y, z: v.z }); say(w, v.player, "Landed! Hold W and aim up to lift off", true);
       } else return destroy(w, v, by);
     }
   }
   axes(v);
-  for (const h of houses) if (v.y < h.y + h.h + 3 && Math.abs(v.x - h.x) < h.w + 2 && Math.abs(v.z - h.z) < h.d + 2) return destroy(w, v, by);
+  for (const h of housesNear(v)) if (v.y < h.y + h.h + 3 && Math.abs(v.x - h.x) < h.w + 2 && Math.abs(v.z - h.z) < h.d + 2) return destroy(w, v, by);
+  if (sp.bombs) { stepBombs(w, v, dt); stepGuard(w, v, dt); stepDodge(w, v, dt); return; }
   v.cool -= dt;
   if (i.fire && v.cool <= 0 && v.ammo > 0) {
     v.cool = sp.gun.delay; v.ammo--; v.wing = -(v.wing || 1);
@@ -460,7 +1037,7 @@ function stepPlane(w, v, dt) {
   stepLock(w, v, dt);
   v.missileWait = Math.max(0, v.missileWait - dt);
   if (i.missile && !v.missileKey && !v.ground) {
-    if (v.missiles <= 0) say(w, v.player, "No missiles left. Land at your airfield for more", false);
+    if (v.missiles <= 0) say(w, v.player, `No missiles left. Land at your airfield${ship ? " or carrier" : ""} for more`, false);
     else if (v.missileWait > 0) say(w, v.player, `Next missile ready in ${Math.ceil(v.missileWait)}`, false);
     else if (!v.lock || !v.lock.ready) say(w, v.player, "No lock. Hold the cursor over an enemy", false);
     else {
@@ -474,24 +1051,100 @@ function stepPlane(w, v, dt) {
   }
   v.missileKey = i.missile;
 }
+// ---------------- Flares (E) ----------------
+// Missiles that are close, but not too close, chase the flares instead. Dropped too early, they burn out before the missile cares.
+function stepFlares(w, v, dt) {
+  const f = v.spec.flares, i = v.player.input;
+  v.flareWait = Math.max(0, v.flareWait - dt);
+  if (v.spec.mend && !v.ground) repair(v, v.spec.mend * dt);
+  if (i.flares && !v.flareKey) {
+    if (v.ground) say(w, v.player, "Take off first", false);
+    else if (v.flareWait > 0) say(w, v.player, `Flares ready in ${Math.ceil(v.flareWait)}`, false);
+    else {
+      v.flareWait = f.wait; v.flareTime = f.fresh;
+      for (let n = 0; n < f.count; n++) {
+        const side = (n % 2 ? 1 : -1) * (13 + n * 2), go = add(add(add(V(0, 0, 0), v.Z, v.speed * (0.92 - n * 0.02)), v.X, side), v.Y, 5 - n * 0.8); // out to both sides, so you can see them
+        w.flares.push({ id: w.nextId++, kind: "flare", owner: v.id, ...add(v, v.Y, -1), v: go, Z: V(0, 0, 1), speed: 0, life: f.burn });
+      }
+      w.events.push({ type: "flares", x: v.x, y: v.y, z: v.z });
+    }
+  }
+  v.flareKey = i.flares;
+  if (!(v.flareTime > 0)) return;
+  v.flareTime -= dt; const mine = w.flares.filter(o => o.owner === v.id); let fooled = false;
+  for (const m of w.missiles) if (m.target === v && mine.length && dist(m, v) > f.reach[0] && dist(m, v) < f.reach[1]) { m.target = pick(mine); m.fooled = v; fooled = true; }
+  if (fooled) say(w, v.player, "Flares worked!", true);
+}
+function moveFlares(w, dt) {
+  for (const f of w.flares) { f.life -= dt; const k = Math.exp(-0.6 * dt); f.v = V(f.v.x * k, f.v.y * k - 7 * dt, f.v.z * k); f.x += f.v.x * dt; f.y = Math.max(floor(w, f.x, f.z) + 0.2, f.y + f.v.y * dt); f.z += f.v.z * dt; }
+  w.flares = w.flares.filter(f => f.life > 0);
+}
 // ---------------- Boost ----------------
-// Hold to boost, release to stop. The wait starts when the boost ends. Returns the extra engine push.
+// Hold to boost, release to stop. Released early, it refills right away and can be used again.
+// Used up completely, it goes on cooldown and then comes back full. Returns the extra engine push.
 function stepBoost(w, v, dt) {
   const b = v.spec.boost, held = v.player.input.boost;
-  v.boostWait = Math.max(0, v.boostWait - dt);
+  if (v.boostWait > 0) {
+    v.boostWait = Math.max(0, v.boostWait - dt);
+    if (v.boostWait <= 0) v.boostLeft = b.time;
+  } else if (!v.boosting) v.boostLeft = Math.min(b.time, v.boostLeft + b.time / b.refill * dt);
   if (v.boosting) {
     v.boostLeft -= dt;
-    if (!held || v.boostLeft <= 1e-6 || v.broken.engine) { v.boosting = false; v.boostWait = b.wait; }
+    if (v.boostLeft <= 1e-6) { v.boosting = false; v.boostLeft = 0; v.boostWait = b.wait; }
+    else if (!held || v.broken.engine) v.boosting = false;
   } else if (held && !v.boostKey && v.boostWait <= 0 && !v.broken.engine) {
-    v.boosting = true; v.boostLeft = b.time;
+    v.boosting = true;
     w.events.push({ type: "boost", x: v.x, y: v.y, z: v.z });
   }
   v.boostKey = held;
   return v.boosting && v.speed < b.top ? b.push : 0;
 }
 // ---------------- Dodge roll ----------------
+// Where a bomb would land if it were dropped now, and after how many seconds
+function bombSpot(w, v) {
+  const at = t => V(v.x + v.Z.x * v.speed * t, v.y - 2.5 + (v.vy || 0) * t - G / 2 * t * (t + 1 / 60), v.z + v.Z.z * v.speed * t);
+  let t = 0, high = at(0).y - floor(w, v.x, v.z);
+  while (t < 16) {
+    const p = at(t + 0.1), h = p.y - floor(w, p.x, p.z);
+    if (h <= 0) { const s = t + 0.1 * clamp(high / (high - h || 1), 0, 1), q = at(s); return { x: q.x, y: floor(w, q.x, q.z), z: q.z, t: s }; }
+    high = h; t += 0.1;
+  }
+  return null;
+}
+function stepBombs(w, v, dt) {
+  const i = v.player.input, b = v.spec.bomb;
+  v.bombWait = Math.max(0, v.bombWait - dt);
+  if (i.fire && !v.fireKey && v.bombWait <= 0) {
+    if (v.ground) say(w, v.player, "Take off before you drop bombs", false);
+    else if (v.bombs <= 0) say(w, v.player, "No bombs left. Land at your airfield for more", false);
+    else {
+      const spot = bombSpot(w, v); v.bombs--; v.bombWait = b.wait;
+      w.shells.push({ id: w.nextId++, kind: "shell", big: true, bomb: true, x: v.x, y: v.y - 2.5, z: v.z, v: V(v.Z.x * v.speed, v.vy || 0, v.Z.z * v.speed), by: v.player, team: v.team, pen: 200, penLoss: 0,
+        ship: b.ship, kill: b.kill, blast: b.blast, boom: b.boom, travel: 0, life: 20, spot, warn: spot && w.time + Math.max(0.1, spot.t - 1.8) });
+      w.events.push({ type: "bomb", x: v.x, y: v.y, z: v.z });
+    }
+  }
+  v.fireKey = i.fire;
+}
+// The automatic guns on bombers
+function stepGuard(w, v, dt) {
+  const g = v.spec.guard; v.guardWait -= dt; v.guarding = false;
+  if (v.ground) return;
+  let foe = null, near = g.range;
+  for (const e of w.vehicles) if (e.kind === "plane" && e.team !== v.team && !e.dead && !resting(e)) { const d = dist(e, v); if (d <= near && canSee(v, e)) { near = d; foe = e; } }
+  if (!foe) return;
+  v.guarding = true;
+  if (v.guardWait > 0) return;
+  v.guardWait = g.delay;
+  const from = add(v, v.Y, dot(sub(foe, v), v.Y) > 0 ? 3.5 : -1.5), t = near / g.speed, aim = norm(sub(add(foe, foe.Z, foe.speed * t), from));
+  let dir = aim;
+  if (Math.random() >= g.chance) { const side = norm(cross(aim, norm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))))); dir = norm(add(aim, side, rand(12, 18) * (foe.spec.scale || 1) / Math.max(near, 12))); } // a miss
+  fireBullet(w, v.player, v.team, from, add(dir, V(rand(-1, 1), rand(-1, 1), rand(-1, 1)), g.miss), g.speed, { pen: 5, damage: g.damage });
+  w.events.push({ type: "mg", ...from, id: v.id });
+}
 function stepDodge(w, v, dt) {
   const d = v.spec.dodge, i = v.player.input;
+  if (v.spec.bombs) { if (i.dodge && !v.dodgeKey) say(w, v.player, "Too big to roll! Press E for flares", false); v.dodgeKey = i.dodge; return; }
   v.dodgeWait = Math.max(0, v.dodgeWait - dt);
   if (i.dodge && !v.dodgeKey && !v.dodge && !v.ground && v.dodgeWait <= 0) {
     // Roll the way you are steering: A or D first, then the mouse. 1 is right, -1 is left.
@@ -514,16 +1167,17 @@ function stepDodge(w, v, dt) {
   axes(v);
 }
 // ---------------- Lock-on missiles ----------------
-const middle = v => add(v, V(0, v.kind === "tank" ? 1.6 : 0, 0));
+const middle = v => add(v, V(0, { tank: 1.6, soldier: 1.1, plane: 0, ship: 4, flare: 0 }[v.kind], 0));
 // Hold the cursor over an enemy to lock on. It is measured from the camera spot behind the plane, to match the screen.
 const planeEye = (v, dir) => add(add(v, dir, -19), V(0, 4.5, 0));
+const lockTime = v => v.spec.missile.lockTime * (v.lock.target.spec.sneaky || 1);
 function stepLock(w, v, dt) {
   const m = v.spec.missile, dir = v.player.input.aimDir;
   if (v.ground || !dir || v.missiles <= 0) { v.lock = null; return; }
   const eye = planeEye(v, dir), old = v.lock && v.lock.target;
   let best = null, bestAngle = Infinity;
   for (const e of w.vehicles) {
-    if (e.dead || e.team === v.team || dist(e, v) > m.range) continue;
+    if (e.dead || e.kind === "soldier" || e.team === v.team || dist(e, v) > (e.kind === "plane" ? Math.min(m.range, radarReach(v, e)) : m.range)) continue; // soldiers are too small to lock, and stealthy planes have to be closer
     const angle = Math.acos(clamp(dot(norm(sub(middle(e), eye)), dir), -1, 1));
     // An enemy you are already locking is a little easier to hold on to.
     if (angle < m.cone * (e === old ? 1.6 : 1) && angle - (e === old ? 0.03 : 0) < bestAngle && canSee(v, add(middle(e), V(0, 1, 0)))) {
@@ -533,16 +1187,17 @@ function stepLock(w, v, dt) {
   if (!best) { v.lock = null; return; }
   if (best !== old) v.lock = { target: best, time: 0, ready: false };
   v.lock.time += dt;
-  if (!v.lock.ready && v.lock.time >= m.lockTime) { v.lock.ready = true; w.events.push({ type: "lock", to: v.player.id }); }
+  if (!v.lock.ready && v.lock.time >= lockTime(v)) { v.lock.ready = true; w.events.push({ type: "lock", to: v.player.id }); }
 }
 function stepMissiles(w, dt) {
+  moveFlares(w, dt);
   for (const m of w.missiles) {
     m.life -= dt; m.speed = Math.min(m.spec.speed, m.speed + 120 * dt);
     let dir = norm(m.v);
-    const e = m.target && !m.target.dead && w.vehicles.includes(m.target) ? m.target : null;
+    const lure = m.target && m.target.kind === "flare", e = m.target && !m.target.dead && (lure ? m.target.life > 0 : w.vehicles.includes(m.target)) ? m.target : null;
     if (e) {
       const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(middle(e), e.Z, e.speed * t), m));
-      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * dt;
+      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : 1) * dt;
       if (angle > 2) m.target = null; // it flew past, so it loses track
       else if (angle <= max) dir = want;
       else dir = norm(add(dir, norm(sub(want, V(dir.x * dot(dir, want), dir.y * dot(dir, want), dir.z * dot(dir, want)))), Math.tan(max)));
@@ -551,41 +1206,56 @@ function stepMissiles(w, dt) {
     const d = V(m.v.x * dt, m.v.y * dt, m.v.z * dt), scene = sceneryHit(m, d);
     let t = scene ? scene.t : 1, hit = null;
     for (const v of w.vehicles) {
-      if (v.dead || v.team === m.team || dist(v, m) > 20) continue;
+      if (v.dead || v === m.fooled || v.kind === "soldier" || v.team === m.team || dist(v, m) > reach(v) + 12) continue;
       const h = vehicleHit(v, m, d), near = dist(middle(v), m) < 4; // close enough counts
       if (near || (h && h.t <= t)) { hit = v; t = near ? 0 : h.t; break; }
     }
-    const at = add(m, d, t);
+    const at = add(m, d, t), burst = lure && e && dist(at, e) < 6; // it reached the flare
     m.x = at.x; m.y = at.y; m.z = at.z;
-    if (!hit && !scene && m.life > 0) continue;
+    if (!hit && !scene && !burst && m.life > 0) continue;
     m.done = true; w.events.push({ type: "blast", ...at, size: 2 });
+    splash(w, at, 7, m.by, m.team);
     if (!hit) continue;
     feelHit(w, hit, m, true);
     hit.hitBy = m.by; hit.hitTime = w.time; m.by.score += 20;
-    if (hit.kind === "plane") { destroy(w, hit, m.by); continue; }
+    if (hit.kind === "plane") {
+      if (!hit.spec.tough) { destroy(w, hit, m.by); continue; }
+      say(w, m.by, "Missile hit!", true); // tough planes can survive one
+      for (const part of ["wings", "engine", "tail"]) hurtPart(w, hit, part, 65, m.by);
+      if (hit.broken.wings) destroy(w, hit, m.by);
+      continue;
+    }
     say(w, m.by, "Missile hit!", true);
+    if (hit.kind === "ship") { hurtShip(w, hit, m.spec.ship || 15, m.by); continue; }
     hurtPart(w, hit, "engine", 70, m.by); hurtPart(w, hit, "tracks", 70, m.by); loseCrew(w, hit, 2, m.by);
   }
   w.missiles = w.missiles.filter(m => !m.done);
 }
 function fireBullet(w, by, team, from, dir, speed, gun) {
   w.shells.push({ id: w.nextId++, kind: "bullet", ...from, v: V(dir.x * speed, dir.y * speed, dir.z * speed), by, team,
-    pen: gun.pen, penLoss: 0.01, damage: gun.damage, trackDamage: gun.trackDamage || 0, travel: 0, life: 1.7 });
+    pen: gun.pen, penLoss: 0.01, damage: gun.damage, hurt: gun.hurt ?? gun.damage, trackDamage: gun.trackDamage || 0, travel: 0, life: 1.7 });
 }
 function stepShells(w, dt) {
   for (const s of w.shells) {
-    s.life -= dt; s.v.y -= G * dt;
+    s.life -= dt; s.v.y -= G * (s.drop ?? 1) * dt;
     const d = V(s.v.x * dt, s.v.y * dt, s.v.z * dt), L = len(d), scene = sceneryHit(s, d);
     let t = scene ? scene.t : 1, target = null, hit = null;
     if (!s.spent) for (const v of w.vehicles) {
-      if (v.dead || v.team === s.team || dist(v, s) > L + 8) continue;
+      if (v.dead || v.team === s.team || dist(v, s) > L + reach(v)) continue;
       const h = vehicleHit(v, s, d);
       if (h && h.t <= t) { t = h.t; target = v; hit = h; }
     }
     const at = add(s, d, t);
     s.travel += L * t; s.x = at.x; s.y = at.y; s.z = at.z;
+    if (s.warn && w.time > s.warn) { // a whistle just before it lands
+      s.warn = 0; w.events.push({ type: "whistle", ...s.spot });
+      for (const v of w.vehicles) if (!v.player.bot && v.team !== s.team && v.kind !== "plane" && flat(v, s.spot) < (v.kind === "ship" ? v.spec.long + 15 : 15 + s.blast)) say(w, v.player, s.bomb ? "Incoming bombs! Move!" : "Incoming shells! Move!", false);
+    }
+    if ((target || scene) && s.kind !== "bullet") splash(w, at, s.blast || 6, s.by, s.team, target);
+    if ((target || scene) && s.big) shake(w, at, s.blast - 2, s.by, s.team, target);
+    if ((target || scene) && s.bomb) for (const v of w.vehicles) if (v.kind === "tank" && !v.dead && v.team !== s.team && v !== target && dist(middle(v), at) < s.kill) { feelHit(w, v, { v: sub(v, at), by: s.by }, true); destroy(w, v, s.by); }
     if (target) { if (strike(w, s, target, hit, at)) s.life = 0; }
-    else if (scene) { s.life = 0; w.events.push(s.kind === "shell" ? { type: "blast", ...at, size: 0.8 } : { type: "spark", ...at });if (scene.house && s.kind === "shell" && !s.spent) hitHouse(w, scene.house, s.by); }
+    else if (scene) { s.life = 0; w.events.push(scene.water ? { type: "splash", ...at, size: s.big ? 2 * s.boom : s.kind === "bullet" ? 0.3 : 1 } : s.kind !== "bullet" ? { type: "blast", ...at, size: s.big ? 2.2 * s.boom : 0.8 } : { type: "spark", ...at });if (scene.house && s.kind === "shell" && !s.spent) hitHouse(w, scene.house, s.by); }
   }
   w.shells = w.shells.filter(s => s.life > 0);
 }
@@ -594,9 +1264,10 @@ function stepFlak(w, dt) {
   for (const team of [0, 1]) {
     if ((w.aa[team] -= dt) > 0) continue;
     w.aa[team] = 0.16;
-    for (const h of [BASES[team], FIELDS[team]]) {
-      const from = V(h.x + 42, height(h.x + 42, h.z) + 4, h.z);
-      const v = w.vehicles.find(v => v.kind === "plane" && v.team !== team && !v.dead && !v.ground && dist(v, from) < 330);
+    for (const h of [BASES[team], FIELDS[team], ...w.vehicles.filter(v => v.team === team && !v.dead && v.spec.flak)]) {
+      if (h.spec && Math.random() > (h.spec.flak.rate ?? 1)) continue; // rate: how much of the time it fires
+      const from = h.spec ? add(h, toWorld(h, V(h.spec.flak.x, h.spec.flak.y, h.spec.flak.z))) : V(h.x + 42, height(h.x + 42, h.z) + 4, h.z);
+      const v = w.vehicles.find(v => v.kind === "plane" && v.team !== team && !v.dead && !resting(v) && dist(v, from) < (h.spec ? h.spec.flak.range : 330));
       if (!v) continue;
       const t = dist(v, from) / 480, at = add(v, v.Z, v.speed * t), dir = norm(sub(at, from));
       fireBullet(w, null, team, from, add(dir, V(rand(-1, 1), rand(-1, 1), rand(-1, 1)), 0.022), 480, { pen: 5, damage: 9 });
@@ -606,11 +1277,13 @@ function stepFlak(w, dt) {
 
 // ---------------- Bots ----------------
 function blocked(w, v, yaw, reach) {
-  for (let r = 5; r <= reach; r += 4) {
+  const foot = v.kind === "soldier", gap = foot ? 1.2 : 3.2; // soldiers fit through small gaps and can push through hedges
+  const near = housesNear(v);
+  for (let r = foot ? 2 : 5; r <= reach; r += foot ? 2.5 : 4) {
     const x = v.x + Math.sin(yaw) * r, z = v.z + Math.cos(yaw) * r;
-    if (Math.abs(x) > HALF - 15 || Math.abs(z) > HALF - 15) return true;
-    if (houses.some(h => Math.abs(x - h.x) < h.w + 3.2 && Math.abs(z - h.z) < h.d + 3.2)) return true;
-    if (rocks.some(o => Math.hypot(x - o.x, z - o.z) < o.r + 3.2)) return true;
+    if (x < map.west + 15 || x > HALF - 15 || Math.abs(z) > HALF - 15) return true;
+    if (near.some(h => Math.abs(x - h.x) < h.w + gap && Math.abs(z - h.z) < h.d + gap && !(foot && h.k === "hedge"))) return true;
+    if (rocks.some(o => Math.hypot(x - o.x, z - o.z) < o.r + gap)) return true;
     if (r < 14 && w.vehicles.some(o => o !== v && o.kind === "tank" && flat(o, { x, z }) < 5)) return true;
   }
   return false;
@@ -625,30 +1298,36 @@ function botTank(w, p, v, dt) {
   if ((b.look = (b.look || rand(0, 0.5)) - dt) <= 0) {
     b.look = 0.5;
     const eye = add(v, V(0, 3, 0)), old = b.target;
-    b.target = w.vehicles.filter(e => e.team !== p.team && e.kind === "tank" && dist(e, v) < 360 && w.time - e.born > 4 && canSee(eye, add(e, V(0, 2, 0))))
-      .sort((a, c) => dist(a, v) - dist(c, v))[0];
+    const nearest = (kind, range) => w.vehicles.filter(e => e.team !== p.team && e.kind === kind && dist(e, v) < range && w.time - e.born > 4)
+      .sort((a, c) => dist(a, v) - dist(c, v)).slice(0, 6).find(e => canSee(eye, add(middle(e), V(0, 0.4, 0))));
+    b.target = nearest("tank", 360);
+    // The machine gun is for soldiers too, when there is no tank to shoot or the cannon is reloading. Out of bullets, use the cannon.
+    const oldFoot = b.foot, foot = nearest("soldier", v.spec.mg.footRange);
+    if (!b.target && v.mgAmmo <= 0) b.target = foot;
+    b.foot = v.mgAmmo > 0 && (!b.target || v.cool > (oldFoot ? 1 : 2)) ? foot : null;
+    if (b.foot && b.foot !== oldFoot) { b.mgReact = rand(0.5, 1.4); b.mgErr = null; }
     if (b.target !== old) { b.react = rand(0.8, 2); b.err = null; }
     // Use the machine gun on a nearby plane when there is no tank to shoot, or while the cannon reloads.
     const oldPlane = b.plane, free = !b.target || v.cool > (oldPlane ? 1 : 2);
-    b.plane = !free || v.mgAmmo <= 0 ? null : w.vehicles.filter(e => e.team !== p.team && e.kind === "plane" && !e.ground && dist(e, v) < v.spec.mg.botRange
+    b.plane = !free || v.mgAmmo <= 0 ? null : w.vehicles.filter(e => e.team !== p.team && e.kind === "plane" && !resting(e) && dist(e, v) < v.spec.mg.botRange
       && w.time - e.born > 4 && Math.asin((e.y - v.y) / dist(e, v)) < 0.42 && canSee(eye, e)).sort((a, c) => dist(a, v) - dist(c, v))[0] || null;
     if (b.plane && b.plane !== oldPlane) { b.mgReact = rand(0.5, 1.2); b.mgErr = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null, home = Object.values(v.broken).some(Boolean);
-  const air = b.plane && !b.plane.dead && !(v.spec.traverse && e) ? b.plane : null;
+  const foot = b.foot && !b.foot.dead && !(v.spec.traverse && e) ? b.foot : null, air = foot || v.spec.traverse && e ? foot : (b.plane && !b.plane.dead ? b.plane : null);
   i.weapon = air ? "mg" : "cannon";
   if (air) {
     // Aim ahead of the plane. The aim wanders, so bots miss a lot.
     const d = dist(air, v), mg = v.spec.mg;
-    if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * mg.botMiss; b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
-    i.aim = add(add(air, air.Z, air.speed * d / mg.speed), b.mgErr);
+    if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * (foot ? mg.footMiss : mg.botMiss); b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
+    i.aim = add(foot ? middle(foot) : add(air, air.Z, air.speed * d / mg.speed), b.mgErr);
     b.mgReact -= dt;
     i.fire = b.mgReact <= 0 && dot(gunDir(v), norm(sub(i.aim, add(v, V(0, 2.5, 0))))) > 0.998;
   } else if (e) {
     const d = dist(e, v), t = d / v.spec.gun.speed;
     if (!b.err) { const s = 0.4 + d * 0.0075; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
     const facing = dot(norm(sub(v, e)), e.Z) > 0.6;
-    i.aim = add(add(add(e, toWorld(e, V(0, facing ? 2.5 : 1.6, 0))), e.Z, e.speed * t), b.err);
+    i.aim = add(add(add(e, toWorld(e, V(0, e.kind === "soldier" ? 0.8 : facing ? 2.5 : 1.6, 0))), e.Z, e.speed * t), b.err);
     b.react -= dt;
     if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9); }
   } else i.aim = add(add(v, V(0, 2.5, 0)), V(Math.sin(v.yaw), 0, Math.cos(v.yaw)), 100);
@@ -672,23 +1351,115 @@ function botTank(w, p, v, dt) {
   b.still = Math.abs(v.speed) < 1 && i.throttle > 0.3 ? (b.still || 0) + dt : 0;
   if (b.still > 2) { b.still = 0; b.back = 1.8; b.turn = pick([-1, 1]); }
 }
+function botShip(w, p, v, dt) {
+  const b = p.brain, i = p.input, side = p.team ? 1 : -1;
+  Object.assign(i, { throttle: 0, steer: 0, fire: false });
+  if (!b.goal || flat(b.goal, v) < v.spec.long + 10 || (b.goalTime -= dt) < 0) { b.goal = v.type === "battleship" ? V(rand(-835, -790), 0, side * rand(110, 360)) : V(rand(-750, -680), 0, side * rand(110, 460)); b.goalTime = 90; } // patrol its own half of the sea, with destroyers in front
+  const turn = wrap(Math.atan2(b.goal.x - v.x, b.goal.z - v.z) - v.yaw);
+  i.steer = clamp(-turn * 2, -1, 1); i.throttle = Math.abs(turn) > 1.2 ? 0.5 : 0.8;
+  if ((b.look = (b.look ?? rand(1, 4)) - dt) <= 0 || (b.target && b.target.dead)) {
+    b.look = rand(6, 12);
+    // Enemies near the coast, but not ones that are still at their base or camp
+    const foes = w.vehicles.filter(e => e.team !== p.team && w.time - e.born > 8), ships = foes.filter(e => e.kind === "ship" && dist(e, v) < 950);
+    const land = foes.filter(e => (e.kind === "tank" || e.kind === "soldier") && e.x < -230 && dist(e, v) < 850 && CAMPS[e.team].every(c => flat(c, e) > 45));
+    b.target = pick(ships.length && (!land.length || Math.random() < 0.45) ? ships : land) || null; b.err = null;
+  }
+  const e = b.target;
+  if (!e) return;
+  const d = flat(e, v), t = d / (v.spec.gun.speed * 0.98), s = 3 + d * 0.01;
+  if (!b.err) b.err = V(rand(-s, s), 0, rand(-s, s));
+  const go = e.kind === "soldier" ? V(e.vx, 0, e.vz) : V(e.Z.x * e.speed, 0, e.Z.z * e.speed), at = add(add(e, go, t * (e.kind === "ship" ? 1 : 0.5)), b.err);
+  i.aim = V(at.x, e.kind === "ship" ? map.sea + 3 : Math.max(height(at.x, at.z), map.sea), at.z);
+  if (v.ready >= 2 && v.cools.every(c => c <= 0)) { i.fire = true; b.err = null; }
+}
+function botSoldier(w, p, v, dt) {
+  const b = p.brain, i = p.input;
+  Object.assign(i, { throttle: 0, steer: 0, fire: false, boost: false, dodge: false });
+  const spot = q => { const a = rand(0, 7), r = rand(4, 28); b.point = q; b.goal = V(q.x + Math.sin(a) * r, 0, q.z + Math.cos(a) * r); b.goalTime = rand(40, 60); b.stay = rand(3, 9); };
+  if (!b.goal || (b.goalTime -= dt) < 0) {
+    const open = w.points.filter(q => q.owner !== p.team), list = (open.length ? open : w.points).map(q => [flat(q, v) + rand(0, 260), q]);
+    spot(list.sort((a, c) => a[0] - c[0])[0][1]);
+  }
+  if ((b.look = (b.look ?? rand(0, 0.5)) - dt) <= 0) {
+    b.look = 0.5;
+    const eye = add(v, V(0, 1.6, 0)), old = b.target, range = { soldier: 170, tank: v.rockets > 0 ? 160 : 0, plane: 150 };
+    b.target = w.vehicles.filter(e => e.team !== p.team && !resting(e) && w.time - e.born > 3 && dist(e, v) < range[e.kind])
+      .map(e => [dist(e, v) + (e.kind === "plane" ? 150 : 0), e]).sort((a, c) => a[0] - c[0]).slice(0, 5).map(a => a[1]).find(e => canSee(eye, middle(e))) || null;
+    if (b.target !== old) { b.react = rand(0.4, 1.2); b.err = null; }
+  }
+  const e = b.target && !b.target.dead ? b.target : null;
+  i.weapon = e && e.kind === "tank" ? "rocket" : "rifle";
+  if (e) {
+    const d = dist(e, v), rocket = i.weapon === "rocket", gun = rocket ? v.spec.rocket : v.spec.gun;
+    if (!b.err || (b.errTime -= dt) <= 0) { const s = rocket ? 0.4 + d * 0.012 : 0.15 + d * 0.016; b.err = V(rand(-s, s), rand(-s, s) * 0.7, rand(-s, s)); b.errTime = rand(0.3, 0.7); }
+    i.aim = add(add(middle(e), e.kind === "soldier" ? V(e.vx, 0, e.vz) : V(e.Z.x * e.speed, e.Z.y * e.speed, e.Z.z * e.speed), d / gun.speed), b.err);
+    // Shoot in short bursts.
+    if ((b.react -= dt) <= 0) { i.fire = !rocket || v.rocketCool <= 0; if (b.react < -b.burst || !b.burst) { b.react = rocket ? rand(0.5, 1.5) : rand(0.4, 1.1); b.burst = rand(0.3, 0.8); } }
+  }
+  const to = sub(b.goal, v), d = Math.hypot(to.x, to.z);
+  if (d < 3) {
+    if ((b.stay -= dt) < 0) { if (b.point.owner === p.team && w.points.some(q => q.owner !== p.team)) b.goal = null; else spot(b.point); }
+    if (!e) i.aim = add(v, V(Math.sin(v.yaw + 0.4) * 50, 1.5, Math.cos(v.yaw + 0.4) * 50)); // look around
+    return;
+  }
+  if (b.course === undefined || (b.think -= dt) <= 0) {
+    b.think = b.think === undefined ? rand(0, 0.25) : 0.25;
+    const straight = Math.atan2(to.x, to.z);
+    b.course = straight;
+    // Stuck on something? Walk off to the side for a moment.
+    b.still = b.was && flat(b.was, v) < 0.35 ? (b.still || 0) + 1 : 0; b.was = V(v.x, 0, v.z);
+    if (b.still > 5) { b.still = 0; b.side = 5; b.sideYaw = straight + pick([-1.6, 1.6]); }
+    if (b.side > 0) { b.side--; b.course = b.sideYaw; }
+    else for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.3, 1.9, -1.3, -1.9]) {
+      const yaw = straight + o * (b.flip || 1);
+      if (!blocked(w, v, yaw, Math.min(12, d))) { b.course = yaw; if (o) b.flip = Math.sign(o * (b.flip || 1)); break; }
+    }
+  }
+  if (!e) i.aim = add(v, V(Math.sin(b.course) * 50, 1.5, Math.cos(b.course) * 50));
+  // Walk toward the goal even while facing an enemy. Slow down in a gunfight, and sprint when it is quiet.
+  const rel = wrap(b.course - v.yaw), pace = e && e.kind === "soldier" ? 0.6 : 1;
+  i.throttle = Math.cos(rel) * pace; i.steer = -Math.sin(rel) * pace; i.boost = !e && Math.abs(rel) < 0.5;
+}
+// Bot bombers fly high and level over tanks, soldiers, and ships, and drop a few bombs on each pass.
+function botBomber(w, p, v, dt) {
+  const b = p.brain, i = p.input, threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = Math.random() < 0.5; }
+  if (v.bombs < v.spec.bombs && (b.reload = (b.reload || 0) + dt) > 9) { v.bombs++; b.reload = 0; }
+  b.away = (b.away || 0) - dt; b.wait = (b.wait || 0) - dt;
+  if (!b.target || b.target.dead || (b.time -= dt) < 0) {
+    const foes = w.vehicles.filter(e => e.team !== p.team && e.kind !== "plane" && w.time - e.born > 8 && flat(e, BASES[e.team]) > 170 && CAMPS[e.team].every(c => flat(c, e) > 45)), of = k => { const all = foes.filter(e => e.kind === k), still = all.filter(e => Math.abs(e.speed) < 2); return still.length ? still : all; }, r = Math.random(); // standing still is easier to hit
+    b.target = pick(of(r < 0.55 ? "tank" : r < 0.75 ? "ship" : "soldier")) || pick(foes) || null; b.time = 40; b.err = V(rand(-4, 4), 0, rand(-4, 4));
+  }
+  const spot = bombSpot(w, v), e = b.target;
+  let dir = V(Math.sin(v.yaw), 0, Math.cos(v.yaw));
+  if (e) {
+    const t = spot ? spot.t : 5, at = add(add(e, e.kind === "soldier" ? V(e.vx || 0, 0, e.vz || 0) : V(e.Z.x * e.speed, 0, e.Z.z * e.speed), t), b.err), to = sub(at, v), d = Math.hypot(to.x, to.z), off = Math.abs(wrap(Math.atan2(to.x, to.z) - v.yaw));
+    if (b.away <= 0) { if (off > 0.5 && d < 420) b.away = 3; else dir = V(to.x / d, 0, to.z / d); } // too close to turn: fly on, then come around
+    if (spot && v.bombs > 0 && !(b.salvo > 0) && flat(spot, at) < (e.kind === "ship" ? 18 : 12)) { b.salvo = 3; b.wait = 0; }
+  }
+  if (b.salvo > 0) { b.away = 5; if (b.wait <= 0 && !v.fireKey) { i.fire = true; b.salvo--; b.wait = 0.35; if (!b.salvo || v.bombs <= 1) { b.salvo = 0; b.target = null; } } }
+  let low = v.y - floor(w, v.x, v.z);
+  for (const t of [2, 4]) low = Math.min(low, v.y - floor(w, v.x + v.Z.x * v.speed * t, v.z + v.Z.z * v.speed * t));
+  i.aimDir = norm(V(dir.x, clamp((150 - low) * 0.012, -0.25, v.speed < 38 ? 0.05 : 0.4), dir.z));
+}
 function botPlane(w, p, v, dt) {
   const b = p.brain, i = p.input;
-  Object.assign(i, { throttle: 1, steer: 0, fire: false, missile: false, dodge: false, boost: false });
+  Object.assign(i, { throttle: 1, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false });
   if (v.ground) { i.aimDir = norm(V(Math.sin(FIELDS[p.team].yaw), v.speed > 38 ? 0.25 : 0, Math.cos(FIELDS[p.team].yaw))); return; }
+  if (v.spec.bombs) return botBomber(w, p, v, dt);
   // Bots boost to catch up with a far-off plane, or to get away from a missile.
   b.boost = (b.boost ?? rand(5, 20)) - dt;
   const chased = w.missiles.some(m => m.target === v), chasing = b.target && !b.target.dead && b.target.kind === "plane" && dist(b.target, v) > 320;
   if (v.boosting) i.boost = chased || chasing;
   else if (b.boost < 0 && !v.boostKey && (chased || chasing)) { i.boost = true; b.boost = rand(12, 25); }
-  // Bot pilots notice some missiles and roll away from them.
+  // Bot pilots notice some missiles, and drop flares or roll away.
   const threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.dodge = Math.random() < 0.35; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; if (v.flareWait <= 0 && Math.random() < 0.35) i.flares = true; else i.dodge = Math.random() < 0.35; }
   if (v.missiles < v.spec.missiles && (b.reload = (b.reload || 0) + dt) > 45) { v.missiles++; b.reload = 0; }
   b.missile = (b.missile ?? rand(8, 20)) - dt;
-  if (b.missile < 0 && v.lock && v.lock.ready && (v.lock.target === b.target || v.lock.target.kind === "plane") && !v.lock.target.ground) { i.missile = true; b.missile = rand(15, 30); }
+  if (b.missile < 0 && v.lock && v.lock.ready && (v.lock.target === b.target || v.lock.target.kind === "plane") && !resting(v.lock.target)) { i.missile = true; b.missile = rand(15, 30); }
   if (!b.target || b.target.dead || (b.time -= dt) < 0) {
-    const foes = w.vehicles.filter(e => e.team !== p.team && w.time - e.born > 6), planes = foes.filter(e => e.kind === "plane" && !e.ground), tanks = foes.filter(e => e.kind === "tank" && flat(e, BASES[e.team]) > 150);
+    const foes = w.vehicles.filter(e => e.team !== p.team && w.time - e.born > 6), planes = foes.filter(e => e.kind === "plane" && !resting(e) && (radarSize(e) >= 1 || dist(e, v) < radarReach(v, e))), tanks = foes.filter(e => (e.kind === "tank" || (e.kind === "soldier" && Math.random() < 0.1) || (e.kind === "ship" && Math.random() < 0.5)) && flat(e, BASES[e.team]) > 150);
     b.target = pick(planes.length && (Math.random() < 0.55 || !v.missiles || !tanks.length) ? planes : v.missiles ? tanks : planes) || null;
     b.time = rand(14, 24); b.away = 0;
   }
@@ -698,7 +1469,7 @@ function botPlane(w, p, v, dt) {
       const d = dist(e, v), t = d / (v.spec.gun.speed + v.speed), lead = add(e, e.Z, e.speed * t);
       aim = norm(sub(lead, v)); aim.y += 0.004;
       if (d < 380 && dot(aim, v.Z) > 0.9985) i.fire = true;
-      if (d < 45) { b.away = 2.5; b.dir = null; }
+      if (d < (e.spec.bombs ? e.spec.guard.range + 90 : 45)) { b.away = e.spec.bombs ? 5 : 2.5; b.dir = e.spec.bombs ? norm(V(v.x - e.x, 40, v.z - e.z)) : null; } // stay out of reach of a bomber's guns
     } else {
       // Come in high, then dive at the tank to lock on and shoot, and pull away before hitting the ground.
       const d = flat(e, v);
@@ -710,8 +1481,8 @@ function botPlane(w, p, v, dt) {
     if (!b.dir) { const a = v.yaw + rand(-0.8, 0.8); b.dir = norm(V(Math.sin(a), 0.2, Math.cos(a))); }
     aim = V(b.dir.x, v.y > 180 ? -0.05 : b.dir.y, b.dir.z);
   }
-  let low = v.y - height(v.x, v.z);
-  for (const t of [1, 2, 3]) low = Math.min(low, v.y + v.Z.y * v.speed * t - height(v.x + v.Z.x * v.speed * t, v.z + v.Z.z * v.speed * t));
+  let low = v.y - floor(w, v.x, v.z);
+  for (const t of [1, 2, 3]) low = Math.min(low, v.y + v.Z.y * v.speed * t - floor(w, v.x + v.Z.x * v.speed * t, v.z + v.Z.z * v.speed * t));
   if (low < 28) aim = norm(V(aim.x, 0.55, aim.z));
   if (v.speed < 40) aim = norm(V(aim.x, Math.min(aim.y, 0), aim.z));
   i.aimDir = norm(aim);
@@ -720,22 +1491,22 @@ function botPlane(w, p, v, dt) {
 // ---------------- One tick of the whole battle ----------------
 function step(w, dt) {
   if (w.over) return;
-  w.time += dt;
+  w.time += dt; stepCarriers(w);
   for (const p of w.players) {
     if (p.wait > 0) p.wait = Math.max(0, p.wait - dt);
     if (!p.bot) continue;
     if (!p.vehicle) {
-      p.next = p.next || (CFG.vehicles[p.bot].kind === "plane" ? p.bot : pick(TANKS));
-      if (p.wait <= 0) { deploy(w, p, p.next); p.next = null; }
+      p.next = p.next || botPick(w, p);
+      if (p.wait <= 0 && !(kindOf(p.next) === "ship" && w.time < (w.shipWait[p.team][p.next] || 0))) { deploy(w, p, p.next, w.carriers[p.team] && Math.random() < 0.5 ? "carrier" : "airfield"); p.next = null; }
     }
-    else if (p.vehicle.kind === "tank") botTank(w, p, p.vehicle, dt); else botPlane(w, p, p.vehicle, dt);
+    else ({ tank: botTank, plane: botPlane, soldier: botSoldier, ship: botShip })[p.vehicle.kind](w, p, p.vehicle, dt);
   }
-  for (const v of w.vehicles) if (!v.dead) (v.kind === "tank" ? stepTank : stepPlane)(w, v, dt);
+  for (const v of w.vehicles) if (!v.dead) ({ tank: stepTank, plane: stepPlane, soldier: stepSoldier, ship: stepShip })[v.kind](w, v, dt);
   stepFlak(w, dt); stepShells(w, dt); stepMissiles(w, dt);
   w.vehicles = w.vehicles.filter(v => !v.dead);
   for (const q of w.points) {
     const n = [0, 0];
-    for (const v of w.vehicles) if (v.kind === "tank" && flat(v, q) < q.r) n[v.team]++;
+    for (const v of w.vehicles) if (v.kind !== "plane" && flat(v, q) < q.r) n[v.team]++;
     if (n[0] !== n[1]) {
       const before = q.owner;
       q.prog = clamp(q.prog + Math.sign(n[0] - n[1]) * Math.min(2, Math.abs(n[0] - n[1])) * dt / CFG.battle.captureTime, -1, 1);
@@ -743,7 +1514,7 @@ function step(w, dt) {
       else if ((q.owner === 0 && q.prog <= 0) || (q.owner === 1 && q.prog >= 0)) q.owner = -1;
       if (q.owner !== before && q.owner >= 0) {
         w.events.push({ type: "capture", name: q.name, team: q.owner });
-        for (const v of w.vehicles) if (v.kind === "tank" && v.team === q.owner && flat(v, q) < q.r) v.player.score += 50;
+        for (const v of w.vehicles) if (v.kind !== "plane" && v.team === q.owner && flat(v, q) < q.r) v.player.score += 50;
       }
     }
   }
@@ -752,7 +1523,7 @@ function step(w, dt) {
   if (w.tickets[0] <= 0 || w.tickets[1] <= 0 || w.time > CFG.battle.maxTime) w.over = { winner: w.tickets[0] === w.tickets[1] ? -1 : w.tickets[0] > w.tickets[1] ? 0 : 1 };
 }
 
-globalThis.Sim = { createWorld, addPlayer, addBots, deploy, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
-  map: { HALF, BASES, FIELDS, POINTS, houses, rocks, trees }, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
+globalThis.Sim = { bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+  map, makePlan, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 if (typeof module !== "undefined") module.exports = globalThis.Sim;
 })();

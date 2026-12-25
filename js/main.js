@@ -3,9 +3,9 @@
 (function () {
 const { V, add, sub, dot, norm, dist, flat, clamp } = Sim.vec, $ = id => document.getElementById(id);
 const hud = $("hud"), ctx = hud.getContext("2d"), FONT = '"Avenir Next Condensed", "Arial Narrow", Arial, sans-serif';
-let world, me, mode = "title", choice = "medium", keys = {}, buttons = {}, W = 0, H = 0;
+let world, me, mode = "title", choice = "sherman", keys = {}, buttons = {}, W = 0, H = 0;
 let look = { yaw: 0, pitch: -0.12 }, zoom = false, cam = V(0, 60, -200), camDir = V(0, 0, 1), aimAt = null, shake = 0, lastPos = V(0, 0, 0);
-let messages = [], feed = [], hitMark = 0, planeFov = 68, hits = [], spotted = new Set(), spotTimer = 0, home = false;
+let messages = [], feed = [], hitMark = null, hitNames = new Map(), hitSound = 0, planeFov = 68, hits = [], spotted = new Set(), spotTimer = 0, home = false;
 
 // ---------- Sound (made with code) ----------
 let audio = null, noiseBuffer, engine, muted = false;
@@ -16,7 +16,10 @@ function startAudio() {
       noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
       const d = noiseBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain();
-      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 220; g.gain.value = 0; o.connect(f).connect(g).connect(audio.destination); o.start(); engine = { o, g };
+      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 220; g.gain.value = 0; o.connect(f).connect(g).connect(audio.destination); o.start();
+      const jet = audio.createBufferSource(), jf = audio.createBiquadFilter(), jg = audio.createGain(); // the jet's rushing sound
+      jet.buffer = noiseBuffer; jet.loop = true; jf.type = "bandpass"; jf.frequency.value = 700; jf.Q.value = 0.6; jg.gain.value = 0; jet.connect(jf).connect(jg).connect(audio.destination); jet.start();
+      engine = { o, g, jf, jg };
     }
     audio.resume();
   } catch (e) { audio = null; }
@@ -35,63 +38,210 @@ function tone(from, to, length, volume) {
 }
 
 // ---------- Screens and the vehicle menu ----------
-const HELP = [["W A S D", "Drive the tank"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire"], ["1 / 2", "Cannon / machine gun (tank)"], ["Right click", "Zoom in (tank)"], ["F (hold)", "Repair while stopped (tank)"],
-  ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["M", "Mute"]];
+const HELP = [["W A S D", "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire, or drop a bomb (bomber)"], ["1 / 2", "Cannon / machine gun (tank)"], ["1 / 2", "Rifle / rockets (soldier)"], ["Right click", "Zoom in or out (tank, ship, bomber)"], ["Right click (hold)", "Aim (soldier)"], ["Shift / Space", "Sprint / jump (soldier)"], ["R", "Reload (soldier)"], ["F (hold)", "Repair while stopped (tank)"],
+  ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["E", "Drop flares to fool missiles (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["M", "Mute"]];
 $("help").innerHTML = $("help2").innerHTML = HELP.map(([k, t]) => `<div><b>${k}</b><span>${t}</span></div>`).join("");
-$("cards").innerHTML = Object.entries(CONFIG.vehicles).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${v.name}</h2>${v.role}<br>${v.about}
-  <dl>${Object.entries(v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl></button>`).join("");
+// ---------- Coins and unlocking ----------
+const purse = { coins: 0, owned: [] }, priceOf = id => CONFIG.prices[id] || 0, isLocked = id => priceOf(id) > 0 && !purse.owned.includes(id);
+function loadCoins() { // read again before every change, in case the game is open in two tabs
+  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyCoins")); } catch (e) {}
+  if (!s) return;
+  purse.coins = Number.isFinite(s.coins) ? Math.max(0, Math.floor(s.coins)) : 0; purse.owned = Array.isArray(s.owned) ? [...new Set(s.owned)].filter(id => Object.hasOwn(CONFIG.vehicles, id)) : [];
+  purse.owned = purse.owned.filter(id => { if (priceOf(id)) return true; purse.coins += CONFIG.refunds[id] || 0; return false; }); // now free, so give the coins back
+}
+function saveCoins() { try { localStorage.setItem("steelAndSkyCoins", JSON.stringify(purse)); } catch (e) {} drawCoins(); }
+function drawCoins() {
+  for (const e of document.querySelectorAll(".purse")) e.innerHTML = `<i class="coin"></i>${purse.coins} coin${purse.coins === 1 ? "" : "s"}`;
+  for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)} coins to unlock`; }
+}
+function unlock(id) {
+  loadCoins(); const ok = isLocked(id) && purse.coins >= priceOf(id);
+  if (ok) { purse.coins -= priceOf(id); purse.owned.push(id); }
+  saveCoins(); return ok;
+}
+function payCoins() { // at the end of a battle
+  const c = CONFIG.coins, win = world.over.winner === me.team ? c.win : 0, kills = Math.min(c.killMax, me.kills * c.kill);
+  loadCoins(); purse.coins += c.finish + win + kills; saveCoins();
+  const next = Object.keys(CONFIG.vehicles).filter(isLocked).map(priceOf).sort((a, b) => a - b)[0];
+  $("endCoins").innerHTML = `<b><i class="coin"></i>+${c.finish + win + kills} coins</b> ${c.finish} for finishing${win ? `, ${win} for winning` : ""}${kills ? `, ${kills} for enemies you destroyed` : ""}.<br>You have ${purse.coins}. ${next === undefined ? "You unlocked everything!" : next <= purse.coins ? "That is enough to unlock something new! Start a battle and pick it in the menu." : `The next unlock costs ${next}.`}`;
+}
+const flag = n => n ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-label="${CONFIG.nations[n]}">${FLAGS[n]}</svg>` : "";
+const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" : s < 1.3 ? "Big" : "Huge";
+const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
+$("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${flag(v.nation)}${v.name}</h2>${v.role}<br>${v.about}
+  <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="price"></span></button>`).join("");
+loadCoins(); saveCoins();
 function show(m) {
   mode = m; askAbandon = false; keys = {}; buttons = {}; zoom = false;
-  for (const s of ["title", "menu", "paused", "end"]) $(s).hidden = s !== m;
+  for (const s of ["title", "maps", "menu", "paint", "paused", "end"]) $(s).hidden = s !== m;
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (m === "menu") pickCard(choice);
   if (m === "menu" || m === "paused") refreshScreens();
 }
-function pickCard(id) { choice = id; for (const c of $("cards").children) c.setAttribute("aria-pressed", c.dataset.id === id); }
+// Tanks and planes each have their own page in the menu. lastPick remembers your choice on each page.
+const kindOf = id => CONFIG.vehicles[id].page || CONFIG.vehicles[id].kind, lastPick = {};
+for (const id in CONFIG.vehicles) { const k = kindOf(id); if (!lastPick[k] || (isLocked(lastPick[k]) && !isLocked(id))) lastPick[k] = id; } // start on one you own
+// Nation buttons: show one nation's vehicles, or all of them. If that nation has nothing on this page, the page shows everything.
+let nation = "all";
+$("nations").innerHTML = `<button data-nation="all">All nations</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}">${flag(n)}${name}</button>`).join("");
+const onPage = kind => byPrice.filter(id => kindOf(id) === kind);
+$("nations").onclick = e => {
+  if (!e.target.dataset.nation) return; nation = e.target.dataset.nation;
+  const list = onPage(kindOf(choice)).filter(id => nation === "all" || CONFIG.vehicles[id].nation === nation); pickCard(list.includes(choice) || !list.length ? choice : list[0]); refreshScreens();
+};
+function pickCard(id) {
+  $("kinds").querySelector("[data-kind=ship]").hidden = !Sim.hasSea(); // ships need a map with a sea
+  if (kindOf(id) === "ship" && !Sim.hasSea()) id = lastPick.tank;
+  askUnlock = false; choice = id; const kind = kindOf(id); lastPick[kind] = id;
+  const page = onPage(kind), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = has(nation) && CONFIG.vehicles[id].nation === nation ? nation : "all";
+  $("nations").hidden = !Object.keys(CONFIG.nations).some(has);
+  for (const b of $("nations").children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
+  for (const c of $("cards").children) { c.hidden = kindOf(c.dataset.id) !== kind || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === id); }
+  for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
+  $("menuTitle").textContent = `Choose your ${kind === "antitank" ? "anti-tank vehicle" : kind}`;
+  $("startFrom").hidden = kind !== "plane" || !Sim.hasSea();
+}
+// Planes can start at the airfield, or on the carrier while your team has one. Your choice is remembered.
+let startFrom = "airfield";
+const startNow = () => world && world.carriers[me.team] ? startFrom : "airfield";
+$("startFrom").onclick = e => { if (e.target.dataset.from) { startFrom = e.target.dataset.from; refreshScreens(); } };
+let askUnlock = false; // true while asking "unlock this?"
 let askAbandon = false; // true while asking "are you sure?"
 function refreshScreens() {
   if (!me) return;
   const ok = Sim.canChange(me);
   if (mode === "menu") {
     if (!ok) return show("paused"); // no longer at base
-    const wait = me.wait;
-    $("deploy").disabled = wait > 0; $("deploy").textContent = wait > 0 ? `Ready in ${Math.ceil(wait)}` : "Deploy";
-    $("back").hidden = !me.vehicle;
+    const wait = Sim.deployWait(world, me, choice);
+    const short = priceOf(choice) - purse.coins, shut = isLocked(choice);
+    if (shut) { $("deploy").disabled = short > 0; $("deploy").textContent = short > 0 ? `You need ${short} more coin${short === 1 ? "" : "s"}` : `Unlock for ${priceOf(choice)} coins`; }
+    else { $("deploy").disabled = wait > 0; $("deploy").textContent = wait > 0 ? `Ready in ${Math.ceil(wait)}` : "Deploy"; }
+    $("deploy").hidden = $("paintMenu").hidden = askUnlock; $("unlockAsk").hidden = $("unlockYes").hidden = $("unlockNo").hidden = !askUnlock;
+    if (askUnlock) $("unlockAsk").textContent = `Unlock the ${CONFIG.vehicles[choice].name} for ${priceOf(choice)} coins? You will have ${-short} left.`;
+    const carrier = world.carriers[me.team], [, deckButton] = $("startFrom").querySelectorAll("button");
+    deckButton.disabled = !carrier; deckButton.textContent = carrier ? "Aircraft carrier" : `Carrier sunk: new one in ${Math.max(1, Math.ceil(world.carrierBack[me.team] - world.time))}`;
+    for (const b of $("startFrom").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.from === startNow());
+    $("back").hidden = !me.vehicle || askUnlock;
     $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : "Pick a vehicle to join the battle.";
   }
   if (mode === "paused") {
     $("change").disabled = !ok;
-    $("changeNote").textContent = ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : "To change vehicle, land at your airfield and stop.";
+    $("changeNote").textContent = ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "soldier" ? "To change vehicle, stand still at one of your camps." : me.vehicle.kind === "ship" ? "To change vehicle, stop where your ships start, at your end of the sea." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : `To change vehicle, land at your airfield${world.carriers[me.team] ? " or carrier" : ""} and stop.`;
     const far = Sim.canAbandon(world, me);
     if (!far) askAbandon = false;
-    const tank = !!me.vehicle && me.vehicle.kind === "tank";
-    $("abandon").hidden = !tank || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
-    $("abandonText").textContent = `Abandon your tank? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
-    if (far) $("changeNote").textContent += " Or you can abandon your tank.";
+    const tank = !!me.vehicle && me.vehicle.kind === "tank", foot = !!me.vehicle && (me.vehicle.kind === "soldier" || me.vehicle.kind === "ship"), leave = foot ? `Leave this ${me.vehicle.kind}` : "Abandon tank";
+    $("abandon").textContent = leave;
+    $("abandon").hidden = !(tank || foot) || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
+    $("abandonText").textContent = `${foot ? leave : "Abandon your tank"}? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
+    if (far) $("changeNote").textContent += foot ? ` Or you can leave this ${me.vehicle.kind} and pick something new.` : " Or you can abandon your tank.";
     else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }
+}
+// ---------- Paint shop ----------
+const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
+let painting = "sherman", paintFrom = "title";
+{
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("steelAndSkyPaint")) || {}; } catch (e) {}
+  for (const [id, v] of Object.entries(CONFIG.vehicles)) {
+    const s = saved[id] || {}, d = v.paint;
+    paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && (globalThis.MODELS[id] || {}).skin)) ? s.pattern : d.pattern };
+  }
+}
+// Some models came with their own colors, which you can pick instead of a pattern
+const patternsFor = id => ({ ...((globalThis.MODELS[id] || {}).skin ? { original: "Original" } : {}), ...PAINT.patterns });
+const choices = (list, on) => list.map(([id, name]) => `<button data-value="${id}" aria-pressed="${id === on}">${name}</button>`).join("");
+const swatches = (on, label) => Object.entries(PAINT.colors).map(([n, c]) => `<button class="swatch" data-value="${c}" title="${n}" aria-label="${n}" aria-pressed="${c === on}" style="background:${c}"></button>`).join("") +
+  `<input type="color" value="${on}" title="Pick any color" aria-label="${label}: pick any color">`;
+function drawPaintShop() {
+  const p = paints[painting];
+  $("paintVehicle").innerHTML = choices(Object.entries(CONFIG.vehicles).map(([id, v]) => [id, v.name]), painting);
+  $("paintPattern").innerHTML = choices(Object.entries(patternsFor(painting)), p.pattern);
+  $("paintBody").innerHTML = swatches(p.body, "Main color"); $("paintSecond").innerHTML = swatches(p.second, "Pattern color");
+  $("secondRow").style.visibility = p.pattern === "plain" || p.pattern === "original" ? "hidden" : "visible"; $("mainRow").style.visibility = p.pattern === "original" ? "hidden" : "visible";
+}
+function setPaint(part, value, redraw = true) {
+  paints[painting][part] = value;
+  try { localStorage.setItem("steelAndSkyPaint", JSON.stringify(paints)); } catch (e) {}
+  if (redraw) drawPaintShop();
+}
+function openPaintShop(from) {
+  paintFrom = from; painting = from === "menu" ? choice : painting;
+  $("paintNote").textContent = from === "menu" ? "The battle keeps going while you paint." : "Your designs are saved for next time."; drawPaintShop(); show("paint");
+}
+$("paintTitle").onclick = () => openPaintShop("title"); $("paintMenu").onclick = () => openPaintShop("menu");
+$("paintDone").onclick = () => { if (paintFrom === "menu") choice = painting; show(paintFrom); };
+$("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
+$("paintVehicle").onclick = e => { if (e.target.dataset.value) { painting = e.target.dataset.value; drawPaintShop(); } };
+// Looking at the vehicle up close: scroll or use the buttons to zoom, and drag to turn it
+const closeUp = { zoom: 1, still: false, drag: 0 }, MOST_ZOOM = 5;
+function zoomTo(z) { closeUp.zoom = clamp(z, 1, MOST_ZOOM); $("zoomOut").disabled = closeUp.zoom <= 1; $("zoomIn").disabled = closeUp.zoom >= MOST_ZOOM; }
+function setStill(still) { closeUp.still = still; $("spin").textContent = still ? "Keep turning" : "Stop turning"; }
+$("zoomIn").onclick = () => zoomTo(closeUp.zoom * 1.35); $("zoomOut").onclick = () => zoomTo(closeUp.zoom / 1.35); $("spin").onclick = () => setStill(!closeUp.still); zoomTo(1);
+$("preview").addEventListener("wheel", e => { e.preventDefault(); zoomTo(closeUp.zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.005)); }, { passive: false });
+$("preview").onpointerdown = e => { $("preview").setPointerCapture(e.pointerId); setStill(true); };
+$("preview").onpointermove = e => { if (e.buttons & 1) closeUp.drag += e.movementX * 0.01 / closeUp.zoom; };
+for (const [id, part] of [["paintPattern", "pattern"], ["paintBody", "body"], ["paintSecond", "second"]]) {
+  $(id).onclick = e => { if (e.target.dataset.value) setPaint(part, e.target.dataset.value); };
+  $(id).oninput = e => { if (e.target.type === "color") setPaint(part, e.target.value, false); }; // live while dragging
+  $(id).onchange = e => { if (e.target.type === "color") setPaint(part, e.target.value); };
 }
 function play() { show("play"); grabMouse(); }
 function grabMouse() {
   try { const r = $("view").requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
 }
-function newBattle() {
-  startAudio(); world = Sim.createWorld(); me = Sim.addPlayer(world, { name: "You", team: 0 }); Sim.addBots(world);
-  messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, -500); show("menu");
+// ---------- Maps ----------
+// A picture of a map from above. It is used on the map cards and as the background of the minimap.
+const pictures = {};
+function mapPicture(id) {
+  if (pictures[id]) return pictures[id];
+  const c = document.createElement("canvas"), S = c.width = c.height = 280, x = c.getContext("2d"), P = Sim.makePlan(id), L = View.LOOKS[id], half = Sim.map.HALF, k = S / (half * 2), hex = n => "#" + n.toString(16).padStart(6, "0");
+  const X = a => S - (a + half) * k, Y = a => S - (a + half) * k, rect = (o, w, d, least) => { const a = Math.max(least, w * 2 * k), b = Math.max(least, d * 2 * k); x.fillRect(X(o.x) - a / 2, Y(o.z) - b / 2, a, b); };
+  x.fillStyle = hex(L.low); x.fillRect(0, 0, S, S);
+  for (let a = 0; a < S; a += 2) for (let b = 0; b < S; b += 2) { const kind = P.ground(half - a / k, half - b / k); if (kind) { x.fillStyle = kind === "sea" ? hex(L.water || 0x4f7a8c) : hex(L[kind]); x.fillRect(a, b, 2, 2); } }
+  x.fillStyle = "#8b8980"; for (const f of Sim.map.FIELDS) rect(f, f.w, f.l, 1); for (const b of P.bridges || []) rect({ x: b, z: P.riverMid(b) }, 7, 36, 2);
+  x.fillStyle = hex(L.bare ? L.wood : L.leaf); for (const t of P.trees) rect(t, 2.4, 2.4, 1);
+  for (const h of P.houses) { x.fillStyle = h.k === "hedge" ? hex(L.leaf) : L.snow ? "#8a7f6a" : h.k === "bunker" || h.k === "castle" ? "#5b5b57" : hex(L.roof); rect(h, h.w, h.d, 1.4); }
+  return pictures[id] = c;
 }
-$("start").onclick = $("again").onclick = newBattle;
+{
+  const cards = [...Object.entries(CONFIG.maps), ["random", { name: "Random", about: "Surprise me!" }]];
+  $("mapCards").innerHTML = cards.map(([id, m]) => `<button class="card" data-map="${id}"><canvas width="560" height="260"></canvas><h2>${m.name}</h2>${m.about}</button>`).join("");
+  for (const card of $("mapCards").children) {
+    const x = card.firstElementChild.getContext("2d"), id = card.dataset.map;
+    if (id === "random") { x.fillStyle = "#3c4d57"; x.fillRect(0, 0, 560, 260); x.fillStyle = "#f3f1e7"; x.font = `bold 170px ${FONT}`; x.textAlign = "center"; x.fillText("?", 280, 190); continue; }
+    x.drawImage(mapPicture(id), 0, 75, 280, 130, 0, 0, 560, 260); // the middle of the map
+    Sim.makePlan(id).points.forEach(p => { const a = 560 - (p.x + 700) * 0.4, b = 130; x.fillStyle = "rgba(20,28,33,.75)"; x.beginPath(); x.arc(a, b, 19, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = `bold 24px ${FONT}`; x.textAlign = "center"; x.fillText(p.name, a, b + 9); });
+  }
+}
+let lastMap = "";
+$("mapCards").onclick = e => {
+  const card = e.target.closest(".card"); if (!card) return;
+  let id = card.dataset.map;
+  if (id === "random") { const others = Object.keys(CONFIG.maps).filter(m => m !== lastMap); id = others[Math.floor(Math.random() * others.length)]; } // never the same one twice in a row
+  newBattle(lastMap = id);
+};
+$("mapBack").onclick = () => show(world ? "end" : "title");
+function newBattle(mapId) {
+  startAudio(); world = Sim.createWorld(mapId); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; Sim.addBots(world);
+  messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, -500); show("menu"); message(CONFIG.maps[mapId].name, true);
+}
+$("start").onclick = $("again").onclick = () => show("maps");
 $("resume").onclick = () => me.vehicle ? play() : show("menu");
 $("change").onclick = () => { if (Sim.canChange(me)) show("menu"); };
 $("abandon").onclick = () => { askAbandon = true; refreshScreens(); $("abandonNo").focus(); };
 $("abandonNo").onclick = () => { askAbandon = false; refreshScreens(); };
 $("abandonYes").onclick = () => { if (Sim.abandon(world, me)) show("menu"); else refreshScreens(); };
 $("back").onclick = () => { if (me.vehicle) play(); };
+$("kinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { const mine = onPage(kind).filter(id => CONFIG.vehicles[id].nation === nation); pickCard(!mine.length || mine.includes(lastPick[kind]) ? lastPick[kind] : mine[0]); refreshScreens(); } };
 $("cards").onclick = e => { const c = e.target.closest(".card"); if (c) { pickCard(c.dataset.id); refreshScreens(); } };
+$("unlockNo").onclick = () => { askUnlock = false; refreshScreens(); };
+$("unlockYes").onclick = () => { const ok = unlock(choice); askUnlock = false; refreshScreens(); $("menuNote").textContent = ok ? `You unlocked the ${CONFIG.vehicles[choice].name}!` : "You don't have enough coins."; if (ok) tone(500, 1000, 0.4, 0.15); };
 $("deploy").onclick = () => {
-  const r = Sim.deploy(world, me, choice);
+  if (isLocked(choice)) { askUnlock = purse.coins >= priceOf(choice); refreshScreens(); if (askUnlock) $("unlockNo").focus(); return; }
+  const r = Sim.deploy(world, me, choice, startNow());
   if (!r.ok) { $("menuNote").textContent = r.reason; return; }
-  hits = []; look = { yaw: me.vehicle.yaw, pitch: me.vehicle.kind === "tank" ? -0.12 : 0 }; cam = null; play();
-  message(me.vehicle.kind === "tank" ? "Drive to a point and capture it" : "Hold W for power, then aim up to take off", true);
+  hits = []; look = { yaw: me.vehicle.yaw, pitch: { tank: -0.12, soldier: -0.05, plane: 0, ship: -0.1 }[me.vehicle.kind] }; cam = null; play();
+  message({ tank: "Drive to a point and capture it", soldier: "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
 };
 let locked = false;
 document.addEventListener("pointerlockchange", () => {
@@ -107,41 +257,44 @@ addEventListener("keydown", e => {
   if (e.code === "KeyM" && !e.repeat) muted = !muted;
   if (e.code === "Escape" && mode === "play") show("paused");
   if (mode === "play" && !e.repeat) {
-    if (e.code === "Digit1" || e.code === "Numpad1") pickWeapon("cannon");
-    if (e.code === "Digit2" || e.code === "Numpad2") pickWeapon("mg");
+    if (e.code === "Digit1" || e.code === "Numpad1") pickWeapon(0);
+    if (e.code === "Digit2" || e.code === "Numpad2") pickWeapon(1);
   }
   if (mode === "play") keys[e.code] = true;
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
 addEventListener("blur", () => { keys = {}; buttons = {}; });
-addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); buttons[e.button] = true; if (e.button === 2) zoom = !zoom; } });
+addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); buttons[e.button] = true; if (e.button === 2 && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom; } });
 addEventListener("mouseup", e => { buttons[e.button] = false; });
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("mousemove", e => {
   if (mode !== "play") return;
-  const s = zoom ? 0.0006 : 0.0022;
+  const foot = me.vehicle && me.vehicle.kind === "soldier", s = zoom && !(me.vehicle && me.vehicle.kind === "plane") ? (foot ? 0.0012 : 0.0006) : me.vehicle && me.vehicle.kind === "ship" ? 0.0014 : 0.0022;
   look.yaw -= clamp(e.movementX, -200, 200) * s;
-  const plane = me.vehicle && me.vehicle.kind === "plane";
+  const plane = me.vehicle && me.vehicle.kind !== "tank";
   look.pitch = clamp(look.pitch - clamp(e.movementY, -200, 200) * s, plane ? -1.2 : -0.7, plane ? 1.2 : 0.4);
 });
-function pickWeapon(weapon) {
-  const v = me.vehicle;
-  if (!v || v.kind !== "tank" || me.input.weapon === weapon) return;
+function pickWeapon(n) {
+  const v = me.vehicle, weapon = v && { tank: ["cannon", "mg"], soldier: ["rifle", "rocket"], plane: [], ship: [] }[v.kind][n];
+  if (!weapon || me.input.weapon === weapon) return;
   me.input.weapon = weapon; tone(700, 420, 0.07, 0.08);
 }
 const lookDir = () => V(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch));
 function readInput() {
   const v = me.vehicle, i = me.input, on = mode === "play", k = (a, b) => on && (keys[a] || keys[b]) ? 1 : 0;
   if (!v) return;
+  if (v.kind === "soldier") zoom = on && !!buttons[2]; // soldiers aim while the button is held, tanks click to switch
   i.throttle = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown"); i.steer = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
-  i.fire = on && !!buttons[0]; i.repair = !!k("KeyF"); i.missile = !!k("KeyF"); i.dodge = !!k("Space"); i.boost = !!k("ShiftLeft");
-  i.aimDir = lookDir(); i.aim = v.kind === "tank" ? aimAt : null;
+  i.fire = on && !!buttons[0]; i.repair = !!k("KeyF"); i.missile = !!k("KeyF"); i.dodge = !!k("Space"); i.boost = !!k("ShiftLeft"); i.flares = !!k("KeyE"); i.reload = !!k("KeyR");
+  i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" ? aimAt : null;
 }
 
 // ---------- Camera ----------
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
-const isTarget = (o, v) => o.kind === "plane" && !o.ground && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
+const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
 const leadPoint = (o, v) => add(o, o.Z, o.speed * dist(o, v) / v.spec.mg.speed);
+// Where a moving enemy ship will be when shells fired now would land
+const shipLead = (o, v) => add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
 function moveCamera(dt) {
   const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus;
   if (!v) {
@@ -151,16 +304,34 @@ function moveCamera(dt) {
     if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = 18; }
     else pos = add(add(v, V(0, 5.2, 0)), dir, -13);
     focus = v; lastPos = V(v.x, v.y, v.z);
+  } else if (v.kind === "ship") {
+    const c = v.spec.view; if (zoom) { pos = add(v, V(0, c.zoom, 0)); fov = 16; } else pos = add(add(v, V(0, c.high, 0)), dir, -c.back);
+    focus = v; lastPos = V(v.x, v.y, v.z);
+  } else if (v.kind === "soldier") { // over the right shoulder
+    const right = V(-Math.cos(look.yaw), 0, Math.sin(look.yaw)), head = add(add(v, V(0, 1.75, 0)), right, 0.75);
+    let back = zoom ? 2 : 4.2; const wall = Sim.raycast({ vehicles: [] }, head, V(-dir.x, -dir.y, -dir.z), back + 0.4, 0); if (!wall.sky) back = Math.max(0.6, wall.dist - 0.4);
+    pos = add(head, dir, -back); fov = zoom ? 34 : 68; focus = v; lastPos = V(v.x, v.y, v.z);
   } else {
-    pos = add(add(v, dir, -19), V(0, 4.5, 0)); fov = planeFov += ((v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
+    const big = v.spec.scale || 1, spot = zoom && !v.ground && Sim.bombSpot(world, v);
+    if (spot) { pos = V(v.x, v.y - 3, v.z); dir = norm(sub(spot, pos)); } // bombsight: looks at the spot where a bomb would land
+    else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
+    fov = planeFov += ((spot ? 34 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
-  pos.y = Math.max(pos.y, Sim.height(pos.x, pos.z) + 1.2);
+  pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
   View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus);
-  if (v && v.kind === "tank") {
-    const skip = zoom ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
-    aimAt = Sim.raycast(world, from, dir, 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
+  if (v && v.kind !== "plane") {
+    const skip = v.kind === "soldier" ? 4.5 : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
+    aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
+    // On a ship, aiming close to an enemy ship's orange circle uses that ship's distance.
+    if (v.kind === "ship") {
+      let near = 0.03;
+      for (const o of world.vehicles) if (o.kind === "ship" && o.team !== v.team && spotted.has(o.id)) {
+        const at = shipLead(o, v), to = sub(at, pos), angle = Math.acos(clamp(dot(norm(to), dir), -1, 1));
+        if (angle < near) { near = angle; const p = add(pos, dir, Math.hypot(to.x, to.y, to.z)); aimAt = { ...p, y: Math.max(p.y, Sim.map.sea), sky: false, range: flat(p, v), vehicle: null }; }
+      }
+    }
     // With the machine gun, line the bullets up with the crosshair at the distance of the plane being aimed at.
     if (v.weapon === "mg") {
       let far = aimAt.sky ? 400 : Infinity, near = 0.25;
@@ -175,21 +346,35 @@ function moveCamera(dt) {
 
 // ---------- On-screen display ----------
 function message(text, good) { messages.unshift({ text, good, life: 2.6 }); messages.length = Math.min(messages.length, 4); }
+// The X at the crosshair when your shot lands. A bigger result is never covered by a smaller one.
+const HIT = { blocked: { rank: 0, color: "#c3cbce", size: 9, life: 0.3 }, hurt: { rank: 1, color: "#ffd23c", size: 13, life: 0.4 }, destroyed: { rank: 2, color: "#ff4a30", size: 20, life: 0.9 } };
+function markHit(kind) { const k = HIT[kind]; if (!hitMark || k.rank >= hitMark.rank) hitMark = { ...k, max: k.life }; }
 function handle(e) {
   View.event(e);
   const d = e.x === undefined || !cam ? 0 : dist(e, cam), loud = 1 / (1 + (d / 60) ** 2);
   if (e.type === "message" && e.to === me.id) { message(e.text, e.good); if (e.good) tone(520, 760, 0.1, 0.08); else tone(260, 160, 0.14, 0.09); }
   if (e.type === "destroyed") {
-    feed.unshift({ text: e.text, team: e.team, life: 7 }); feed.length = Math.min(feed.length, 5); noise(1.1, 380, 0.7 * loud); shake = Math.max(shake, 1.2 * loud);
-    if (e.by === me.id) { message("Enemy destroyed! +100", true); tone(440, 880, 0.3, 0.16); }
-    if (e.victim === me.id) setTimeout(() => { if (!me.vehicle && !world.over && mode !== "title") show("menu"); }, 1300);
+    feed.unshift({ text: e.text, team: e.team, life: 7 }); feed.length = Math.min(feed.length, 5); if (e.kind !== "soldier") { noise(1.1, 380, 0.7 * loud); shake = Math.max(shake, 1.2 * loud); }
+    if (e.by === me.id) { markHit("destroyed"); message(`${{ soldier: "Soldier down", ship: `Enemy ${e.unit} sunk` }[e.kind] || "Enemy destroyed"}! +${e.points}`, true); tone(440, 880, 0.3, 0.16); }
+    if (e.victim === me.id) setTimeout(() => { if (!me.vehicle && !world.over && mode !== "title" && mode !== "paint") show("menu"); }, 1300);
   }
   if (e.type === "collapse") { noise(1.6, 260, 0.8 * loud); shake = Math.max(shake, 1.2 * loud); }
   if (e.type === "blast") { noise(0.4 + e.size * 0.15, 500, Math.min(0.6, 0.2 * e.size) * loud); shake = Math.max(shake, e.size * 0.3 * loud); }
+  if (e.type === "splash" && e.size > 0.5) noise(0.8, 900, 0.25 * loud);
+  if (e.type === "catapult") { noise(1.1, 1600, 0.5 * loud); tone(160, 520, 0.7, 0.08 * loud); }
+  if (e.type === "land" && e.cable) tone(700, 240, 0.35, 0.12 * loud);
+  if (e.type === "bomb") { noise(0.25, 700, 0.3 * loud); tone(320, 180, 0.2, 0.06 * loud); }
+  if (e.type === "whistle") tone(1900, 420, 1.8, 0.16 * loud);
+  if (e.type === "cannon" && e.big) noise(1.3 * e.boom, 320 / e.boom, Math.min(1, 0.8 * e.boom) / (1 + (d / (160 * e.boom)) ** 2));
   if (e.type === "cannon") { noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
+  if (e.type === "flares") { noise(0.35, 2600, 0.45 * loud); tone(900, 300, 0.4, 0.08 * loud); }
   if (e.type === "mg") noise(0.05, 2200, 0.13 * loud);
   if (e.type === "bounce") tone(1500, 500, 0.25, 0.14 * loud);
-  if (e.type === "spark" && e.by === me.id && e.hit) hitMark = 0.15;
+  if (e.type === "landed" && e.to === me.id) {
+    markHit(e.hurt ? "hurt" : "blocked"); hitNames.set(e.target, { life: 0.35, color: HIT[e.hurt ? "hurt" : "blocked"].color });
+    if (performance.now() - hitSound > 80) { hitSound = performance.now(); if (e.hurt) tone(1400, 900, 0.07, 0.11); else tone(420, 300, 0.07, 0.07); }
+  }
+  if (e.type === "rocket") noise(0.7, 1500, 0.35 * loud);
   if (e.type === "missile") noise(0.9, 1300, 0.4 * loud);
   if (e.type === "lock" && e.to === me.id) tone(1100, 1100, 0.22, 0.12);
   if (e.type === "hurt" && e.to === me.id) {
@@ -209,7 +394,7 @@ function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidt
 function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
   if (!me || mode === "title") return;
-  const v = me.vehicle, eye = v ? add(v, V(0, 3, 0)) : cam;
+  const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
   // Tickets and points
   text(Math.ceil(world.tickets[0]), W / 2 - 110, 42, 32, COL[0], "right"); text(Math.ceil(world.tickets[1]), W / 2 + 110, 42, 32, COL[1]);
   world.points.forEach((q, i) => {
@@ -217,22 +402,27 @@ function drawHud(dt) {
     ctx.fillStyle = "rgba(20,28,33,.6)"; ctx.beginPath(); ctx.arc(x, y, 21, 0, 7); ctx.fill();
     ctx.strokeStyle = q.prog > 0 ? COL[0] : COL[1]; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.abs(q.prog)); ctx.stroke();
     text(q.name, x, y + 8, 23, c, "center");
-    const p = View.project(V(q.x, 22, q.z));
+    const p = View.project(V(q.x, q.y + 22, q.z));
     if (p.front && v) { text(q.name, p.x, p.y, 20, c, "center"); text(`${Math.round(flat(q, v))} m`, p.x, p.y + 16, 14, c, "center", false); }
   });
   // Names over vehicles
   if ((spotTimer -= dt) <= 0) {
     spotTimer = 0.25; spotted.clear();
-    for (const o of world.vehicles) if (o.team === me.team || (dist(o, eye) < (o.kind === "plane" || (v && v.kind === "plane") ? 800 : 480) && Sim.canSee(eye, add(o, V(0, 2.4, 0))))) spotted.add(o.id);
+    for (const o of world.vehicles) if (o.team === me.team || (dist(o, eye) < (v && v.spec.radar || 1) * (o.kind === "plane" && Sim.radarSize(o) < 0.8 ? CONFIG.radar.range * Sim.radarSize(o) : o.kind === "ship" || (ship && o.kind !== "soldier") ? 1000 : o.kind === "soldier" ? (ship ? 600 : 260) : o.kind === "plane" || (v && v.kind === "plane") ? 800 : 480) && Sim.canSee(eye, add(o, V(0, o.kind === "soldier" ? 1.5 : 2.4, 0))))) spotted.add(o.id);
   }
   for (const o of world.vehicles) {
     if (o === v || !spotted.has(o.id)) continue;
-    const p = View.project(add(o, V(0, o.kind === "tank" ? 5 : 4, 0)));
+    const foot = o.kind === "soldier", far = dist(o, eye);
+    const p = View.project(add(o, V(0, foot ? 2.5 : o.kind === "ship" ? o.spec.tall : o.kind === "tank" ? 5 : 4, 0)));
     if (!p.front) continue;
-    text(o.player.name, p.x, p.y - 7, 15, COL[o.team], "center"); 
+    if (foot && (o.team === me.team ? far > 60 : far > 150) && !hitNames.has(o.id)) { // far soldiers just get a small arrow, to keep the screen clear
+      if (far < (ship ? 700 : 400)) { ctx.fillStyle = COL[o.team]; ctx.beginPath(); ctx.moveTo(p.x - 4, p.y - 8); ctx.lineTo(p.x + 4, p.y - 8); ctx.lineTo(p.x, p.y - 2); ctx.fill(); }
+      continue;
+    }
+    const flash = hitNames.get(o.id); text(o.player.name, p.x, p.y - 7, flash ? 19 : foot ? 13 : 15, flash ? flash.color : COL[o.team], "center"); 
     if (o.team !== me.team) text(`${Math.round(dist(o, eye))} m`, p.x, p.y + 8, 13, COL[o.team], "center", false);
   }
-  if (v) v.kind === "tank" ? tankHud(v) : planeHud(v);
+  if (v) ({ tank: tankHud, plane: planeHud, soldier: soldierHud, ship: shipHud })[v.kind](v);
   // Small curved marks near the crosshair point to where a hit came from. Red hurt you, white did not.
   hits = hits.filter(h => (h.life -= dt) > 0);
   if (v) for (const h of hits) {
@@ -241,11 +431,21 @@ function drawHud(dt) {
     for (const [color, width] of [["rgba(15,20,24,.55)", 9], [h.hurt ? "#ff4a30" : "#f3f1e7", 5]]) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(W / 2, H / 2, 72, a - 0.3, a + 0.3); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.lineCap = "butt";
   }
-  if (hitMark > 0) { hitMark -= dt; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.beginPath(); ctx.moveTo(W / 2 + a * 9, H / 2 + b * 9); ctx.lineTo(W / 2 + a * 17, H / 2 + b * 17); ctx.stroke(); } }
+  for (const [id, f] of hitNames) if ((f.life -= dt) <= 0) hitNames.delete(id);
+  if (hitMark && (hitMark.life -= dt) <= 0) hitMark = null;
+  if (hitMark) {
+    const pop = 1 + 0.35 * Math.max(0, 1 - (hitMark.max - hitMark.life) / 0.1), r0 = 8 * pop, r1 = (8 + hitMark.size) * pop; // starts big, then snaps in
+    ctx.globalAlpha = Math.min(1, hitMark.life * 6); ctx.lineCap = "round";
+    for (const [color, width] of [["rgba(15,20,24,.7)", 7], [hitMark.color, 3.5]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(W / 2 + a * r0, H / 2 + b * r0); ctx.lineTo(W / 2 + a * r1, H / 2 + b * r1); } ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.lineCap = "butt";
+  }
   messages.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life * 2, 0, 1); text(m.text, W / 2, H * 0.15 + i * 27, i ? 19 : 24, m.good ? "#d6f0a4" : "#ffb199", "center"); });
   feed.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life, 0, 1); text(m.text, 18, 34 + i * 22, 17, m.team < 0 ? "#f3f1e7" : COL[m.team]); });
   ctx.globalAlpha = 1; messages = messages.filter(m => m.life > 0); feed = feed.filter(m => m.life > 0);
-  minimap(v);
+  minimap(v); if (v && v.kind === "plane") radar(v, dt);
 }
 function parts(v, extra) {
   const list = Object.entries(v.parts), y = H - 34 - list.length * 21;
@@ -283,43 +483,116 @@ function tankHud(v) {
   if (home) text("At base: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
   else if (Sim.canAbandon(world, me)) text("Far from base: press Esc to abandon tank", x, H - 26, 20, "#f3f1e7", "center");
 }
+function shipHud(v) {
+  const x = W / 2, y = H / 2, g = v.spec.gun, wait = Math.min(...v.cools), aimed = v.ready > 0;
+  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
+  for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { ctx.moveTo(x + a * 7, y + b * 7); ctx.lineTo(x + a * (zoom ? 60 : 20), y + b * (zoom ? 60 : 20)); } ctx.stroke();
+  ring(x, y, 24, aimed ? (wait <= 0 ? "#b9f07c" : "#ffc861") : "#9aa5a8", 2);
+  if (aimAt && !aimAt.sky) { const d = flat(aimAt, v); text(`${Math.round(d)} m, lands in ${(d / (g.speed * Math.cos(v.up))).toFixed(1)} s`, x + 34, y + 34, 15, "#f3f1e7", "left", false); }
+  else text("Aim at the land, the water, or a ship", x, y + 56, 16, "#ffc861", "center");
+  if (wait > 0) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 32, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - wait / g.reload)); ctx.stroke(); }
+  parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, ...v.spec.turrets.map(({ name }, n) => v.cools[n] > 0 ? [`${name} guns in ${Math.ceil(v.cools[n])}`, "#ffc861"] : [`${name} guns ready`, "#b9f07c"])]);
+  // Put the crosshair on the orange circle to hit a moving ship
+  for (const o of world.vehicles) if (o.kind === "ship" && o.team !== me.team && spotted.has(o.id)) { const p = View.project(shipLead(o, v)); if (p.front) { ring(p.x, p.y, 12, "rgba(15,20,24,.6)", 6); ring(p.x, p.y, 12, "#ff9d2e", 3); } }
+  if (v.edge) text("Edge of the deep water: turn around", x, H * 0.3, 24, "#ffb199", "center");
+  if (home) text("At your harbor: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
+}
+function soldierHud(v) {
+  const x = W / 2, y = H / 2, rocket = v.weapon === "rocket", gap = 5 + Math.min(8, v.speed), sp = v.spec;
+  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
+  if (rocket) ctx.arc(x, y, 15, 0, 7); else for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * gap, y + b * gap); ctx.lineTo(x + a * (gap + 9), y + b * (gap + 9)); }
+  ctx.stroke(); ctx.fillStyle = "#f3f1e7"; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  const wait = rocket ? (v.rockets > 0 ? v.rocketCool / sp.rocket.reload : 0) : v.reloading / sp.gun.reload;
+  if (wait > 0) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - wait)); ctx.stroke(); }
+  parts(v, [[`1  Rifle ${v.reloading > 0 ? "(reloading)" : `${v.ammo} / ${sp.gun.clip}`}`, rocket ? "#9aa5a8" : "#b9f07c"], [`2  Rockets ${v.rockets}`, rocket ? "#b9f07c" : "#9aa5a8"]]);
+  if (home) text("At camp: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
+}
+// When you fly toward the back of your own carrier, show where to touch down and what to change.
+function landingHelp(v) {
+  const c = world.carriers[me.team]; if (!c || v.ground || v.spec.bombs) return;
+  const rel = sub(v, c), z = dot(rel, c.Z), x = dot(rel, c.X), spot = add(add(add(c, c.Z, -45), c.X, 3), V(0, Sim.DECK.top, 0)), away = -45 - z;
+  if (z > -40 || z < -900 || Math.abs(x) > 60 + away * 0.4 || v.y > 220 || dot(v.Z, c.Z) < 0.8) return;
+  const p = View.project(spot); if (p.front) { ring(p.x, p.y, 16, "#b9f07c", 3); text(`Land here: ${Math.round(Math.max(0, away))} m`, p.x, p.y - 26, 16, "#b9f07c", "center"); }
+  const off = v.y - 1.6 - spot.y - away * 0.1, room = 7 + away * 0.05, kmh = Math.round(v.speed * 3.6);
+  const [say, good] = off < -room * 0.7 ? ["Too low: aim up a little"] : v.speed > 60 && away < 600 ? [`Too fast (${kmh} km/h): hold S to get below 220`] : off > room ? ["Too high: aim down a little"] : ["Looking good! Aim for the green circle", true];
+  text(say, W / 2, H * 0.36, 22, good ? "#b9f07c" : "#ffc861", "center");
+}
+// Shows where the next bomb will land. The circle is as big as the blast, and turns green when an enemy is inside.
+function bombCircle(v) {
+  const s = !v.ground && Sim.bombSpot(world, v); if (!s) return;
+  const r = v.spec.bomb.blast, hot = world.vehicles.some(o => o.team !== v.team && o.kind !== "plane" && spotted.has(o.id) && flat(o, s) < (o.kind === "ship" ? o.spec.beam + 8 : r)), c = v.bombs <= 0 ? "#9aa5a8" : hot ? "#b9f07c" : "#ffc861";
+  const pts = Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r; return View.project(V(x, Sim.floor(world, x, z) + 0.6, z)); }), m = View.project(s);
+  if (!m.front || pts.some(p => !p.front)) return;
+  for (const [w, color] of [[6, "rgba(15,20,24,.55)"], [3, c]]) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
+  ring(m.x, m.y, 3, c, 3);
+  if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? "Bombsight: click to drop, right click to go back" : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
+}
 function planeHud(v) {
-  ring(W / 2, H / 2, 13, "#f3f1e7"); ctx.fillStyle = "#f3f1e7"; ctx.fillRect(W / 2 - 1.5, H / 2 - 1.5, 3, 3);
+  const bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
+  if (bomber) bombCircle(v);
+  if (!sight) { ring(W / 2, H / 2, 13, "#f3f1e7"); ctx.fillStyle = "#f3f1e7"; ctx.fillRect(W / 2 - 1.5, H / 2 - 1.5, 3, 3); }
   const nose = View.project(add(v, v.Z, 350));
-  if (nose.front) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
+  if (nose.front && !sight) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
   // Aim the green cross at the orange circle to hit a moving plane
-  for (const o of world.vehicles) if (o.kind === "plane" && o.team !== me.team && spotted.has(o.id) && dist(o, v) < 520) {
+  if (!bomber) for (const o of world.vehicles) if (o.kind === "plane" && o.team !== me.team && spotted.has(o.id) && dist(o, v) < 520) {
     const p = View.project(add(o, o.Z, o.speed * dist(o, v) / (v.spec.gun.speed + v.speed))); if (p.front) ring(p.x, p.y, 8, "#ffc861");
   }
   if (v.lock) {
-    const o = v.lock.target, p = View.project(add(o, V(0, o.kind === "tank" ? 1.6 : 0, 0)));
+    const o = v.lock.target, p = View.project(add(o, V(0, { tank: 1.6, ship: 4 }[o.kind] || 0, 0)));
     if (p.front) {
-      const done = clamp(v.lock.time / v.spec.missile.lockTime, 0, 1), r = 46 - 22 * done, c = v.lock.ready ? "#ff5a3c" : "#ffc861";
+      const done = clamp(v.lock.time / Sim.lockTime(v), 0, 1), r = 46 - 22 * done, c = v.lock.ready ? "#ff5a3c" : "#ffc861";
       ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); // four corners that close in as the lock builds
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(p.x + a * r, p.y + b * (r - 10)); ctx.lineTo(p.x + a * r, p.y + b * r); ctx.lineTo(p.x + a * (r - 10), p.y + b * r); } ctx.stroke();
       text(v.lock.ready ? (v.missileWait > 0 ? `Locked: ready in ${Math.ceil(v.missileWait)}` : "Locked: press F") : "Locking...", p.x, p.y + r + 22, 18, c, "center");
     }
   }
-  const alt = Math.max(0, v.y - 1.6 - Sim.height(v.x, v.z));
-  parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
-    v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : "Boost ready"]);
+  const alt = Math.max(0, v.y - 1.6 - Sim.floor(world, v.x, v.z));
+  parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, bomber ? `Bombs ${v.bombs} of ${v.spec.bombs}` : `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, bomber ? (v.guarding ? ["Automatic guns: firing!", "#ffc861"] : "Automatic guns ready") : v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
+    v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : v.boostLeft < v.spec.boost.time ? `Boost refilling: ${v.boostLeft.toFixed(1)}` : "Boost ready",
+    v.flareWait > 0 ? [`Flares ready in ${Math.ceil(v.flareWait)}`, "#9aa5a8"] : ["E: Flares ready", "#b9f07c"]]);
   const threat = Math.min(...world.missiles.filter(m => m.target === v).map(m => dist(m, v))); // no missiles gives Infinity
-  if (threat < Infinity) text(threat < v.spec.dodge.shake[1] ? (v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
+  if (threat < Infinity) text(v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1] ? "Press E for flares!" : threat < v.spec.dodge.shake[1] ? (bomber || v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
   if (v.outside) text("Leaving the battle: turning back", W / 2, H * 0.3, 26, "#ffb199", "center");
+  else if (v.hovering > 0.8 && !v.ground) text("Hovering: aim up to rise, hold S to sink, hold W to fly", W / 2, H * 0.3, 20, "#b9f07c", "center");
   else if (v.stalling && !v.ground) text("Too slow! Hold W", W / 2, H * 0.3, 28, "#ffb199", "center");
   else if (!v.ground && v.vy < -5 && alt / -v.vy < 3) text("Pull up!", W / 2, H * 0.3, 30, "#ffb199", "center");
-  if (home) text("At airfield: press Esc to change vehicle", W / 2, H - 26, 20, "#f3f1e7", "center");
+  landingHelp(v);
+  if (home) text(v.deck ? "On the carrier: hold W to launch, or press Esc to change vehicle" : "At airfield: press Esc to change vehicle", W / 2, H - 26, 20, "#f3f1e7", "center");
+}
+// Round radar above the minimap. You are in the middle, and up is the way you face. A dot is refreshed each time the line passes it, then fades.
+let blips = new Map(), sweep = 0, radarFor = 0;
+function radar(v, dt) {
+  const turn = Math.PI * 2, step = dt / CONFIG.radar.sweep * turn, range = CONFIG.radar.range * (v.spec.radar || 1), map = Math.min(190, W * 0.24), R = map * 0.42, x0 = W - 16 - R, y0 = H - 16 - map - 14 - R;
+  if (radarFor !== v.id) { radarFor = v.id; blips.clear(); }
+  sweep = (sweep + step) % turn;
+  for (const o of world.vehicles) if (o.kind === "plane" && o !== v) {
+    const behind = (sweep - Math.atan2(v.x - o.x, o.z - v.z) + turn * 2) % turn; // how long ago the line passed it
+    if (behind <= step) { if (Sim.onRadar(v, o)) blips.set(o.id, { x: o.x, z: o.z, team: o.team, size: Sim.radarSize(o), age: 0 }); else blips.delete(o.id); }
+  }
+  ctx.save(); ctx.fillStyle = "rgba(6,28,16,.82)"; ctx.beginPath(); ctx.arc(x0, y0, R, 0, 7); ctx.fill(); ctx.clip();
+  const line = -Math.PI / 2 + sweep + v.yaw; // screen angle, clockwise
+  for (let i = 0; i < 12; i++) { ctx.fillStyle = `rgba(110,240,140,${0.2 * (1 - i / 12)})`; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.arc(x0, y0, R, line - (i + 1) * 0.07, line - i * 0.07); ctx.fill(); }
+  const green = "rgba(120,235,150,.35)"; ring(x0, y0, R / 2, green, 1); ctx.beginPath(); ctx.moveTo(x0 - R, y0); ctx.lineTo(x0 + R, y0); ctx.moveTo(x0, y0 - R); ctx.lineTo(x0, y0 + R); ctx.stroke();
+  const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), k = (R - 3) / range;
+  for (const [id, b] of blips) {
+    if ((b.age += dt) > CONFIG.radar.sweep * 1.3) { blips.delete(id); continue; }
+    const dx = b.x - v.x, dz = b.z - v.z, x = x0 + (dz * sin - dx * cos) * k, y = y0 - (dx * sin + dz * cos) * k;
+    ctx.globalAlpha = 1 - 0.6 * Math.min(1, b.age / CONFIG.radar.sweep); ctx.fillStyle = COL[b.team]; ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, 5 * b.size), 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(x0, y0 - 5); ctx.lineTo(x0 + 3.5, y0 + 4); ctx.lineTo(x0 - 3.5, y0 + 4); ctx.fill(); ctx.restore();
+  ring(x0, y0, R, "rgba(120,235,150,.8)", 2);
 }
 function minimap(v) {
   const s = Math.min(190, W * 0.24), x0 = W - s - 16, y0 = H - s - 16, k = s / (Sim.map.HALF * 2), X = o => x0 + s - (o.x + Sim.map.HALF) * k, Y = o => y0 + s - (o.z + Sim.map.HALF) * k;
   ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, s, s); ctx.clip();
-  ctx.fillStyle = "rgba(60,74,50,.82)"; ctx.fillRect(x0, y0, s, s);
+  ctx.globalAlpha = 0.85; ctx.drawImage(mapPicture(world.map), x0, y0, s, s); ctx.fillStyle = "rgba(20,28,33,.38)"; ctx.globalAlpha = 1; ctx.fillRect(x0, y0, s, s);
+  ctx.fillStyle = "#4b4842"; for (const h of world.rubble) ctx.fillRect(X(h) - h.w * k - 0.5, Y(h) - h.d * k - 0.5, h.w * 2 * k + 1, h.d * 2 * k + 1); // destroyed buildings
   Sim.map.BASES.forEach((b, t) => { ctx.fillStyle = COL[t]; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(X(b), Y(b), b.r * k, 0, 7); ctx.fill(); const f = Sim.map.FIELDS[t]; ctx.fillRect(X(f) - f.w * k, Y(f) - f.l * k, f.w * 2 * k, f.l * 2 * k); ctx.globalAlpha = 1; });
   for (const q of world.points) { const c = q.owner < 0 ? "#f3f1e7" : COL[q.owner]; ring(X(q), Y(q), q.r * k + 2, c); text(q.name, X(q), Y(q) + 5, 13, c, "center"); }
   for (const o of world.vehicles) {
     if (!spotted.has(o.id) && o !== v) continue;
-    ctx.save(); ctx.translate(X(o), Y(o)); ctx.rotate(-o.yaw); ctx.fillStyle = o === v ? "#fff" : COL[o.team]; ctx.beginPath();
-    if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(clamp(X(o), x0 + 6, x0 + s - 6), Y(o)); ctx.rotate(-o.yaw); ctx.fillStyle = o === v ? "#fff" : COL[o.team]; ctx.beginPath();
+    if (o.kind === "soldier") ctx.arc(0, 0, o === v ? 3.5 : 2, 0, 7); else if (o.type === "carrier") ctx.rect(-4, -12, 8, 24); else if (o.kind === "ship") ctx.ellipse(0, 0, o.type === "battleship" ? 5 : 3.5, o.type === "battleship" ? 13 : 9, 0, 0, 7); else if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
   }
   ctx.restore();
 }
@@ -334,17 +607,20 @@ function tick(dt) {
     home = !!me.vehicle && Sim.canChange(me);
     if ((uiTimer -= dt) <= 0) { uiTimer = 0.2; refreshScreens(); }
     if (world.over) {
-      const won = world.over.winner === me.team; show("end");
+      const won = world.over.winner === me.team; payCoins(); show("end");
       $("endTitle").textContent = world.over.winner < 0 ? "Draw" : won ? "Victory!" : "Defeat";
       $("endText").textContent = `You destroyed ${me.kills} and lost ${me.deaths}. Score: ${me.score}.`; tone(won ? 440 : 300, won ? 880 : 90, 0.8, 0.2);
     }
   }
   if (engine) {
-    const v = me && me.vehicle, on = v && !muted && !world.over; engine.g.gain.setTargetAtTime(on ? (v.kind === "tank" ? 0.05 : 0.07) : 0, audio.currentTime, 0.1);
-    if (on) engine.o.frequency.setTargetAtTime(v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0), audio.currentTime, 0.1);
+    const v = me && me.vehicle, on = v && !muted && !world.over; engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
+    const jet = on && v.kind === "plane" && !v.broken.engine; engine.jg.gain.setTargetAtTime(jet ? 0.03 + v.throttle * 0.05 + (v.boosting ? 0.06 : 0) : 0, audio.currentTime, 0.15);
+    if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
+    if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
   moveCamera(dt);
-  View.draw(world || idle, dt, zoom && me && me.vehicle && me.vehicle.kind === "tank" ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
+  if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5) }); closeUp.drag = 0; }
+  View.draw(world || idle, dt, zoom && me && me.vehicle && (me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(dt);
 }
 const idle = Sim.createWorld();
@@ -352,6 +628,17 @@ function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.1); last = now;
 function resize() {
   W = innerWidth; H = innerHeight; const r = Math.min(2, devicePixelRatio || 1); hud.width = W * r; hud.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0); View.resize();
 }
+// Graphics choice, on the first screen and the Esc screen
+function setGraphics(level) {
+  View.setLevel(level); try { localStorage.setItem("steelAndSkyGraphics", View.level); } catch (e) {}
+  for (const b of document.querySelectorAll(".graphics button")) b.setAttribute("aria-pressed", b.dataset.level === View.level);
+}
+for (const row of document.querySelectorAll(".graphics")) {
+  row.innerHTML = '<span>Graphics</span><button data-level="low">Low (fastest)</button><button data-level="medium">Medium</button><button data-level="high">High (best looking)</button>';
+  row.onclick = e => { const b = e.target.closest("button"); if (b) setGraphics(b.dataset.level); };
+}
+let savedLevel = "medium"; try { savedLevel = localStorage.getItem("steelAndSkyGraphics") || "medium"; } catch (e) {}
+setGraphics(savedLevel);
 try { View.init($("view")); } catch (e) {
   $("title").firstElementChild.innerHTML = "<h1>3D graphics are off</h1><p>This game needs WebGL. Try the latest Chrome, Firefox, or Safari.</p>"; throw e;
 }

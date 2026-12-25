@@ -25,7 +25,7 @@
   button:disabled { opacity: .55; cursor: default; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .row[hidden] { display: none; }
-  #menu .row { position: sticky; bottom: -24px; padding: 12px 0 24px; background: #3f4c54; } /* Deploy stays in view when the list is long */
+  #menu .row { position: sticky; bottom: -24px; margin: 0 -12px; padding: 12px 12px 24px; background: #1b252b; border-radius: 5px; } /* Deploy stays in view when the list is long */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
   .card { background: #26333b; text-align: left; padding: 20px; border: 3px solid transparent; font-size: 17px; line-height: 1.4; }
   .card:hover { background: #2e3e48; }
@@ -34,6 +34,47 @@
   .card dt { color: #a9bcc6; } .card dd { margin: 0; }
   .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 6px 34px; margin-bottom: 22px; font-size: 17px; }
   .keys div { display: flex; gap: 12px; } .keys b { min-width: 96px; color: #ffb38f; }
+  #menu .box { width: min(1080px, 100%); }
+  #menu .cards { grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 12px; }
+  #menu .card { padding: 13px 15px; font-size: 16px; line-height: 1.3; display: flex; flex-direction: column; }
+  #menu .card h2 { font-size: 24px; margin: 0; }
+  #menu .card dl { margin: 7px 0 0; gap: 1px 12px; }
+  #menu .card[hidden] { display: none; }
+  .tabs { display: flex; gap: 10px; margin-bottom: 14px; }
+  .tabs button[hidden] { display: none; }
+  .tabs button { flex: 1; background: #3c4d57; font-size: 24px; font-weight: 700; padding: 12px; border: 3px solid transparent; }
+  .tabs button:hover { background: #4b606c; }
+  .tabs button[aria-pressed="true"] { background: #26333b; border-color: #e0572b; }
+  #menu h1 { font-size: 44px; } #menu p { margin-bottom: 12px; }
+  #maps .box { width: min(1200px, 100%); } #maps .cards { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  #maps .card { padding: 12px; display: flex; flex-direction: column; } #maps .card h2 { font-size: 24px; margin: 8px 0 2px; }
+  #maps canvas { position: static; width: 100%; height: 130px; object-fit: cover; border-radius: 4px; }
+  .card .power { margin-top: 7px; } .card .power b { color: #ffc861; }
+  .paint { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-bottom: 22px; }
+  #paint .box { width: min(1200px, 100%); } #paint .paint { grid-template-columns: minmax(300px, 2fr) 3fr; }
+  #paint .box > .row { position: sticky; bottom: -24px; padding: 12px 0 24px; background: #26353e; box-shadow: 0 0 0 12px #26353e; } /* Done stays in view */
+  #closeUp { position: sticky; top: 0; align-self: start; } #closeUp .choices { margin-top: 10px; align-items: center; } #closeUp button:disabled { opacity: 0.45; }
+  .paint canvas { position: static; display: block; width: 100%; height: 330px; background: #8fa9b5; border-radius: 5px; cursor: grab; touch-action: none; }
+  .paint h2 { font-size: 20px; margin: 16px 0 8px; }
+  .paint div > h2:first-child { margin-top: 0; } .paint #mainRow > h2, .paint #secondRow > h2 { margin-top: 16px; }
+  .swatches, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch, .swatches input { width: 36px; height: 36px; padding: 0; border: 2px solid rgba(255, 255, 255, .35); border-radius: 5px; }
+  .swatches input { width: 60px; background: none; cursor: pointer; }
+  .choices button { background: #3c4d57; font-size: 17px; padding: 8px 15px; border: 2px solid transparent; }
+  .choices button:hover { background: #4b606c; }
+  #startFrom { align-items: center; margin-bottom: 14px; font-size: 19px; }
+  #startFrom[hidden] { display: none; }
+  #nations { margin-bottom: 14px; } #nations[hidden], #nations button[hidden] { display: none; }
+  #nations button { display: flex; align-items: center; gap: 8px; } #nations button * { pointer-events: none; }
+  .flag { width: 27px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); vertical-align: -2px; flex: none; } .card h2 .flag { margin-right: 9px; }
+  .coin { display: inline-block; width: 18px; height: 18px; margin-right: 7px; border-radius: 50%; background: #ffc861; border: 3px solid #d99a2b; vertical-align: -3px; }
+  .purse { font-size: 24px; font-weight: 700; color: #ffd98a; } #menu .purse { float: right; margin-top: 8px; } #title .purse { margin-bottom: 18px; }
+  .card .price { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; } .card .price[hidden] { display: none; }
+  .card.locked { background: #1d262c; } .card.locked:hover { background: #263239; } .card.locked h2, .card.locked dd { color: #b9c4ca; }
+  #unlockAsk { font-size: 20px; } #endCoins b { font-size: 26px; color: #ffd98a; margin-right: 8px; }
+  .graphics { align-items: center; margin: 18px 0; font-size: 19px; }
+  .choices button:disabled { opacity: 0.5; }
+  .swatch[aria-pressed="true"], .choices button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #e0572b; }
 </style>
 </head>
 <body>
@@ -41,31 +82,71 @@
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
   <h1>Steel and Sky</h1>
-  <p>Capture points A, B, and C with your team. Drive tanks, fly planes, and run the enemy out of tickets.</p>
+  <p>Capture points A, B, and C with your team. Drive tanks, fly planes, fight on foot, sail warships, and run the enemy out of tickets.</p>
   <div class="keys" id="help"></div>
-  <button class="go" id="start">Fight bots</button>
+  <div class="purse"></div>
+  <div class="row"><button class="go" id="start">Fight bots</button><button class="plain" id="paintTitle">Customize vehicles</button></div>
+  <div class="choices graphics"></div>
+</div></div>
+<div class="screen" id="maps" hidden><div class="box">
+  <h1>Choose a map</h1>
+  <div class="cards" id="mapCards"></div>
+  <div class="row"><button class="plain" id="mapBack">Back</button></div>
 </div></div>
 <div class="screen" id="menu" hidden><div class="box">
-  <h1>Choose your vehicle</h1>
+  <div class="purse"></div>
+  <h1 id="menuTitle"></h1>
   <p id="menuNote"></p>
+  <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
+  <div class="choices" id="nations"></div>
+  <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div>
   <div class="cards" id="cards"></div>
-  <div class="row"><button class="go" id="deploy">Deploy</button><button class="plain" id="back">Back</button></div>
+  <div class="row"><span id="unlockAsk" hidden></span><button class="plain" id="unlockNo" hidden>Not now</button><button class="go" id="unlockYes" hidden>Yes, unlock it</button><button class="go" id="deploy">Deploy</button><button class="plain" id="paintMenu">Customize</button><button class="plain" id="back">Back</button></div>
+</div></div>
+<div class="screen" id="paint" hidden><div class="box">
+  <h1>Paint shop</h1>
+  <p id="paintNote"></p>
+  <div class="paint">
+    <div id="closeUp"><canvas id="preview"></canvas>
+      <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button></div></div>
+    <div>
+      <h2>Vehicle</h2><div class="choices" id="paintVehicle"></div>
+      <h2>Pattern</h2><div class="choices" id="paintPattern"></div>
+      <div id="mainRow"><h2>Main color</h2><div class="swatches" id="paintBody"></div></div>
+      <div id="secondRow"><h2>Pattern color</h2><div class="swatches" id="paintSecond"></div></div>
+    </div>
+  </div>
+  <div class="row"><button class="go" id="paintDone">Done</button><button class="plain" id="paintReset">Reset this vehicle</button></div>
 </div></div>
 <div class="screen" id="paused" hidden><div class="box">
   <h1>Mouse released</h1>
   <p>The battle is still going!</p>
   <div class="row"><button class="go" id="resume">Keep fighting</button><button class="plain" id="change">Change vehicle</button><button class="plain" id="abandon" hidden>Abandon tank</button></div>
-  <div class="row" id="abandonAsk" style="margin-top:18px" hidden><span id="abandonText" style="font-size:19px"></span><button class="plain" id="abandonNo">Keep my tank</button><button class="go" id="abandonYes">Yes, abandon it</button></div>
+  <div class="row" id="abandonAsk" style="margin-top:18px" hidden><span id="abandonText" style="font-size:19px"></span><button class="plain" id="abandonNo">Keep fighting</button><button class="go" id="abandonYes">Yes, give it up</button></div>
   <p id="changeNote" style="margin-top:14px"></p>
+  <div class="choices graphics"></div>
   <div class="keys" id="help2"></div>
 </div></div>
 <div class="screen" id="end" hidden><div class="box">
-  <h1 id="endTitle"></h1><p id="endText"></p><button class="go" id="again">New battle</button>
+  <h1 id="endTitle"></h1><p id="endText"></p><p id="endCoins"></p><button class="go" id="again">New battle</button>
 </div></div>
-<script src="lib/three.min.js"></script>
-<script src="js/config.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/render.js"></script>
-<script src="js/main.js"></script>
+<!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
+<script src="lib/three.min.js?v=14"></script>
+<script src="js/config.js?v=14"></script>
+<script src="js/sim.js?v=14"></script>
+<script src="js/looks.js?v=14"></script>
+<script src="js/models/sherman.js?v=14"></script>
+<script src="js/models/t90.js?v=14"></script>
+<script src="js/models/leopard2.js?v=14"></script>
+<script src="js/models/fighter.js?v=14"></script>
+<script src="js/models/k1.js?v=14"></script>
+<script src="js/models/t34.js?v=14"></script>
+<script src="js/models/typhoon.js?v=14"></script>
+<script src="js/models/mig29.js?v=14"></script>
+<script src="js/models/b17.js?v=14"></script>
+<script src="js/models/rafale.js?v=14"></script>
+<script src="js/flags.js?v=14"></script>
+<script src="js/render.js?v=14"></script>
+<script src="js/main.js?v=14"></script>
 </body>
 </html>

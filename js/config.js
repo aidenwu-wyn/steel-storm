@@ -1,5 +1,33 @@
 "use strict";
 // ============ SETTINGS: change these numbers to tweak the game! ============
+// What every plane has, unless its own line below says something different.
+const PLANE = {
+  kind: "plane", paint: { body: "#748a96", second: "#32363a", pattern: "plain" },
+  speed: 80, thrust: 16, stall: 28, turn: 0.95, climb: 0.8,
+  gun: { speed: 430, pen: 22, delay: 0.07, ammo: 600, damage: 13, hurt: 35 },
+  // Boost: seconds it lasts, seconds to wait if it is fully used up,
+  // seconds to refill from empty when released early, extra engine push, and top speed while boosting.
+  boost: { time: 5, wait: 7, refill: 7, push: 30, top: 125 },
+  // Dodge roll: how long it takes, how long to wait between rolls, how fast it slides sideways,
+  // and the distances (nearest, farthest) at which it shakes off a chasing missile.
+  dodge: { time: 0.8, wait: 4, slide: 45, shake: [35, 230] },
+  // Flares (E): seconds between uses, how many drop, how long they burn, the distances (nearest, farthest) at which a chasing missile
+  // goes after them, and for how many seconds after dropping them that works.
+  flares: { wait: 15, count: 8, burn: 3, reach: [25, 250], fresh: 1 },
+  // wait: seconds between missiles. cone: how close the cursor must be to the enemy. turn: how sharply the missile can chase.
+  missiles: 4, missile: { wait: 2, lockTime: 1, range: 650, cone: 0.06, speed: 210, turn: 0.25, life: 6 },
+};
+// Bombers: big, slow planes that drop bombs and have guns that fire by themselves.
+// tough: how much of the usual bullet damage they take. They also survive one missile. scale: how many times bigger than a jet they are.
+// bomb: wait is seconds between bombs, kill is how close (meters) it destroys a tank, blast is how far it hurts soldiers, ship is damage to ships.
+// guard: the automatic guns. They shoot at the closest enemy plane within range (meters). delay: seconds between bullets. miss: how much they scatter.
+// chance: how many of the bullets are aimed at the plane. 0.5 means half of them. The rest fly past it.
+const BOMBER = {
+  ...PLANE, page: "bomber", speed: 62, thrust: 13, stall: 26, turn: 0.55, climb: 0.45, tough: 0.4, scale: 1.75, reach: 16,
+  boost: { ...PLANE.boost, push: 18, top: 88 }, missiles: 0,
+  bombs: 8, bomb: { wait: 0.3, kill: 7, blast: 16, ship: 14, boom: 1.4 },
+  guard: { range: 100, delay: 0.11, damage: 17, chance: 0.5, miss: 0.03, speed: 480 },
+};
 // What every tank has, unless its own line below says something different.
 const TANK = {
   kind: "tank", paint: { body: "#5f7556", second: "#33472f", pattern: "plain" },
@@ -8,60 +36,247 @@ const TANK = {
   gun: { speed: 330, pen: 122, penLoss: 0.04, reload: 4.5, ammo: 40 },
   // Machine gun: great against planes, but it can't get through tank armor. spread: how much the bullets scatter.
   // trackDamage: how much each bullet wears down a tank's tracks when it hits them from the side (they have 100).
-  mg: { speed: 430, pen: 15, delay: 0.09, ammo: 1000, damage: 10, spread: 0.004, trackDamage: 2,
+  mg: { speed: 430, pen: 15, delay: 0.09, ammo: 1000, damage: 10, hurt: 30, spread: 0.004, trackDamage: 2,
     // Bot tanks: how far away they shoot at planes, and how badly they aim (bigger misses more).
-    botRange: 300, botMiss: 0.06 },
+    botRange: 300, botMiss: 0.06, footRange: 190, footMiss: 0.018 },
+};
+const SOLDIER = {
+  kind: "soldier", paint: { body: "#6b7048", second: "#3f4630", pattern: "plain" },
+  walk: 6.5, sprint: 11, jump: 5.5, health: 100,
+  healWait: 6, heal: 14, // seconds without being hit before healing starts, and health healed each second
+  // damage: against planes. hurt: against soldiers. clip: bullets before reloading.
+  gun: { speed: 500, pen: 5, delay: 0.11, damage: 2, hurt: 20, spread: 0.004, clip: 30, reload: 2 },
+  // blast: how close it must land to hurt soldiers. refill: seconds to get one back at a camp or a point your team holds.
+  rocket: { speed: 140, pen: 85, penLoss: 0, reload: 4, ammo: 3, drop: 0.35, blast: 5, refill: 5 },
+  lossCost: 2, points: 40, // tickets lost when a soldier goes down, and score for the one who did it
+};
+const SHIP = {
+  kind: "ship", paint: { body: "#7d8a94", second: "#55616b", pattern: "plain" },
+  speed: 14, reverse: 5, accel: 1.8, turn: 0.2, turretTurn: 0.55,
+  // Each turret: how high and how far forward it is. guns: how far each gun is from the middle of its turret.
+  turrets: [{ name: "Front", y: 6.6, z: 16 }, { name: "Rear", y: 6.6, z: -17, rear: true }],
+  // miss: how far shells scatter, for each meter of distance. blast: how close they must land to hurt. ship: damage to another ship, out of 100.
+  // boom: size of the explosion.
+  gun: { speed: 150, pen: 150, penLoss: 0.02, reload: 7, miss: 0.01, blast: 9, ship: 7, boom: 1, barrel: 9, guns: [-0.6, 0.6] },
+  // armor: takes only this much of the usual damage. wait: seconds until a new one replaces a sunk one.
+  armor: 1, wait: 75, lossCost: 20, points: 250,
+  // Its size: half its length, half its width, its height, and how much room other ships must leave (keel, wide). reach: the farthest part from its middle.
+  long: 30, beam: 4.4, tall: 27, keel: 25, wide: 12, reach: 34,
+  view: { high: 30, back: 62, zoom: 17, skip: 98 }, // where the camera is
 };
 globalThis.CONFIG = {
-  battle: { tickets: 400, drain: 0.6, lossCost: 10, respawn: 5, captureTime: 9, maxTime: 900, teamSize: 6, planesPerTeam: 2 },
+  battle: { tickets: 800, drain: 0.6, lossCost: 10, respawn: 5, captureTime: 9, maxTime: 900, 
+    // Fighters on each team. You take one of the spots.
+    team: { soldier: 10, plane: 5, tank: 5 }, bombers: 1, // bombers: how many of the planes are bombers
+    // Extra ships for each team on maps with a sea.
+    ships: { destroyer: 2, battleship: 2 } },
+  // Each team has one aircraft carrier on maps with a sea. It sails by itself. armor: takes only this much of the usual damage. wait: seconds until a new one comes.
+  // catapult: how hard it launches planes. cable: how hard the cable stops them.
+  carrier: { kind: "ship", carrier: true, names: ["Carrier Bluebird", "Carrier Redwing"], armor: 0.35, wait: 120, lossCost: 60, points: 500, speed: 4, catapult: 34, cable: 45, tall: 40, keel: 65, wide: 31, reach: 85, flak: { x: 17, y: 14, z: 40, range: 330 },
+    // Small guns that shoot at enemy ships by themselves. spots: where they are [across, up, forward]. back: how far they can hit back at a ship that just hurt the carrier.
+    guns: { spots: [[21, 9, 25], [21, 9, -35], [-21, 9, 25], [-21, 9, -35]], range: 700, back: 1000, reload: 5, turn: 0.8, speed: 150, miss: 0.02, ship: 0.7, pen: 40, penLoss: 0.02 } },
   gravity: 9.8,
   // A tank at least this many meters from the middle of its base can be abandoned.
   abandonDistance: 100,
-  // How many tank cannon shells it takes to knock down each kind of building.
-  buildings: { house: 2 },
+  // How many tank cannon shells it takes to knock down each kind of building (block: city block, shell: burnt-out building, ruin: one piece of broken wall).
+  buildings: { house: 2, church: 3, block: 3, shell: 3, chimney: 2, ruin: 1, hedge: 1, bunker: 4, castle: 3, hall: 3, bags: 1, crane: 2, warehouse: 3, seawall: 2, crate: 1 },
+  // Paint shop choices. Add your own colors here!
+  paint: {
+    patterns: { plain: "Plain", camo: "Camo", stripes: "Stripes", digital: "Digital" },
+    colors: { Olive: "#5f7556", Forest: "#33472f", Sand: "#c2a878", Brown: "#6b4e37", Gray: "#748a96", Charcoal: "#32363a",
+      White: "#e9e8e1", Red: "#b5382c", Orange: "#e0782b", Yellow: "#e8c33c", Green: "#4fa04a", Teal: "#2c8f8c", Blue: "#3468b8", Purple: "#7150a8", Pink: "#e286ab" },
+  },
+  // The layout of each map is in sim.js, and its colors are in render.js.
+  maps: {
+    hills: { name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
+    normandy: { name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
+    stalingrad: { name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
+    kursk: { name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
+    leningrad: { name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
+    iwojima: { name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
+    okinawa: { name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
+    alamein: { name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
+    // battle: changes to the teams on this map only
+    midway: { name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
+      battle: { tickets: 1000, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2 } } },
+    bulge: { name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
+    incheon: { name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
+  },
+  // Nations, in the order of the buttons in the menu. A vehicle without a nation is made up.
+  // Plane radar. range: meters. sweep: seconds for one turn of the line.
+  // size: how big each plane looks on radar. Below 1 it is stealthier, and also shows up later: 0.4 means a small dot, from 400 m instead of 1000.
+  radar: { range: 1000, sweep: 1.5, size: {
+    j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9,
+    fighter: 1, harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
+    haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
+  // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
+  coins: { finish: 5, win: 5, kill: 1, killMax: 10 },
+  // What each vehicle costs to unlock. 0 means you start with it. Vehicles that are not listed (soldiers and ships) are free.
+  // You start with one tank and one plane from each nation.
+  prices: {
+    sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0,
+    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130,
+    a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
+    fighter: 50, tornado: 70, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j20: 140, f22: 150,
+    b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
+  },
+  // These used to cost coins. Anyone who bought one gets the coins back.
+  refunds: { t34: 50, panzer: 50, challenger1: 80, amx30: 70, type90: 90, k1: 80, type96: 80, mig29: 100, me262: 60, typhoon: 90, mirage2000: 80, f2: 80, fa50: 60, j10: 90 },
+  nations: { us: "USA", russia: "Russia", germany: "Germany", uk: "UK", france: "France", japan: "Japan", korea: "South Korea", china: "China" },
   vehicles: {
     // Tanks copy everything from TANK above, then change what makes them special.
     medium: { ...TANK, name: "Badger", role: "Medium tank", about: "A solid all-round tank.",
       stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal" } },
-    panzer: { ...TANK, name: "Panzer IV", role: "Armored tank", about: "The thickest armor.", paint: { body: "#77766a", second: "#4b4a40", pattern: "plain" },
+    panzer: { ...TANK, nation: "germany", name: "Panzer IV", role: "Armored tank", about: "The thickest armor.", paint: { body: "#77766a", second: "#4b4a40", pattern: "plain" },
       stats: { Armor: "100 mm front, 60 mm side", Damage: "Normal" },
       armor: { front: 100, side: 60, rear: 45, top: 20, turretFront: 105, turretSide: 70, turretRear: 50 } },
-    sherman: { ...TANK, name: "Sherman", role: "Mass-produced tank", about: "A dependable all-round tank.", paint: { body: "#6b6b3f", second: "#474a2c", pattern: "plain" },
+    sherman: { ...TANK, nation: "us", name: "Sherman", role: "Mass-produced tank", about: "A dependable all-round tank.", paint: { body: "#6b6b3f", second: "#474a2c", pattern: "plain" },
       stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal" } },
     // extraHit: chance that a shell which gets through armor breaks one more thing inside (normally it is two)
-    t34: { ...TANK, name: "T-34", role: "Hard-hitting tank", about: "Shells do a bit more damage.", paint: { body: "#4a6640", second: "#2f4029", pattern: "plain" },
+    t34: { ...TANK, nation: "russia", name: "T-34", role: "Hard-hitting tank", about: "Shells do a bit more damage.", paint: { body: "#4a6640", second: "#2f4029", pattern: "plain" },
       stats: { Armor: "80 mm front, 45 mm side", Damage: "A bit more" }, gun: { ...TANK.gun, extraHit: 0.4 } },
+    // Modern tanks. They are as strong as the older ones: each is a little better at one thing and a little worse at another.
+    abrams: { ...TANK, nation: "us", name: "M1 Abrams", role: "Modern tank", about: "A tough turret, but it loads a little slower.", paint: { body: "#a8946a", second: "#6f5f40", pattern: "plain" },
+      stats: { Turret: "100 mm front", Reload: "4.8 seconds" },
+      armor: { front: 80, side: 45, rear: 35, top: 20, turretFront: 100, turretSide: 60, turretRear: 40 }, gun: { ...TANK.gun, reload: 4.8 } },
+    t90: { ...TANK, nation: "russia", name: "T-90", role: "Modern tank", about: "Shells do a bit more damage, but it loads a little slower.", paint: { body: "#4d5c3c", second: "#a08a5c", pattern: "camo" },
+      stats: { Damage: "A bit more", Reload: "4.8 seconds" },
+      gun: { ...TANK.gun, extraHit: 0.3, reload: 4.8 } },
+    leopard2: { ...TANK, nation: "germany", name: "Leopard 2", role: "Modern tank", about: "Quick on its tracks, but its sides are a little thinner.", paint: { body: "#5a6650", second: "#2b3228", pattern: "camo" },
+      stats: { Speed: "68 km/h", Armor: "80 mm front, 40 mm side" },
+      speed: 19, accel: 7, armor: { front: 80, side: 40, rear: 35, top: 20, turretFront: 90, turretSide: 50, turretRear: 40 } },
+    challenger2: { ...TANK, nation: "uk", name: "Challenger 2", role: "Modern tank", about: "Thicker armor, but a little slower.", paint: { body: "#6a6f4d", second: "#3c4330", pattern: "plain" },
+      stats: { Speed: "50 km/h", Armor: "90 mm front, 50 mm side" },
+      speed: 14, accel: 5, armor: { front: 90, side: 50, rear: 35, top: 20, turretFront: 98, turretSide: 60, turretRear: 40 } },
+    leclerc: { ...TANK, nation: "france", name: "Leclerc", role: "Modern tank", about: "Loads by itself, so it shoots faster. Its armor is a little thinner.", paint: { body: "#66714f", second: "#4a3a2a", pattern: "camo" },
+      stats: { Reload: "4 seconds", Armor: "74 mm front, 42 mm side" },
+      gun: { ...TANK.gun, reload: 4 }, armor: { front: 74, side: 42, rear: 35, top: 20, turretFront: 84, turretSide: 52, turretRear: 40 } },
+    type10: { ...TANK, nation: "japan", name: "Type 10", role: "Modern tank", about: "Small and nimble. It turns and speeds up fast, but its armor is a little thinner.", paint: { body: "#59694a", second: "#7a5f42", pattern: "camo" },
+      stats: { Turning: "Very good", Armor: "76 mm front, 42 mm side" },
+      turn: 1.25, accel: 9, reverse: 9, armor: { front: 76, side: 42, rear: 35, top: 20, turretFront: 86, turretSide: 52, turretRear: 40 } },
+    k2: { ...TANK, nation: "korea", name: "K2 Black Panther", role: "Modern tank", about: "Its turret turns fast and its shells fly fast, but it carries fewer of them.", paint: { body: "#5b6348", second: "#2f2c22", pattern: "camo" },
+      stats: { Turret: "Turns 40% faster", Shells: "15% faster, carries 30" },
+      turretTurn: 1.4, gun: { ...TANK.gun, speed: 380, ammo: 30 } },
+    type99: { ...TANK, nation: "china", name: "Type 99", role: "Modern tank", about: "Its cannon gets through more armor, but it loads a little slower.", paint: { body: "#7d8258", second: "#4b5a38", pattern: "digital" },
+      stats: { Cannon: "Gets through 132 mm", Reload: "4.9 seconds" },
+      gun: { ...TANK.gun, pen: 132, reload: 4.9 } },
+    challenger1: { ...TANK, nation: "uk", name: "Challenger 1", role: "Modern tank", about: "Well armored all around, but a little slower to turn its turret.", paint: { body: "#6a6f4d", second: "#2f3026", pattern: "stripes" },
+      stats: { Armor: "84 mm front, 52 mm side", Turret: "Turns 25% slower" },
+      turretTurn: 0.75, armor: { front: 84, side: 52, rear: 42, top: 20, turretFront: 94, turretSide: 60, turretRear: 48 } },
+    amx30: { ...TANK, nation: "france", name: "AMX-30", role: "Modern tank", about: "Light and quick, but its armor is a little thinner.", paint: { body: "#5d6b4a", second: "#39452f", pattern: "plain" },
+      stats: { Speed: "68 km/h", Armor: "74 mm front, 42 mm side" },
+      speed: 19, turn: 1.1, accel: 8, armor: { front: 74, side: 42, rear: 35, top: 20, turretFront: 84, turretSide: 52, turretRear: 40 } },
+    type90: { ...TANK, nation: "japan", name: "Type 90", role: "Modern tank", about: "Loads by itself, so it shoots faster. It turns a little slower.", paint: { body: "#5d6a48", second: "#6f5638", pattern: "camo" },
+      stats: { Reload: "4.1 seconds", Turning: "Slow" },
+      turn: 0.75, gun: { ...TANK.gun, reload: 4.1 } },
+    k1: { ...TANK, nation: "korea", name: "K1", role: "Modern tank", about: "Its shells fly very fast, so they are easier to land. It loads a little slower.", paint: { body: "#56604a", second: "#7a6a4c", pattern: "digital" },
+      stats: { Shells: "30% faster", Reload: "4.7 seconds" },
+      gun: { ...TANK.gun, speed: 430, reload: 4.7 } },
+    type96: { ...TANK, nation: "china", name: "Type 96", role: "Modern tank", about: "Shells do a bit more damage, but its sides are a little thinner.", paint: { body: "#5f6f45", second: "#8c8455", pattern: "camo" },
+      stats: { Damage: "A bit more", Armor: "80 mm front, 40 mm side" },
+      gun: { ...TANK.gun, extraHit: 0.25 }, armor: { front: 80, side: 40, rear: 35, top: 20, turretFront: 90, turretSide: 50, turretRear: 40 } },
     // Anti-tank vehicles work like tanks, but are built to destroy other tanks. page: which page of the menu they are on.
     // traverse: these have no turret, so the gun only swings this far to each side (0.2 is about 11 degrees). The whole vehicle turns to aim farther.
-    hellcat: { ...TANK, page: "antitank", name: "Hellcat", role: "Fast tank hunter", about: "The fastest thing on tracks, but its armor is paper thin.", paint: { body: "#6d7048", second: "#40452c", pattern: "plain" },
+    hellcat: { ...TANK, nation: "us", page: "antitank", name: "Hellcat", role: "Fast tank hunter", about: "The fastest thing on tracks, but its armor is paper thin.", paint: { body: "#6d7048", second: "#40452c", pattern: "plain" },
       stats: { Speed: "86 km/h", Armor: "30 mm front, 20 mm side", Cannon: "Strong, quick reload" },
       speed: 24, reverse: 9, accel: 9, turn: 1.1, turretTurn: 1.2,
       armor: { front: 30, side: 20, rear: 20, top: 16, turretFront: 35, turretSide: 20, turretRear: 20 },
       gun: { ...TANK.gun, speed: 380, pen: 165, reload: 3.8 } },
-    jagdpanther: { ...TANK, page: "antitank", name: "Jagdpanther", role: "Armored tank hunter", about: "Normal tanks can't get through its front. No turret, so watch your sides!", paint: { body: "#a08c5c", second: "#5e5a3a", pattern: "plain" },
+    jagdpanther: { ...TANK, nation: "germany", page: "antitank", name: "Jagdpanther", role: "Armored tank hunter", about: "Normal tanks can't get through its front. No turret, so watch your sides!", paint: { body: "#a08c5c", second: "#5e5a3a", pattern: "plain" },
       stats: { Speed: "50 km/h", Armor: "130 mm front, 50 mm side", Cannon: "Very strong, no turret" },
       speed: 14, turn: 0.8, turretTurn: 0.6, traverse: 0.2,
       armor: { front: 130, side: 50, rear: 40, top: 20, turretFront: 130, turretSide: 50, turretRear: 40 },
       gun: { ...TANK.gun, speed: 400, pen: 185, reload: 5.5, extraHit: 0.4 } },
-    su100: { ...TANK, page: "antitank", name: "SU-100", role: "Heavy tank hunter", about: "The biggest gun, but slow to reload. No turret.", paint: { body: "#4d6142", second: "#31402b", pattern: "plain" },
+    su100: { ...TANK, nation: "russia", page: "antitank", name: "SU-100", role: "Heavy tank hunter", about: "The biggest gun, but slow to reload. No turret.", paint: { body: "#4d6142", second: "#31402b", pattern: "plain" },
       stats: { Speed: "54 km/h", Armor: "90 mm front, 45 mm side", Cannon: "Strongest, slow reload, no turret" },
       speed: 15, turn: 0.85, turretTurn: 0.6, traverse: 0.2,
       armor: { front: 90, side: 45, rear: 40, top: 20, turretFront: 90, turretSide: 45, turretRear: 40 },
       gun: { ...TANK.gun, speed: 380, pen: 220, reload: 7, ammo: 30, extraHit: 1 } },
-    fighter: {
-      kind: "plane", name: "Kestrel", role: "Fighter",
-      about: "Fast and nimble. Land at your airfield to rearm.",
-      stats: { Speed: "290 km/h", Armor: "Very light", Weapon: "Machine guns, 4 missiles" },
-      speed: 80, thrust: 16, stall: 28, turn: 0.95, climb: 0.8,
-      gun: { speed: 430, pen: 22, delay: 0.07, ammo: 600, damage: 13 },
-      // Boost: seconds it lasts, seconds to wait after it ends, extra engine push, and top speed while boosting.
-      boost: { time: 5, wait: 7, push: 30, top: 125 },
-      // Dodge roll: how long it takes, how long to wait between rolls, how fast it slides sideways,
-      // and the distances (nearest, farthest) at which it shakes off a chasing missile.
-      dodge: { time: 0.8, wait: 4, slide: 45, shake: [35, 230] },
-      // wait: seconds between missiles. cone: how close the cursor must be to the enemy. turn: how sharply the missile can chase.
-      missiles: 4, missile: { wait: 2, lockTime: 1, range: 650, cone: 0.06, speed: 210, turn: 0.25, life: 6 },
-    },
+    soldier: { ...SOLDIER, name: "Soldier", role: "Infantry", about: "Small and hard to spot. Captures points on foot.",
+      stats: { Speed: "Sprints at 40 km/h", Rifle: "30 bullets, for soldiers", Rockets: "3, for the sides of tanks" } },
+    destroyer: { ...SHIP, name: "Destroyer", role: "Warship", about: "Big guns that reach far onto the land.",
+      stats: { Speed: "50 km/h", Guns: "2 turrets, 4 big guns", Range: "Over 1 km" } },
+    battleship: { ...SHIP, name: "Battleship", role: "Heavy warship", about: "Slow, but super strong. Its anti-air guns fire by themselves.",
+      stats: { Speed: "32 km/h", Guns: "3 turrets, 9 huge guns", Armor: "Very thick" }, paint: { ...SHIP.paint, body: "#6b7780" },
+      speed: 9, reverse: 3, accel: 0.8, turn: 0.1, turretTurn: 0.3,
+      turrets: [{ name: "Front", y: 9.7, z: 33 }, { name: "Second", y: 13, z: 20.5 }, { name: "Rear", y: 9.7, z: -32, rear: true }],
+      gun: { speed: 165, pen: 300, penLoss: 0.02, reload: 15, miss: 0.012, blast: 14, ship: 10, boom: 1.6, barrel: 14, guns: [-1.4, 0, 1.4] },
+      armor: 0.4, wait: 120, lossCost: 30, points: 400, flak: { x: 0, y: 17, z: -10, range: 250, rate: 0.4 },
+      long: 54, beam: 8, tall: 38, keel: 47, wide: 15, reach: 60, view: { high: 46, back: 108, zoom: 30, skip: 165 } },
+    // Bombers copy everything from BOMBER above.
+    b17: { ...BOMBER, nation: "us", name: "B-17", role: "Flying fortress", about: "Covered in guns.", paint: { body: "#6b6f4a", second: "#4a4d35", pattern: "plain" },
+      stats: { Speed: "223 km/h", Turning: "Slow", Bombs: "8" }, bombs: 8, speed: 62, guard: { ...BOMBER.guard, delay: 0.085 }, bonus: "Its automatic guns shoot 30% faster" },
+    he111: { ...BOMBER, nation: "germany", name: "He 111", role: "Light bomber", about: "Easy to fly, with a big glass nose.", paint: { body: "#5a6650", second: "#39452f", pattern: "camo" },
+      stats: { Speed: "216 km/h", Turning: "OK", Bombs: "6" }, bombs: 6, speed: 60, turn: 0.7, bonus: "Turns better than any other bomber" },
+    g4m: { ...BOMBER, nation: "japan", name: "G4M", role: "Ship bomber", about: "Made for attacks at sea.", paint: { body: "#4a6145", second: "#8a8f86", pattern: "camo" },
+      stats: { Speed: "238 km/h", Turning: "Slow", Bombs: "5" }, bombs: 5, speed: 66, bomb: { ...BOMBER.bomb, ship: 22 }, bonus: "Bombs hurt ships over 50% more" },
+    leo451: { ...BOMBER, nation: "france", name: "LeO 451", role: "Quick bomber", about: "Gets in and out fast.", paint: { body: "#6a7a5a", second: "#6e5438", pattern: "camo" },
+      stats: { Speed: "245 km/h", Turning: "Slow", Bombs: "7" }, bombs: 7, speed: 68, thrust: 17, bonus: "Speeds up 30% faster than the others" },
+    lancaster: { ...BOMBER, nation: "uk", name: "Lancaster", role: "Heavy bomber", about: "Drops extra big bombs.", paint: { body: "#4a4f3a", second: "#2f3026", pattern: "camo" },
+      stats: { Speed: "216 km/h", Turning: "Slow", Bombs: "10" }, bombs: 10, speed: 60, bomb: { ...BOMBER.bomb, kill: 9, blast: 20, boom: 1.7 }, bonus: "Bigger explosions" },
+    haneul: { ...BOMBER, nation: "korea", name: "Haneul", role: "Made-up stealth bomber", about: "Its name means sky.", paint: { body: "#59646b", second: "#3c454b", pattern: "plain" },
+      stats: { Speed: "259 km/h", Turning: "Slow", Bombs: "8" }, bombs: 8, speed: 72, bonus: "Small radar dot, so enemies find it later" },
+    h6: { ...BOMBER, nation: "china", name: "H-6", role: "Jet bomber", about: "Two big jet engines.", paint: { body: "#8b959a", second: "#626c72", pattern: "plain" },
+      stats: { Speed: "281 km/h", Turning: "Slow", Bombs: "9" }, bombs: 9, speed: 78, bonus: "The fastest bomber" },
+    tu95: { ...BOMBER, nation: "russia", name: "Tu-95", role: "Giant bomber", about: "Four engines with huge propellers.", paint: { body: "#9aa3a6", second: "#6d777b", pattern: "plain" },
+      stats: { Speed: "252 km/h", Turning: "Slow", Bombs: "12" }, bombs: 12, speed: 70, bonus: "Carries the most bombs" },
+    // Planes copy everything from PLANE above, then change what makes them special. bonus: the text on the card for its always-on bonus.
+    fighter: { ...PLANE, name: "Kestrel", role: "All-rounder", about: "Good at everything.",
+      stats: { Speed: "290 km/h", Turning: "Good", Missiles: "4" },
+      mend: 1.5, bonus: "Slowly repairs itself while flying" }, // mend: percent of each part per second
+    su57: { ...PLANE, nation: "russia", name: "Su-57", role: "Maneuver fighter", about: "The best at turning.", paint: { body: "#5d7f99", second: "#c9d3d8", pattern: "plain" },
+      stats: { Speed: "300 km/h", Turning: "Amazing", Missiles: "4" }, speed: 83, turn: 1.35, climb: 1.05,
+      bonus: "Turns even sharper than before" },
+    j20: { ...PLANE, nation: "china", name: "J-20", role: "Stealth fighter", about: "Sneaks up on enemies.", paint: { body: "#4a5158", second: "#2b2f33", pattern: "plain" },
+      stats: { Speed: "315 km/h", Turning: "OK", Missiles: "4" }, speed: 87, thrust: 17, turn: 0.88, boost: { ...PLANE.boost, top: 130 },
+      sneaky: 1.5, bonus: "Enemies need 50% longer to lock on to it" }, // sneaky: how many times longer a lock takes
+    f35: { ...PLANE, nation: "us", name: "F-35", role: "Sensor jet", about: "Locks on faster than the rest.", paint: { body: "#838b90", second: "#5c6469", pattern: "plain" },
+      stats: { Speed: "285 km/h", Turning: "Good", Missiles: "4, fast lock" }, speed: 79, missile: { ...PLANE.missile, lockTime: 0.6 },
+      radar: 1.4, bonus: "Locks on fastest, and spots enemies from 40% farther" }, // radar: how many times farther you see names
+    a10: { ...PLANE, nation: "us", name: "A-10", role: "Tank hunter", about: "Slow but very tough.", paint: { body: "#59655a", second: "#39423b", pattern: "plain" },
+      stats: { Speed: "215 km/h", Turning: "OK", Missiles: "4" }, speed: 60, thrust: 14, stall: 23, turn: 0.85, boost: { ...PLANE.boost, top: 95 },
+      tough: 0.45, // takes only this much of the usual damage, and survives one missile
+      gun: { ...PLANE.gun, pen: 34, damage: 17 }, bonus: "Its bullets hit tanks harder, and it survives one missile" },
+    f22: { ...PLANE, nation: "us", name: "F-22", role: "Dogfighter", about: "Built to beat other planes.", paint: { body: "#6e777d", second: "#4b545a", pattern: "plain" },
+      stats: { Speed: "325 km/h", Turning: "Very good", Missiles: "4" }, speed: 90, thrust: 18, turn: 1.12, gun: { ...PLANE.gun, delay: 0.058 }, climb: 0.9, boost: { ...PLANE.boost, top: 135 },
+      bonus: "Shoots 20% faster and turns sharper" },
+    typhoon: { ...PLANE, nation: "uk", name: "Typhoon", role: "Quick fighter", about: "Leaps into the sky.", paint: { body: "#7f8b93", second: "#59646b", pattern: "plain" },
+      stats: { Speed: "305 km/h", Turning: "Good", Missiles: "4" }, speed: 85, thrust: 21, climb: 0.95,
+      bonus: "Speeds up 30% faster than the others" },
+    rafale: { ...PLANE, nation: "france", name: "Rafale", role: "Missile carrier", about: "Always has another missile ready.", paint: { body: "#5f6a72", second: "#434c53", pattern: "plain" },
+      stats: { Speed: "290 km/h", Turning: "Good", Missiles: "6" }, missiles: 6,
+      bonus: "Carries 6 missiles instead of 4" },
+    f2: { ...PLANE, nation: "japan", name: "F-2", role: "Ship hunter", about: "Made to guard the sea.", paint: { body: "#3f6f9e", second: "#2a4a78", pattern: "plain" },
+      stats: { Speed: "295 km/h", Turning: "Good", Missiles: "4, strong against ships" }, speed: 82, missile: { ...PLANE.missile, ship: 24 }, gun: { ...PLANE.gun, ammo: 900 },
+      bonus: "Missiles hurt ships 60% more, and it has 900 bullets instead of 600" },
+    kf21: { ...PLANE, nation: "korea", name: "KF-21", role: "Boost fighter", about: "Brand new, with a big engine boost.", paint: { body: "#78848b", second: "#515c63", pattern: "plain" },
+      stats: { Speed: "300 km/h", Turning: "Good", Missiles: "4" }, speed: 83, boost: { ...PLANE.boost, time: 7, top: 130 },
+      bonus: "Boost lasts 7 seconds instead of 5" },
+    tornado: { ...PLANE, nation: "germany", name: "Tornado", role: "Strike jet", about: "Hard to hit with missiles.", paint: { body: "#6b7168", second: "#474d45", pattern: "plain" },
+      stats: { Speed: "310 km/h", Turning: "OK", Missiles: "4" }, speed: 86, turn: 0.88, flares: { ...PLANE.flares, wait: 9 },
+      bonus: "Flares are ready in 9 seconds instead of 15" },
+    // hover: it can stop in the air, and take off and land straight up and down. rise and sink: how fast it goes up and down while hovering.
+    harrier: { ...PLANE, nation: "uk", name: "Harrier", role: "Hover jet", about: "Can stop in mid-air!", paint: { body: "#66736a", second: "#3f4a45", pattern: "plain" },
+      stats: { Speed: "280 km/h", Turning: "Good", Missiles: "4" }, speed: 78, hover: { rise: 10, sink: 5, brake: 14 },
+      bonus: "Hovers, and takes off and lands almost anywhere flat" },
+    mirage2000: { ...PLANE, nation: "france", name: "Mirage 2000", role: "Climber", about: "Shoots up like a rocket.", paint: { body: "#7d93a6", second: "#4d6377", pattern: "plain" },
+      stats: { Speed: "300 km/h", Turning: "Good", Missiles: "4" }, speed: 83, climb: 1.15, thrust: 18,
+      bonus: "Climbs and dives sharper than any other plane" },
+    f15j: { ...PLANE, nation: "japan", name: "F-15J", role: "Long-range fighter", about: "Strikes from far away.", paint: { body: "#8b9499", second: "#626b70", pattern: "plain" },
+      stats: { Speed: "310 km/h", Turning: "OK", Missiles: "4, long range" }, speed: 86, turn: 0.9, missile: { ...PLANE.missile, range: 850, life: 7 },
+      bonus: "Locks on from 850 m instead of 650" },
+    fa50: { ...PLANE, nation: "korea", name: "FA-50", role: "Light fighter", about: "Small and quick to fire.", paint: { body: "#6f7d74", second: "#414b45", pattern: "plain" },
+      stats: { Speed: "285 km/h", Turning: "Good", Missiles: "4" }, speed: 79, turn: 1, missile: { ...PLANE.missile, wait: 1 },
+      bonus: "Next missile is ready in 1 second instead of 2" },
+    j10: { ...PLANE, nation: "china", name: "J-10", role: "Nimble fighter", about: "Rolls out of trouble.", paint: { body: "#6d7d88", second: "#3e4a52", pattern: "plain" },
+      stats: { Speed: "295 km/h", Turning: "Good", Missiles: "4" }, speed: 82, dodge: { ...PLANE.dodge, wait: 2.5 },
+      bonus: "Dodge roll is ready in 2.5 seconds instead of 4" },
+    mig29: { ...PLANE, nation: "russia", name: "MiG-29", role: "Close fighter", about: "Its pilot aims missiles with a special helmet.", paint: { body: "#7c8b8f", second: "#4e6b5d", pattern: "camo" },
+      stats: { Speed: "300 km/h", Turning: "Good", Missiles: "4, easy lock" }, speed: 83, missile: { ...PLANE.missile, cone: 0.095 },
+      bonus: "Locks on even if your cursor is a bit off target" },
+    me262: { ...PLANE, nation: "germany", name: "Me 262", role: "First jet fighter", about: "The first jet ever used in battle.", paint: { body: "#7a8468", second: "#4c5540", pattern: "camo" },
+      stats: { Speed: "290 km/h", Turning: "OK", Missiles: "4" }, turn: 0.9, gun: { ...PLANE.gun, damage: 17 },
+      bonus: "Four big cannons: bullets hit planes 30% harder" },
   },
 };
 if (typeof module !== "undefined") module.exports = globalThis.CONFIG;
