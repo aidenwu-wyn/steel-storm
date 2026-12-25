@@ -55,6 +55,8 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 
 **Second wind (Sherman):** the first time a Sherman is destroyed, it comes back instantly, on the spot and fully repaired, but 25% worse: armor, speed, turning, cannon power, reload time, machine gun damage, ammo, and crew (3 instead of 4). It happens by itself, once per Sherman, and lasts until you get a new vehicle. The first time costs no tickets and doesn't count as a kill; the second is a normal loss. Abandoning skips it. Bots get it too.
 
+**Moving tracks:** tank and anti-tank tracks are made of links that roll around the wheels, and the wheels turn with them. In a turn the outer side runs faster, and turning on the spot runs the two sides in opposite directions. Broken tracks stop moving. It is only for looks.
+
 **Tank machine gun:** press 2 for the machine gun and 1 for the cannon. It sits beside the cannon, is good against planes, and can't get through tank armor. It can wear down a tank's tracks from the side: about 5 seconds of steady hits breaks them. An orange "Aim here" circle shows where to aim at a moving plane up to 700 m away. If there are none, the screen says so. The cannon keeps reloading while the machine gun is in use, and the machine gun still works if the cannon breaks. Bullets refill at base. Bot tanks use both: the cannon on tanks, and the machine gun on nearby planes when there is no tank to shoot or the cannon is reloading.
 
 **Kestrel (fighter):** 290 km/h, machine guns, 4 lock-on missiles. It can stall and crash. Landing and stopping at the airfield repairs and rearms it.

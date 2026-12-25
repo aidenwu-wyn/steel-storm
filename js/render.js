@@ -27,7 +27,7 @@ function init(canvas) {
   sun = new T.DirectionalLight(0xfff0d0, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 10, far: 500 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
-  Object.assign(M, { steel: mat(0x2e3130), track: mat(0x37342e), wood: mat(0x6b4f35), wall: mat(0xd8c9a8), wall2: mat(0xb98f6b), roof: mat(0x8e4632),
+  Object.assign(M, { steel: mat(0x2e3130), track: mat(0x37342e), rubber: mat(0x242321), wood: mat(0x6b4f35), wall: mat(0xd8c9a8), wall2: mat(0xb98f6b), roof: mat(0x8e4632),
     rock: mat(0x86857c, { flatShading: true }), road: mat(0x77756c), paint: mat(0xe9e6da), glass: mat(0x9fd0e2), leaf: mat(0x4c6f37, { flatShading: true }),
     bodies: [mat(0x5f7556), mat(0x8a7a50)], planes: [mat(0x748a96), mat(0x8f7d57)], teams: TEAM.map(c => mat(c)), prop: mat(0xdedede, { transparent: true, opacity: 0.25 }) });
   buildGround(); buildScenery(); buildPuffs(); buildRubble(); resize();
@@ -113,8 +113,62 @@ function placeTree(i, yaw, tilt) {
 
 // ---------------- Vehicles ----------------
 // The shape of each tank. They are all about the same size, so none is easier to hit. Each returns its barrel.
+// Small boxes stuck together as one shape: [wide, high, long, x, y, z, turned around the axle]
+function blocks(list) {
+  const parts = list.map(([w, h, d, x, y, z, turn]) => new T.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z).rotateX(turn || 0)), all = new T.BufferGeometry();
+  for (const [name, n] of [["position", 3], ["normal", 3], ["uv", 2]]) all.setAttribute(name, new T.Float32BufferAttribute(parts.flatMap(p => [...p.attributes[name].array]), n));
+  return all;
+}
+// Each track is a loop of separate links around the wheels, so it can roll. LINK: about how long one link is.
+const LINK = 0.4, SPOKES = 5;
 function tracks(g, wheels, radius, y) {
-  for (const s of [-1, 1]) { box(g, 0.65, 0.95, 6.2, s * 1.5, 0.75, 0, M.track); for (const z of wheels) tube(g, radius, radius, 0.7, s * 1.52, y, z, M.steel, "x"); }
+  const end = 2.9, high = 0.85, size = 0.34, turning = []; // the raised wheels at the front and back
+  for (const s of [-1, 1]) {
+    box(g, 0.5, 0.6, 5, s * 1.42, 0.78, 0, M.rubber); // dark inside
+    for (const [z, up, r] of [...wheels.map(z => [z, y, radius]), [end, high, size], [-end, high, size]]) {
+      tube(g, r, r, 0.7, s * 1.52, up, z, M.rubber, "x"); tube(g, r * 0.78, r * 0.78, 0.74, s * 1.52, up, z, M.steel, "x"); tube(g, r * 0.28, r * 0.34, 0.82, s * 1.52, up, z, M.rubber, "x");
+      turning.push({ s, z, y: up, r });
+    }
+  }
+  const link = step => blocks([[0.66, 0.07, step * 0.88, 0, 0, 0], [0.66, 0.06, 0.09, 0, 0.05, 0]]);
+  const spokes = blocks(Array.from({ length: SPOKES }, (_, i) => [0.78, 0.2, 0.2, 0, 0.55, 0, i / SPOKES * Math.PI * 2]));
+  loops(g, [[end, high, size], [Math.max(...wheels), y, radius], [Math.min(...wheels), y, radius], [-end, high, size]].map(([z, up, r]) => [z, up, r + 0.04]), 1.5, LINK, link, spokes, turning, M.road);
+}
+// Makes the moving parts. rounds: the wheels at the corners of the loop, as [forward, up, radius]. x: how far the track is from the middle. about: how long one link is.
+function loops(g, rounds, x, about, link, wheel, turning, paint) {
+  // The path is the tightest line around the wheels, from the front, over the top, and back underneath.
+  const path = []; let long = 0;
+  for (let i = 0; i <= 120; i++) {
+    const a = i / 60 * Math.PI, c = Math.cos(a), n = Math.sin(a), far = q => q[0] * c + q[1] * n + q[2], o = rounds.reduce((m, q) => far(q) > far(m) ? q : m), p = { z: o[0] + c * o[2], y: o[1] + n * o[2] };
+    if (i) long += Math.hypot(p.z - path[i - 1].z, p.y - path[i - 1].y); p.at = long; path.push(p);
+  }
+  const count = Math.round(long / about), step = long / count, links = new T.InstancedMesh(link(step), M.track, count * 2), wheels = new T.InstancedMesh(wheel, paint, turning.length);
+  links.castShadow = links.receiveShadow = true; g.add(links, wheels);
+  placeTracks(g.userData.tracks = { path, x, count, step, links, wheels, turning, rolled: [0, 0] });
+}
+// Puts every link and wheel where it belongs. rolled: how far the two tracks have moved, in meters.
+function placeTracks(t) {
+  const L = t.links.instanceMatrix.array, W = t.wheels.instanceMatrix.array;
+  const put = (A, n, x, y, z, c, s, size, side) => A.set([side, 0, 0, 0, 0, c * size, s * size, 0, 0, -s * size * side, c * size * side, 0, x, y, z, 1], n * 16);
+  for (let side = 0; side < 2; side++) {
+    const first = ((-t.rolled[side] % t.step) + t.step) % t.step; let p = 0; // all links look the same, so moving by one link is enough
+    for (let k = 0; k < t.count; k++) {
+      const at = first + k * t.step; while (p < t.path.length - 2 && t.path[p + 1].at < at) p++;
+      const a = t.path[p], b = t.path[p + 1], d = b.at - a.at, f = (at - a.at) / d;
+      put(L, side * t.count + k, side ? t.x : -t.x, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f, (a.z - b.z) / d, (b.y - a.y) / d, 1, 1);
+    }
+  }
+  t.turning.forEach((w, n) => { const a = t.rolled[w.s > 0 ? 1 : 0] / w.r; put(W, n, w.x || w.s * 1.52, w.y, w.z, Math.cos(a), Math.sin(a), w.size || w.r, w.s); });
+  t.links.instanceMatrix.needsUpdate = t.wheels.instanceMatrix.needsUpdate = true;
+}
+// The tracks follow the ground: one side goes faster in a turn, and they run opposite ways when turning on the spot. Broken tracks lock.
+function rollTracks(m, v, dt) {
+  const t = m.g.userData.tracks, turn = m.yaw === undefined ? 0 : Math.atan2(Math.sin(v.yaw - m.yaw), Math.cos(v.yaw - m.yaw)) * 1.5; m.yaw = v.yaw;
+  if (!m.g.visible || v.broken.tracks) return;
+  // Never more than 0.4 links in one picture, or fast tracks would seem to run backward, like wheels in old movies.
+  const most = t.step * 0.4, move = [v.speed * dt + turn, v.speed * dt - turn].map(d => most * Math.tanh(d / most));
+  if (Math.abs(move[0]) + Math.abs(move[1]) < 1e-4) return;
+  t.rolled[0] += move[0]; t.rolled[1] += move[1]; placeTracks(t);
 }
 const TANKS = {
   medium(g, turret, gun, body, mark) {
@@ -227,7 +281,7 @@ function syncVehicles(w, dt, hideId, myId) {
     m.g.visible = v.id !== hideId;
     m.g.position.set(v.x, v.y, v.z); m.g.quaternion.setFromRotationMatrix(basis.makeBasis(v3(v.X), v3(v.Y), v3(v.Z)));
     if (v.kind === "tank") {
-      m.turret.rotation.y = v.turret; m.gun.rotation.x = -v.gun; m.kick *= Math.exp(-7 * dt); m.gun.position.z = -m.kick;
+      m.turret.rotation.y = v.turret; m.gun.rotation.x = -v.gun; m.kick *= Math.exp(-7 * dt); m.gun.position.z = -m.kick; rollTracks(m, v, dt);
       if (Math.abs(v.speed) > 5 && Math.random() < dt * 14) puff(v.x - v.Z.x * 3 + rnd(1.5), v.y + 0.4, v.z - v.Z.z * 3 + rnd(1.5), 0xa79a78, 1.2, 1.1, 0.6);
     } else {
       m.prop.rotation.z += (v.broken.engine ? 2 : 14 + v.throttle * 22) * dt; m.gear.visible = v.ground || v.y - height(v.x, v.z) < 14; m.missiles.forEach((b, i) => b.visible = i < v.missiles);
@@ -237,7 +291,7 @@ function syncVehicles(w, dt, hideId, myId) {
     const air = v.kind === "plane", mine = v.id === myId;
     if (bad && Math.random() < dt * 16 * bad) puff(v.x + rnd(0.6), v.y + (air ? 0.3 : 2.2), v.z + rnd(0.6), 0x3b3a38, air ? (mine ? 0.35 : 1.1) : 1.3, mine && air ? 0.35 : 1.8, 2.5);
   }
-  for (const [id, m] of models) if (!seen.has(id)) { scene.remove(m.g); m.g.traverse(o => o.geometry && o.geometry.dispose()); models.delete(id); }
+  for (const [id, m] of models) if (!seen.has(id)) { scene.remove(m.g); m.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); models.delete(id); }
 }
 const shellGeo = new T.BoxGeometry(0.16, 0.16, 1);
 const tracer = [new T.MeshBasicMaterial({ color: 0xbfe4ff }), new T.MeshBasicMaterial({ color: 0xffb27a })];
