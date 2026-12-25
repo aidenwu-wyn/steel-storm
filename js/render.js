@@ -324,7 +324,7 @@ function blast(x, y, z, size) {
 }
 function event(e) {
   if (e.type === "blast") blast(e.x, e.y, e.z, e.size);
-  if (e.type === "destroyed" || e.type === "secondWind") blast(e.x, e.y, e.z, 3.4);
+  if (e.type === "destroyed") blast(e.x, e.y, e.z, 3.4);
   if (e.type === "cannon") { const m = models.get(e.id); if (m) m.kick = 0.8; for (let i = 0; i < 7; i++) puff(e.x + rnd(0.4), e.y + rnd(0.4), e.z + rnd(0.4), i < 3 ? 0xffd36b : 0xc9c4b6, 0.7, i < 3 ? 0.12 : 0.9, 0.8, rnd(2), 0, rnd(2)); }
   if (e.type === "mg" && e.flash) puff(e.x, e.y, e.z, 0xffd36b, 0.2, 0.05);
   if (e.type === "spark" || e.type === "bounce") for (let i = 0; i < (e.type === "bounce" ? 9 : 2); i++) puff(e.x, e.y, e.z, e.hit === undefined && e.type === "spark" ? 0xa79a78 : 0xffe08a, 0.28, 0.3, 0, rnd(9), Math.random() * 8, rnd(9));

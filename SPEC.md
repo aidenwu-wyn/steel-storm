@@ -40,7 +40,7 @@ Each step needs approval before it is built.
 |---|---|---|
 | Badger | All-round | 80 / 45 / 35 mm |
 | Panzer IV | More armor, on the turret too | 100 / 60 / 45 mm |
-| Sherman | Second wind | 80 / 45 / 35 mm |
+| Sherman | All-round | 80 / 45 / 35 mm |
 | T-34 | Shells that get through have a 40% chance to damage a third thing inside instead of two | 80 / 45 / 35 mm |
 
 **Anti-tank vehicles:** three vehicles built to destroy tanks. They follow the same rules as tanks: they start at the base, capture points, have a machine gun, and can be abandoned. Bots use them too, as part of their team's tanks.
@@ -52,8 +52,6 @@ Each step needs approval before it is built.
 | SU-100 | Always damages three things inside | No turret, slow reload, 30 shells | 54 km/h | 90 / 45 / 40 mm | 220 mm | 7 s |
 
 A normal tank cannon gets through 122 mm. With no turret, the gun only swings about 11 degrees to each side. When you stop, the whole vehicle turns by itself to where you aim; while driving, you steer it. Broken tracks or a broken engine stop it from turning. Bots without a turret stop and face an enemy tank before shooting.
-
-**Second wind (Sherman):** the first time a Sherman is destroyed, it comes back instantly, on the spot and fully repaired, but 25% worse: armor, speed, turning, cannon power, reload time, machine gun damage, ammo, and crew (3 instead of 4). It happens by itself, once per Sherman, and lasts until you get a new vehicle. The first time costs no tickets and doesn't count as a kill; the second is a normal loss. Abandoning skips it. Bots get it too.
 
 **Moving tracks:** tank and anti-tank tracks are made of links that roll around the wheels, and the wheels turn with them. In a turn the outer side runs faster, and turning on the spot runs the two sides in opposite directions. Broken tracks stop moving. It is only for looks.
 

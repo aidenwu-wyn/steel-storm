@@ -218,22 +218,8 @@ const say = (w, p, text, good) => { if (p && !p.bot) w.events.push({ type: "mess
 function feelHit(w, v, shot, hurt) {
   if (!v.player.bot) w.events.push({ type: "hurt", to: v.player.id, angle: Math.atan2(-shot.v.x, -shot.v.z), hurt });
 }
-// Second wind (Sherman): the first time it is destroyed it comes straight back on the spot, but weaker until it is replaced.
-function weaker(spec, k) { // k: how much worse, such as 0.25
-  const less = 1 - k, armor = {};
-  for (const side in spec.armor) armor[side] = spec.armor[side] * less;
-  return { ...spec, armor, speed: spec.speed * less, reverse: spec.reverse * less, accel: spec.accel * less, turn: spec.turn * less, turretTurn: spec.turretTurn * less, crew: Math.round(spec.crew * less),
-    gun: { ...spec.gun, pen: spec.gun.pen * less, ammo: Math.round(spec.gun.ammo * less), reload: spec.gun.reload * (1 + k) },
-    mg: { ...spec.mg, damage: spec.mg.damage * less, trackDamage: spec.mg.trackDamage * less, ammo: Math.round(spec.mg.ammo * less) } };
-}
-function secondWind(w, v, by) {
-  const s = v.spec = weaker(v.spec, v.spec.secondWind);
-  Object.assign(v, { revived: true, speed: 0, cool: 0, mgCool: 0, ammo: s.gun.ammo, mgAmmo: s.mg.ammo, crew: s.crew, heal: 0, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
-  w.events.push({ type: "secondWind", x: v.x, y: v.y + 1, z: v.z, id: v.id, to: v.player.id, by: by ? by.id : 0, name: v.player.name, team: v.team });
-}
-function destroy(w, v, by, how, free = false) { // free: costs the team no tickets, and there is no second wind
+function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
   if (v.dead) return;
-  if (v.spec.secondWind && !v.revived && !free) return secondWind(w, v, by);
   v.dead = true;
   const p = v.player;
   if (!by && w.time - v.hitTime < 15) by = v.hitBy;
@@ -269,8 +255,7 @@ function penetrate(w, v, side, by, extraHit = 0) {
   const table = { front: ["crew", "crew", "gun", "engine"], side: ["crew", "crew", "ammo", "engine", "gun"], rear: ["engine", "engine", "crew", "ammo"],
     top: ["engine", "crew", "gun"], turret: ["crew", "crew", "gun", "ammo"] }[side];
   const hits = Math.random() < extraHit ? 3 : 2;
-  const spec = v.spec; // changes if the tank gets a second wind, and then this shell is done
-  for (let i = 0; i < hits && !v.dead && v.spec === spec; i++) {
+  for (let i = 0; i < hits && !v.dead; i++) {
     const what = pick(table);
     if (what === "crew") loseCrew(w, v, Math.random() < 0.3 ? 2 : 1, by);
     else if (what === "ammo") { if (Math.random() < 0.4) { say(w, by, "Ammo rack hit!", true); destroy(w, v, by); } else hurtPart(w, v, "gun", 50, by); }
