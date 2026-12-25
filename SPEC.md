@@ -18,12 +18,39 @@ Each step needs approval before it is built.
 - **Vehicles are changed through a menu, never with a single key**
 
 ## Battle
-- Two teams of 20: 10 infantry, 5 planes (1 is a bomber), and 5 tanks each. In bot mode that is you and 19 bots against 20 bots. Bots switch roles when they respawn, so the team keeps this mix whatever you pick. Normandy, Iwo Jima, Okinawa, and Incheon add 2 Destroyers, 2 Battleships, and an aircraft carrier to each team. Midway has its own mix (see Maps).
+- Two teams of 20: 10 infantry, 5 planes (1 is a bomber), and 5 tanks each. In bot mode that is you and 19 bots against 20 bots. Bots switch roles when they respawn, so the team keeps this mix whatever you pick. Normandy, Iwo Jima, Okinawa, and Incheon add 2 Destroyers, 2 Battleships, and an aircraft carrier to the attackers only (see Attack and defend). Midway has its own mix (see Maps).
 - Three capture points: A, B, and C. Tanks and infantry can capture.
 - Each team starts with 800 tickets (1000 on Midway). Holding fewer points than the enemy drains them, and each lost vehicle costs 10 and each lost soldier costs 2 (abandoning is free).
-- A team with no tickets loses. After 15 minutes, the team with more tickets wins.
+- A team with no tickets loses. A battle lasts up to 10 minutes. When the clock runs out, the team holding the most points wins (if both hold the same number, the one with more tickets).
+- On seven of the maps, one team attacks and the other defends instead (see Attack and defend).
 - Eleven maps. Bases and airfields are in the same places on all of them.
 - Flak guns protect each base and airfield from enemy planes
+
+## Attack and defend
+Normandy, Stalingrad, Leningrad, Iwo Jima, Okinawa, The Bulge, and Incheon. Green Hills, Kursk, El Alamein, and Midway stay back and forth, with the rules above. The map page says which kind each map is.
+- **Your side:** buttons above the maps let you pick Attack, Defend, or Random. The game remembers it.
+- **Points:** the defenders start with all three. The attackers take them in order: A, B, then C. Only the current point can be captured, and a captured point stays captured. The points are in a line, each one farther back behind the last, so A is the closest to the attackers and C is the deepest.
+- **Capturing:** needs more attackers than defenders in the circle, and takes longer than on other maps (30 seconds with at least 2 more attackers, 35 in Incheon, or 22 on Iwo Jima; twice that with only 1 more). Defenders push it back, and it also slowly goes back when nobody is there. Pushing back a point that was more than 40% taken gives each defender in the circle 50 score.
+- **Attackers win** by capturing all three points, or by holding more points than the defenders (2 of the 3) when the clock runs out.
+- **Defenders win** if they still hold at least 2 points when the clock runs out, or if the attackers have no tickets left. Defenders never run out of tickets, and holding points doesn't drain any.
+- **Clock and tickets:** the settings are `battle.assault` in `js/config.js`, and a map can have its own.
+
+| Maps | Clock at the start | Added for each captured point | Attackers' tickets | Defending bots come back after |
+|---|---|---|---|---|
+| Stalingrad, Leningrad | 4:00 | 2:30 | 1050 | 11 s |
+| The Bulge | 4:00 | 2:30 | 900 | 9 s |
+| Incheon | 4:30 | 2:00 | 1200 | 5 s |
+| Iwo Jima | 5:00 | 2:30 | 1600 | 7 s |
+| Normandy, Okinawa | 4:30 | 2:00 | 1600 | 5 s |
+
+You and the attacking bots always come back after 5 seconds.
+
+- **Where the attackers start:** all their tanks and soldiers start from one place: the beach on maps with a sea (the quay in Incheon), or the edge of the map on the others. When they capture a point, that point becomes their new starting place.
+- **Where the defenders start:** at the next point behind the one being fought over. For point C, it is their last base behind it.
+- There are no separate camps on these maps. The starting place is where tanks and soldiers can change vehicle, and it has a ring in the team's color.
+- **Ships:** only the attackers have ships, a carrier, and landing boats. Attacking bots use the boats only for point A.
+- The attackers always come from the same side of the map and use the airfield there, whichever team they are.
+- **On screen:** the clock takes the place of the defenders' tickets, with a line underneath that says what to do. Points that are not in play are faded.
 
 ## Maps
 "Fight bots" opens a map page with a picture of each map and a Random button, which never picks the same map twice in a row. The minimap shows the map too.
@@ -31,29 +58,62 @@ Each step needs approval before it is built.
 | Map | What it is like | Good for |
 |---|---|---|
 | Green Hills | Rolling hills, trees, and a village | Everything |
-| Normandy | Point C is on a beach with bunkers, obstacles, and the sea. The rest is fields split by hedgerows, with a village and a church. | Ambushes |
+| Normandy | The attackers start on a beach with bunkers, obstacles, and the sea. Behind it are fields split by hedgerows, with a village and a church. | Ambushes |
 | Stalingrad | A ruined city: broken walls to fight inside, burnt-out buildings, and two factories. Smoke rises from fires. | Infantry |
 | Kursk | Wide open golden fields with zigzag trenches, hay bales, and a few farmhouses | Tanks |
 | Leningrad | A snowy city with a frozen river and four bridges. Point B is an island. Tanks can drive on the ice. | City fights |
-| Iwo Jima | A volcano island with black sand. Point A is in the crater on top of Mount Suribachi (55 m high), with a road up each team's side. Point B is an old airstrip with trenches, and point C is on the beach. | Climbing and high ground |
-| Okinawa | Two steep green ridges with passes to drive through. Point B is a castle on a hill, point A is a village, and point C is on the beach. | Infantry and ambushes |
+| Iwo Jima | A volcano island with black sand. Point C is in the crater on top of Mount Suribachi (55 m high), with a road up from each team's side. Point B is an old airstrip with trenches, and point A is just behind the beach. | Climbing and high ground |
+| Okinawa | Two steep green ridges with passes to drive through. Point B is a castle on a hill, point C is a village, and point A is just behind the beach. | Infantry and ambushes |
 | El Alamein | A hot desert with sand dunes, four rocky ridges, and zigzag trenches. Sandbags surround the points, with palm trees, small huts, and burnt-out tanks in between. | Long tank shots |
 | Midway | One island for each team, with the ocean all around. The water between them is shallow enough for tanks and soldiers to cross, and sandbars lead to the three points. Each team has 10 planes (2 are bombers), 4 tanks, 6 infantry, 3 destroyers, and 2 battleships, and starts with 1000 tickets. | Planes and ships |
 | The Bulge | A thick snowy forest with roads cut through it, foxholes, and a village with a church at point B | Ambushes |
-| Incheon | A 1950 port city. Point C is on a stone quay with cranes, warehouses, crates, and a sea wall. Point B is among low houses, and point A is on top of Observatory Hill (13 m high). | City fights and ships |
+| Incheon | A 1950 port city. The attackers start on a stone quay with cranes, warehouses, crates, and a sea wall. Point A is just behind it, point B is among low houses, and point C is on top of Observatory Hill (13 m high). | City fights and ships |
 
 - Weather (snow, smoke, haze) is only for looks
 - Soldiers can push slowly through hedges, but tanks have to go around. Gaps in ruined walls only fit soldiers.
 - The sea can't be crossed on the ground. Ships start at each team's end of it.
 
+## Pillboxes and anti-air guns (Normandy, Iwo Jima, and Okinawa)
+Each point has two pillboxes and two anti-air guns just outside its circle. Bot tanks with nobody else to shoot at shell the enemy ones within 330 m, on every map that has them. They belong to whichever team holds the point and show its color. On the small map, squares are pillboxes and triangles are anti-air guns.
+
+| | Pillbox | Anti-air gun |
+|---|---|---|
+| Good against | Soldiers | Planes |
+| With nobody on it | Shoots by itself at enemy soldiers within 120 m, but weakly | Does nothing |
+| With a soldier on it | Much stronger, 100 bullets before reloading | Orange circles show where to aim, 80 bullets before reloading |
+| The soldier | Is safe inside until it is destroyed | Can be shot |
+| To destroy it | 4 hits | 2 hits, right on it or within 3 m |
+
+- Walk up and press E to use one, and E again to get off. If a bot is on it, the bot makes room for you.
+- Tank shells and rockets count as 1 hit. Bombs and ship guns count as 2, and only need to land within 7 m. Your own team can't damage them. Destroying one gives 50 points, and the soldier using it is lost too.
+- A destroyed one is rebuilt after 90 seconds, once nobody is standing there
+- Losing the point makes the soldier get off
+- Bot soldiers near an anti-air gun run to it when an enemy plane is around. They leave the pillboxes to shoot by themselves.
+
 ## Vehicle menu
 - Tanks, anti-tank vehicles, planes, bombers, infantry, and ships have separate pages (ships only on maps with a sea), with buttons at the top to switch. Each page remembers your last pick.
 - Opens at the start and after being destroyed
-- Also available when stopped in your base circle, landed and stopped at your airfield or on your carrier, or standing still at a camp: press Esc, then click "Change vehicle"
+- Also available when stopped in your base circle, landed and stopped at your airfield or on your carrier, or standing still at a camp (on attack and defend maps, in your base circle): press Esc, then click "Change vehicle"
 - Not available in the field or in the air
 - The battle keeps going while it is open, and a parked vehicle can still be hit
 - 5 second wait after being destroyed
 - **Abandon tank:** 100 m or more from the middle of your base, press Esc and click "Abandon tank" to give it up and pick a new vehicle. It asks if you are sure first. The screen reminds you while you drive, and closer to base the button is grayed out and says how much farther to go. It costs no tickets, but you still wait for a new vehicle. An enemy who hit you in the last 15 seconds gets the kill.
+
+## Points
+Harder targets give more points when you destroy them. Points only count for your score at the end, not for coins.
+
+| Target | Points |
+|---|---|
+| Soldier | 40 |
+| Tank, anti-tank vehicle, or jet | 100 to 175 |
+| Higgins boat | 200, plus everyone inside |
+| Bomber | 250 to 325 |
+| Tank landing boat | 300, plus the tanks inside |
+| Destroyer | 400 |
+| Battleship | 800 |
+| Aircraft carrier | 1500 |
+
+Tanks and planes that cost more coins give more: half their price on top. Capturing a point gives 50, and hits on ships and tanks give a few too.
 
 ## Coins and unlocking
 You start with one tank and one plane from each nation:
@@ -76,17 +136,20 @@ The B-17, He 111, and G4M bombers, soldiers, and ships are free too. Other tanks
 | Finish a battle, win or lose | 5 |
 | Win it | 5 more |
 | Destroy an enemy, soldiers too | 1 each, up to 10 a battle |
+| Attack and defend maps: points your team holds at the end, win or lose | 5 each |
 
 Coins are paid when the battle ends, so leaving early earns nothing.
 
 | Price | Tanks | Planes |
 |---|---|---|
-| 50 | Badger, Hellcat, Jagdpanther, SU-100 | Kestrel |
+| 50 | Badger, Hellcat, Jagdpanther, SU-100 | Kestrel, Zero |
+| 60 | | Alpha Jet A |
 | 70 | | Tornado |
+| 80 | | KF-16 |
 | 100 | T-90 | KF-21 |
 | 110 | Leclerc, Leopard 2, Challenger 2, Type 99 | Rafale, F-15J |
 | 120 | Type 10 | Harrier, F-35 |
-| 130 | M1 Abrams, K2 Black Panther | Su-57 |
+| 130 | M1 Abrams, K2 Black Panther | Su-57, J-35 |
 | 140 | | J-20 |
 | 150 | | F-22 |
 
@@ -175,6 +238,10 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 | J-10 (China) | Dodging | 295 km/h | Dodge roll is ready in 2.5 seconds instead of 4 |
 | MiG-29 (Russia) | Close fights | 300 km/h | Locks on with the cursor a bit off target |
 | Me 262 (Germany) | Guns | 290 km/h | Bullets hit planes 30% harder |
+| Zero (Japan) | Tight circles | 245 km/h | Flies slowly and turns almost as sharply as the Su-57. A World War II plane with a propeller, so its boost has no flames. |
+| J-35 (China) | Stealth and boosting | 305 km/h | Boost comes back in 3.5 seconds instead of 7 |
+| KF-16 (South Korea) | Fast missiles | 300 km/h | Missiles fly 25% faster |
+| Alpha Jet A (Germany) | Helping soldiers | 270 km/h | Cannon hurts soldiers twice as much, and gets through thicker armor |
 
 **Bombers:** eight big, slow planes, one for each nation, on their own page.
 
@@ -203,9 +270,9 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 
 | Dot | Planes | Enemies find it from |
 |---|---|---|
-| Tiny | J-20, F-22, F-35 | 400, 450, and 500 m |
+| Tiny | J-20, F-22, J-35, F-35 | 400 to 500 m |
 | Small | Su-57, KF-21 | 600 and 750 m |
-| Medium | FA-50, Typhoon, Rafale, J-10, F-2, Mirage 2000, Me 262 | 800 to 900 m |
+| Medium | Zero, Alpha Jet A, KF-16, FA-50, Typhoon, Rafale, J-10, F-2, Mirage 2000, Me 262 | 800 to 900 m |
 | Big | Kestrel, Harrier, MiG-29, Tornado, F-15J, A-10 | 1000 m |
 | Huge | All bombers except the Haneul, which is Small (700 m) | 1000 m |
 
@@ -219,17 +286,28 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 
 **Boost (planes):** hold left Shift to boost for up to 5 seconds, and release to stop early. If any boost is left, it starts refilling right away (7 seconds from empty to full) and can be used again before it is full. Using it all up starts a 7 second cooldown, and then it comes back full. Top speed goes up by about half (290 to 450 km/h for the Kestrel). It doesn't work with a broken engine. Bot pilots boost to chase planes and escape missiles.
 
-**Infantry:** one soldier type, playable by you and used by bots. The camera sits behind the right shoulder.
-- Starts at one of the team's three camps, about 230 m from the points, picking one without enemies nearby
+**Infantry:** three soldiers, all free, playable by you and used by bots. You pick one on the Infantry page. On each team about 5 of the 10 soldiers are Riflemen, 3 are Marksmen, and 2 are Snipers. The camera sits behind the right shoulder.
+- Starts at one of the team's three camps, about 230 m from the points, picking one without enemies nearby (attack and defend maps have one starting place instead)
 - Runs at 23 km/h, sprints at 40 km/h with Shift, and jumps with Space
 - 100 health, which heals after 6 seconds without being hit
-- **Rifle (1):** 30 bullets, reloads in 2 seconds (R reloads early), never runs out. It takes 5 hits to stop a soldier, barely scratches planes, and does nothing to tanks.
-- **Rockets (2):** 3 rockets, 4 seconds between shots. They get through the sides and rear of tanks but not the front, and destroy a plane with a direct hit. One comes back every 5 seconds at a camp or a point your team holds.
+
+| | Rifleman | Marksman | Sniper |
+|---|---|---|---|
+| Gun (1) | Automatic, hold to fire | Semi-auto, one shot per click | Bolt-action, 1.5 seconds between shots |
+| Bullets | 30, reloads in 2 seconds | 10, reloads in 2.2 seconds | 5, reloads in 3 seconds |
+| Hits to stop a soldier | 5 | 3, or 2 to the head | 2, or 1 to the head |
+| Aiming (hold right click) | Small zoom | Medium zoom | Looks through a scope, and shows enemy soldiers up to 500 m away |
+| Rockets (2) | 3 | 2 | None |
+
+- Marksmen and Snipers must stand still to shoot straight. The lines in the scope turn orange while moving.
+- Bullets never run out, R reloads early, and they barely scratch planes and do nothing to tanks. Hits to the head only count extra for the Marksman and Sniper.
+- Bot Snipers shoot from up to 330 m, stand still to do it, and aim for the body.
+- **Rockets:** 4 seconds between shots. They get through the sides and rear of tanks but not the front, and destroy a plane with a direct hit. One comes back every 5 seconds at a camp or a point your team holds.
 - Explosions hurt soldiers nearby, and tanks can run over enemy soldiers. Planes can't lock missiles onto them.
 - Outside a camp, Esc then "Leave this soldier" gives them up for free, with the normal wait
 - Bot tanks use the machine gun on soldiers. Far soldiers show a small arrow instead of a name.
 
-**Ships (maps with a sea: Normandy, Iwo Jima, Okinawa, Midway, and Incheon):** two types, playable by you and used by bots. Each team has 2 of each. If you take one, a bot captain moves to another job.
+**Ships (maps with a sea: Normandy, Iwo Jima, Okinawa, Midway, and Incheon):** two types, playable by you and used by bots. Each team has 2 of each, but on attack and defend maps only the attackers have ships. If you take one, a bot captain moves to another job.
 
 | | Destroyer | Battleship |
 |---|---|---|
@@ -248,9 +326,17 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - Shells hurt soldiers, can break the tracks and engine of tanks, and knock down buildings. Players near the landing spot get a whistle and a warning about 2 seconds before.
 - Out of 100 hull, other weapons do this to a Destroyer: a plane missile 15, a tank shell 5, and a rocket 4. Bullets do almost nothing. The hull repairs when stopped at the harbor.
 - Leaving a ship away from the harbor is free.
-- Bot ships patrol their half of the sea, fight enemy ships, and shell enemies near the coast, but not at their camps. Destroyers sail in front, and Battleships behind them.
+- Bot ships patrol their half of the sea (more of it on attack and defend maps), fight enemy ships, and shell enemies near the coast, but not at their camps. Destroyers sail in front, and Battleships behind them.
 
-**Aircraft carriers (maps with a sea):** one for each team, at the back of its side of the sea. They sail by themselves, slowly forward and back, so the deck always points at the battle.
+**Landing boats (maps with a sea):** each team (only the attackers on attack and defend maps) has a Higgins boat for 7 soldiers and a Tank landing boat for 3 tanks. They sail by themselves.
+- The Infantry, Tanks, and Anti-tank pages have a "Start" choice: a camp (or base) or the landing boat. It remembers your choice. The button shows how many are in, or how long until the boat is back. Without a boat you start at the camp or base.
+- The boat waits off your end of the coast. It leaves when it is full, 10 seconds after you get in, or 22 seconds after the first bot gets in. Until then you can still press Esc and change.
+- It lands 40 to 150 m from the middle of the beach (40 to 55 m on Midway), picking a way without obstacles, drops its ramp, lets everyone out, and goes back for more.
+- You can look around inside but not shoot, and nobody inside can be hit. If the boat sinks, everyone in it is lost.
+- About 5 Destroyer shells sink a Higgins boat, and about 8 sink a Tank landing boat. Bullets do almost nothing. A Higgins boat costs 5 tickets and is replaced after 45 seconds, and a Tank landing boat costs 10 and takes 60. Everyone lost inside costs their usual tickets too.
+- Bots use the boats about half the time while one is waiting, and leave one seat free for you.
+
+**Aircraft carriers (maps with a sea):** one for each team (only the attackers on attack and defend maps), at the back of its side of the sea. They sail by themselves, slowly forward and back, so the deck always points at the battle.
 - The Planes page has a "Take off from" choice: the airfield runway or the aircraft carrier. It remembers your choice. About half of the bot planes start on the carrier.
 - Taking off: hold W and the catapult launches you.
 - Landing: come in from behind, below 220 km/h. A green circle shows where to touch down, and the screen says if you are too fast, too high, or too low. A cable stops you, and the deck crew lines you up with the front again. You get repairs, bullets, and missiles, and can change vehicle.
@@ -265,6 +351,10 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - Tank parts: engine, tracks, gun, and crew. A hit on the ammo can destroy the tank.
 - A tank is destroyed when only one crew member is left
 - Plane parts: engine, wings, and tail
+- **Fuel leaks:** when the engine of a plane or tank drops under 75%, it leaks fuel, with a yellow trail behind it. The more damaged the engine is, the faster it leaks: from about 80 seconds to empty at first, to 25 for a wrecked engine. Less fuel means less engine power, down to 40% for planes and 45% for tanks, but an empty tank never stops you completely. Repairing to 75% stops the leak, and repairing also fills the tank: tanks stop and hold F, and planes land at the airfield or on the carrier. The Fuel bar is under the other parts. Bot tanks stop to fix a leak when no enemy is around.
+- **Fire (planes):** a hit that leaves the engine under 25% sets a plane on fire. The fire burns 5% of the wings each second, so a plane with healthy wings lasts about 20 seconds, and whoever started the fire gets the kill. Diving steeply for 1.5 seconds puts it out, and so does landing. After that it can't catch fire again for 6 seconds. About half of the bot pilots remember to dive.
+- **Fire (tanks):** a hit that leaves the engine under 25% sets a tank or anti-tank vehicle on fire. It loses a crew member every 6 seconds, so a full crew of 4 lasts about 18 seconds, and whoever started the fire gets the kill. Stopping and holding F for 2 seconds puts it out, and no crew is lost while holding it. Then it can't catch fire again for 6 seconds. Bot tanks stop and put it out.
+- **Cockpit:** a bullet through the glass over the pilot destroys a plane at once, whoever fires it: planes, tank machine guns, and soldiers. The spot matches the glass on each plane, so aim from the front, the side, or above. From straight behind or below, the plane itself protects the pilot. It works on bombers and on your own plane too, but automatic guns (bombers, bases, and ships) can't do it.
 - Tanks repair by stopping and holding F. Crew only recover at base.
 
 **Buildings:** tank cannons can knock them down; rockets, missiles, and bullets can't. A piece of broken wall, a hedge, sandbags, or a crate takes 1 shell, a house, hut, chimney, crane, or piece of sea wall 2, a church, city building, warehouse, castle wall, or castle hall 3, and a bunker 4. The screen says how many more it needs. A destroyed building leaves flat rubble that everyone can drive, shoot, and see over. Shells from either team count, bot tanks included, but bots don't aim at buildings on purpose. Every building is back at the start of the next battle.
@@ -277,11 +367,12 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 | | Tank | Plane | Soldier | Ship |
 |---|---|---|---|---|
 | Move | WASD | Mouse steers, W/S changes power | WASD, Shift to sprint, Space to jump | WASD |
-| Shoot | Left click, right click to zoom in or out | Left click for guns, F for a locked missile | Left click, hold right click to aim | Left click, right click to zoom in or out |
+| Shoot | Left click, right click to zoom in or out | Left click for guns, F for a locked missile | Left click, hold right click to aim or use the scope | Left click, right click to zoom in or out |
 | Switch weapon | 1 for cannon, 2 for machine gun | | 1 for rifle, 2 for rockets |
 | Dodge | | Space to roll | |
 | Boost | | Hold left Shift | |
 | Flares | | E | |
+| Use a pillbox or anti-air gun | | | E |
 | Repair | Stop and hold F | Land at your airfield or carrier and stop | Heals by itself, R reloads |
 
 Esc frees the mouse. M mutes.
@@ -305,12 +396,15 @@ It is only for looks. Grass and smoke don't change what bots can see.
 - `index.html`: the page, menus, and styles. Double-click to play.
 - `js/config.js`: vehicle stats and battle settings, the easiest place to change things
 - `js/sim.js`: all game rules and bots, with no graphics, so a multiplayer server can reuse it
-- `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. All pictures are made by code, so there are no image files.
+- `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. These pictures are made by code; the ones for ready-made models are inside `js/models/`.
 - `js/render.js`: 3D graphics
 - `js/flags.js`: the nation flags, for the menus and the 3D vehicles
-- `js/models/`: ready-made 3D models, one script each. The Sherman, T-90, and Leopard 2 are CC0 models by Quaternius. The T-34 is a CC0 model by Lotnik. The B-17 is a CC0 model from Mint. The MiG-29 and Typhoon were made for this game. The Rafale is ["Low poly Dassault Rafale" by SIpriv](https://sketchfab.com/3d-models/low-poly-dassault-rafale-1a4be5c0ebaa4e99b1ba2d7ea213818b), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed, so keep this credit too. These two are [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), resized and recolored, so keep these credits if the game is shared: Kestrel, ["Jet" by jeremy](https://poly.pizza/m/6fyLMORhgGK); K1, ["Tank" by Zsky](https://poly.pizza/m/7GG1xDtc8l). The `READY` list in `js/render.js` picks which vehicles use these.
+- `js/models/`: ready-made 3D models, one script each. The M1 Abrams is ["Low Poly Abrams Free Model"](https://sketchfab.com/3d-models/low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd) by Lasha-Georgy Bajadze, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The T-90 is ["T90 (low poly)"](https://sketchfab.com/3d-models/t90-low-poly-408ef69bd74042c08d4d1923ff57ad75) by lm9241221, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Sherman is ["M4 sherman tank (low poly)"](https://sketchfab.com/3d-models/m4-sherman-tank-low-poly-b6077e73ab0049e9aa2e14696c5e6784) by idk63230, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The MiG-29 is ["Low poly Mig 29"](https://sketchfab.com/3d-models/low-poly-mig-29-c0f08d656dae4214b82b8647614f3ec4) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The battleship is ["Dunkerque Fast Battleship"](https://sketchfab.com/3d-models/dunkerque-fast-battleship-aa5630f12ffc493bbb6fe29024b30e06) by adrielcz, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The soldier is ["low poly soldier"](https://sketchfab.com/3d-models/low-poly-soldier-daf5de38902e458aa57ff5ba9460ca02) by Kolos Studios, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and given a new pose. The T-34 is a CC0 model by Lotnik. The B-17 is a CC0 model from Mint. The Su-57 is ["Low poly SU-57"](https://sketchfab.com/3d-models/low-poly-su-57-b9031bc2e94947b18812ce0eca6b8345) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The F-15J is ["McDonnell Douglas F-15 Eagle"](https://sketchfab.com/3d-models/mcdonnell-douglas-f-15-eagle-5ff2d6beb2124266848ea957197ab107) by PolyDucky, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The H-6 is ["Xian H-6 Strategic Bomber"](https://sketchfab.com/3d-models/xian-h-6-strategic-bomber-07b448a2e9924f48a5fc1c91529f2280) by Muhamad Mirza Arrafi, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Panzer IV is ["Panzer IV Medium Tank - Toshueyi"](https://sketchfab.com/3d-models/panzer-iv-medium-tank-toshueyi-14c74d148326448c8edb5fee81be3894) by Joanthan To, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Challenger 2 is ["Challenger 2 (low-poly)"](https://sketchfab.com/3d-models/challenger-2-low-poly-34dc550c4e024649bdf96b8a6a8f4810) by ScurvyWoof, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Badger is ["Low Poly Vickers MBT Mk7"](https://sketchfab.com/3d-models/low-poly-vickers-mbt-mk7-33f5f1007942434daef78f973a5eb5f6) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The SU-100 is ["SU-100"](https://sketchfab.com/3d-models/su-100-29fd624d0cfe42779dc4a0a5880ea905) by XxRxX, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Type 99 is ["Type 99 MBT"](https://sketchfab.com/3d-models/type-99-mbt-7075c92c5ef1408497f1530703ff2942) by philano, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Me 262 is ["Me262"](https://sketchfab.com/3d-models/me262-8bb0a00e65b741fe83aefe12cfe733f3) by manilov.ap. The Tornado is ["Tornado"](https://sketchfab.com/3d-models/tornado-9fd925dabddc4c1998b7c3df5ac47bf8) by manilov.ap. The Mirage 2000 is ["Mirage2000"](https://sketchfab.com/3d-models/mirage2000-3efefc5b6230418eb5d39a4afcb95657) by manilov.ap. The J-20 is ["J-20 Stealth Fighter Aircraft"](https://sketchfab.com/3d-models/j-20-stealth-fighter-aircraft-74e1222399f94dc28416fd02edd98938) by Void. The Harrier is ["Low poly AV-8B Harrier II"](https://sketchfab.com/3d-models/low-poly-av-8b-harrier-ii-de581a7b541c4ae29e73557e054d4b68) by SIpriv. The G4M is ["Mitsubishi G4M"](https://sketchfab.com/3d-models/mitsubishi-g4m-f326a41bfa5f4a34a471e95c663c2368) by Jec. The Lancaster is ["Avro Lancaster 12"](https://sketchfab.com/3d-models/avro-lancaster-12-01eda7cee75541999960894331df6851) by mudroljub. The He 111 is ["Heinkel-He-111"](https://sketchfab.com/3d-models/heinkel-he-111-a173584ff087441098322ce242b7e9a1) by helijah. The Tu-95 is ["Tupolev Tu-95 'Bear'"](https://sketchfab.com/3d-models/tupolev-tu-95-bear-c0f87ce4c461451a96e9d0a0990831b3) by helijah. The Destroyer is ["Fletcher"](https://sketchfab.com/3d-models/fletcher-5cddc3309139413e8c08462c8741b884) by JZHU. These ten are CC BY 4.0. The Leclerc is ["AMX-56 Low Poly"](https://sketchfab.com/3d-models/amx-56-low-poly-ee60c5f42e0847d79143b38f5faced57) by Waroxed, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Type 90 is ["Low Poly Type-90 Kyū-maru"](https://sketchfab.com/3d-models/low-poly-type-90-kyu-maru-5cb92778364e4a4296a9ae4af17aa84a) by PolyDucky, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Hellcat is ["Low Poly M18 Hellcat"](https://sketchfab.com/3d-models/low-poly-m18-hellcat-a5c663f8130d4eb094a043ad50497d1e) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Leopard 2 is ["Tank Low-Poly # 2"](https://sketchfab.com/3d-models/tank-low-poly-2-e4cd6f2c524c45419d939174de58978b) by Sidra, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Challenger 1 is ["Challenger 1 Main Battle Tank"](https://sketchfab.com/3d-models/challenger-1-main-battle-tank-a2270041fd6348a1a394d562e62ae9da) by Muhamad Mirza Arrafi, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The KF-16 is ["Lockheed Martin F-16e/f 'Fighting Falcon'"](https://sketchfab.com/3d-models/lockheed-martin-f-16ef-fighting-falcon-d54c72e055a647ad9173e01548e50db3) by andertan, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The J-10 is ["Chengdu J10 'Vigorous Dragon'"](https://sketchfab.com/3d-models/chengdu-j10-vigorous-dragon-3a1a1863e9ba44e88d35da0d5f23caeb) by andertan, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The J-35 is ["Shenyang J31 'Gyrfalcon'"](https://sketchfab.com/3d-models/shenyang-j31-gyrfalcon-23dbff530e21491299ac67bbab42b553) by andertan, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Zero is ["Mitsubishi Zero"](https://sketchfab.com/3d-models/mitsubishi-zero-a91b661d3bd1416480492787a5597514) by Blue3D, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Alpha Jet is ["Alpha-jet"](https://sketchfab.com/3d-models/alpha-jet-e626b052fbb44694878a435f4e440d6b) by perceval-66, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The LeO 451 is ["Lioré et Olivier LeO 451"](https://sketchfab.com/3d-models/liore-et-olivier-leo-451-e9189fa42df8428085b37ba5d19a1aef) by RedC130, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The K1, K2, Type 96, AMX-30, Jagdpanther, KF-21, and Haneul were made for this game. The A-10 is ["A-10 Thunderbolt II"](https://sketchfab.com/3d-models/a-10-thunderbolt-ii-77279c96a905437e8e8163c83cfbd2aa) by Pan_Ar4ik, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The F-2 is ["Low-poly mitsubishi F2"](https://sketchfab.com/3d-models/low-poly-mitsubishi-f2-647399ebed4e48f8846356ed09be31c5) by SiTitan, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The F-35 is ["Low poly F-35 Lightning II"](https://sketchfab.com/3d-models/low-poly-f-35-lightning-ii-561b5c56fbf94636a465f998e9af1224) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Type 10 is ["Low poly Type 10"](https://sketchfab.com/3d-models/low-poly-type-10-8cad53399940429488b582ed4bc62a99) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Typhoon is ["Lowpoly Eurofighter Typhoon F2"](https://sketchfab.com/3d-models/lowpoly-eurofighter-typhoon-f2-e870911a25f84f67a65201ae5de9cea1) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The FA-50 is ["T 50 Golden Eagle"](https://sketchfab.com/3d-models/t-50-golden-eagle-b74aaaa205b540ec9a28e66ab8616d4a) by sakigakefuruzawa, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The F-22 is ["Low poly F22 Raptor"](https://sketchfab.com/3d-models/low-poly-f22-raptor-6a6014b7c88745fb94e7dfa1c015cc55) by SIpriv, [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed. The Rafale is ["Low poly Dassault Rafale" by SIpriv](https://sketchfab.com/3d-models/low-poly-dassault-rafale-1a4be5c0ebaa4e99b1ba2d7ea213818b), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), changed, so keep this credit too. These two are [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), resized and recolored, so keep these credits if the game is shared: Kestrel, ["Jet" by jeremy](https://poly.pizza/m/6fyLMORhgGK). The `READY` list in `js/render.js` picks which vehicles use these.
 - `tools/blend-to-glb.py`: saves a Blender file as `.glb`, ready for the next tool (needs Blender)
-- `tools/make-planes.py`: makes the MiG-29, B-17, Typhoon, and Rafale models (needs Blender)
+- `js/models/scenery.js`: ready-made trees, bushes, rocks, houses, brick buildings, warehouses, and tents, with their pictures. All are from Sketchfab, CC BY 4.0; the makers are listed at the top of the file and in `assets/models/README.md`. `js/render.js` stretches each building to fill the box that stops shells and tanks.
+- `tools/make-scenery.py`: makes `js/models/scenery.js` from the downloads (needs Blender)
+- `weathered()` in `tools/make-planes.py`: paints a picture (camo, shadows, dirt, scratches) for models that were made for this game, so they get an "Original" paint too. The K1, K2, Type 96, AMX-30, Jagdpanther, KF-21, and Haneul have one. `dress()` adds bolts, tow cables, tools, and bags to the tanks.
+- `tools/make-planes.py`: makes the smooth planes, the Sherman, T-90, Abrams, Leclerc, Type 10, Type 90, Type 99, Challenger 2, Hellcat, SU-100, Badger, and Panzer IV tanks, the ones that were made for this game, and the battleship (needs Blender)
 - `tools/convert-model.js`: turns a tank or plane `.glb` file into one of those scripts, because browsers can't load `.glb` files when the page is double-clicked
 - `assets/models/`: downloaded `.glb` files with their sources and licenses. The game does not load these directly.
 - `js/main.js`: controls, menus, on-screen display, and sound

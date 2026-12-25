@@ -51,10 +51,12 @@
   #maps canvas { position: static; width: 100%; height: 130px; object-fit: cover; border-radius: 4px; }
   .card .power { margin-top: 7px; } .card .power b { color: #ffc861; }
   .paint { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-bottom: 22px; }
-  #paint .box { width: min(1200px, 100%); } #paint .paint { grid-template-columns: minmax(300px, 2fr) 3fr; }
-  #paint .box > .row { position: sticky; bottom: -24px; padding: 12px 0 24px; background: #26353e; box-shadow: 0 0 0 12px #26353e; } /* Done stays in view */
-  #closeUp { position: sticky; top: 0; align-self: start; } #closeUp .choices { margin-top: 10px; align-items: center; } #closeUp button:disabled { opacity: 0.45; }
-  .paint canvas { position: static; display: block; width: 100%; height: 330px; background: #8fa9b5; border-radius: 5px; cursor: grab; touch-action: none; }
+  #paint .box { width: min(1700px, 100%); } #paint .paint { grid-template-columns: minmax(300px, 2fr) minmax(280px, 1fr); }
+  @media (max-width: 760px) { #paint .paint { grid-template-columns: 1fr; } #paint .paint canvas { height: 45vh; } }
+  #paint { padding: 14px 24px; } #paint h1 { font-size: 34px; margin: 0; display: inline-block; } #paintNote { display: inline-block; margin: 0 0 10px 16px; } /* leaves more room for the vehicle */
+  #paint .box > .row { position: sticky; bottom: -14px; padding: 2px 0 14px; background: #26353e; box-shadow: 0 0 0 12px #26353e; } /* Done stays in view */
+  #closeUp { position: sticky; top: 0; align-self: start; } #closeUp .choices { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; align-items: center; pointer-events: none; } #closeUp button { pointer-events: auto; } #closeUp span { color: #1d262c; } #closeUp button:disabled { opacity: 0.45; }
+  .paint canvas { position: static; display: block; width: 100%; height: max(300px, calc(100vh - 190px)); background: #8fa9b5; border-radius: 5px; cursor: grab; touch-action: none; }
   .paint h2 { font-size: 20px; margin: 16px 0 8px; }
   .paint div > h2:first-child { margin-top: 0; } .paint #mainRow > h2, .paint #secondRow > h2 { margin-top: 16px; }
   .swatches, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -62,8 +64,9 @@
   .swatches input { width: 60px; background: none; cursor: pointer; }
   .choices button { background: #3c4d57; font-size: 17px; padding: 8px 15px; border: 2px solid transparent; }
   .choices button:hover { background: #4b606c; }
-  #startFrom { align-items: center; margin-bottom: 14px; font-size: 19px; }
-  #startFrom[hidden] { display: none; }
+  #side { align-items: center; margin-bottom: 16px; font-size: 19px; } .card .kind { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; }
+  #startFrom, #startBoat { align-items: center; margin-bottom: 14px; font-size: 19px; }
+  #startFrom[hidden], #startBoat[hidden] { display: none; }
   #nations { margin-bottom: 14px; } #nations[hidden], #nations button[hidden] { display: none; }
   #nations button { display: flex; align-items: center; gap: 8px; } #nations button * { pointer-events: none; }
   .flag { width: 27px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); vertical-align: -2px; flex: none; } .card h2 .flag { margin-right: 9px; }
@@ -82,7 +85,7 @@
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
   <h1>Steel and Sky</h1>
-  <p>Capture points A, B, and C with your team. Drive tanks, fly planes, fight on foot, sail warships, and run the enemy out of tickets.</p>
+  <p>Capture points A, B, and C with your team. Drive tanks, fly planes, fight on foot, sail warships, and run the enemy out of tickets or hold the most points when time runs out. On some maps, one team attacks and the other holds them off.</p>
   <div class="keys" id="help"></div>
   <div class="purse"></div>
   <div class="row"><button class="go" id="start">Fight bots</button><button class="plain" id="paintTitle">Customize vehicles</button></div>
@@ -90,6 +93,7 @@
 </div></div>
 <div class="screen" id="maps" hidden><div class="box">
   <h1>Choose a map</h1>
+  <div class="choices" id="side"><span>On attack and defend maps, you</span><button data-side="attack">Attack</button><button data-side="defend">Defend</button><button data-side="random">Random</button></div>
   <div class="cards" id="mapCards"></div>
   <div class="row"><button class="plain" id="mapBack">Back</button></div>
 </div></div>
@@ -99,6 +103,7 @@
   <p id="menuNote"></p>
   <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
   <div class="choices" id="nations"></div>
+  <div class="choices" id="startBoat" hidden><span>Start</span><button data-boat="no">At a camp</button><button data-boat="yes">Landing boat</button></div>
   <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div>
   <div class="cards" id="cards"></div>
   <div class="row"><span id="unlockAsk" hidden></span><button class="plain" id="unlockNo" hidden>Not now</button><button class="go" id="unlockYes" hidden>Yes, unlock it</button><button class="go" id="deploy">Deploy</button><button class="plain" id="paintMenu">Customize</button><button class="plain" id="back">Back</button></div>
@@ -108,7 +113,7 @@
   <p id="paintNote"></p>
   <div class="paint">
     <div id="closeUp"><canvas id="preview"></canvas>
-      <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button></div></div>
+      <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button><span>Drag to turn, scroll to zoom</span></div></div>
     <div>
       <h2>Vehicle</h2><div class="choices" id="paintVehicle"></div>
       <h2>Pattern</h2><div class="choices" id="paintPattern"></div>
@@ -131,22 +136,66 @@
   <h1 id="endTitle"></h1><p id="endText"></p><p id="endCoins"></p><button class="go" id="again">New battle</button>
 </div></div>
 <!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=14"></script>
-<script src="js/config.js?v=14"></script>
-<script src="js/sim.js?v=14"></script>
-<script src="js/looks.js?v=14"></script>
-<script src="js/models/sherman.js?v=14"></script>
-<script src="js/models/t90.js?v=14"></script>
-<script src="js/models/leopard2.js?v=14"></script>
-<script src="js/models/fighter.js?v=14"></script>
-<script src="js/models/k1.js?v=14"></script>
-<script src="js/models/t34.js?v=14"></script>
-<script src="js/models/typhoon.js?v=14"></script>
-<script src="js/models/mig29.js?v=14"></script>
-<script src="js/models/b17.js?v=14"></script>
-<script src="js/models/rafale.js?v=14"></script>
-<script src="js/flags.js?v=14"></script>
-<script src="js/render.js?v=14"></script>
-<script src="js/main.js?v=14"></script>
+<script src="lib/three.min.js?v=32"></script>
+<script src="js/config.js?v=32"></script>
+<script src="js/sim.js?v=32"></script>
+<script src="js/looks.js?v=32"></script>
+<script src="js/models/sherman.js?v=32"></script>
+<script src="js/models/t90.js?v=32"></script>
+<script src="js/models/leopard2.js?v=32"></script>
+<script src="js/models/fighter.js?v=32"></script>
+<script src="js/models/k1.js?v=32"></script>
+<script src="js/models/t34.js?v=32"></script>
+<script src="js/models/typhoon.js?v=32"></script>
+<script src="js/models/mig29.js?v=32"></script>
+<script src="js/models/b17.js?v=32"></script>
+<script src="js/models/rafale.js?v=32"></script>
+<script src="js/models/f22.js?v=32"></script>
+<script src="js/models/abrams.js?v=32"></script>
+<script src="js/models/battleship.js?v=32"></script>
+<script src="js/models/soldier.js?v=32"></script>
+<script src="js/models/f35.js?v=32"></script>
+<script src="js/models/panzer.js?v=32"></script>
+<script src="js/models/me262.js?v=32"></script>
+<script src="js/models/tornado.js?v=32"></script>
+<script src="js/models/mirage2000.js?v=32"></script>
+<script src="js/models/j20.js?v=32"></script>
+<script src="js/models/harrier.js?v=32"></script>
+<script src="js/models/g4m.js?v=32"></script>
+<script src="js/models/lancaster.js?v=32"></script>
+<script src="js/models/he111.js?v=32"></script>
+<script src="js/models/tu95.js?v=32"></script>
+<script src="js/models/destroyer.js?v=32"></script>
+<script src="js/models/k2.js?v=32"></script>
+<script src="js/models/type96.js?v=32"></script>
+<script src="js/models/challenger1.js?v=32"></script>
+<script src="js/models/amx30.js?v=32"></script>
+<script src="js/models/jagdpanther.js?v=32"></script>
+<script src="js/models/kf21.js?v=32"></script>
+<script src="js/models/j10.js?v=32"></script>
+<script src="js/models/zero.js?v=32"></script>
+<script src="js/models/j35.js?v=32"></script>
+<script src="js/models/kf16.js?v=32"></script>
+<script src="js/models/alphajet.js?v=32"></script>
+<script src="js/models/leo451.js?v=32"></script>
+<script src="js/models/haneul.js?v=32"></script>
+<script src="js/models/challenger2.js?v=32"></script>
+<script src="js/models/hellcat.js?v=32"></script>
+<script src="js/models/type90.js?v=32"></script>
+<script src="js/models/medium.js?v=32"></script>
+<script src="js/models/su100.js?v=32"></script>
+<script src="js/models/type99.js?v=32"></script>
+<script src="js/models/su57.js?v=32"></script>
+<script src="js/models/f15j.js?v=32"></script>
+<script src="js/models/h6.js?v=32"></script>
+<script src="js/models/f2.js?v=32"></script>
+<script src="js/models/fa50.js?v=32"></script>
+<script src="js/models/a10.js?v=32"></script>
+<script src="js/models/leclerc.js?v=32"></script>
+<script src="js/models/type10.js?v=32"></script>
+<script src="js/models/scenery.js?v=32"></script>
+<script src="js/flags.js?v=32"></script>
+<script src="js/render.js?v=32"></script>
+<script src="js/main.js?v=32"></script>
 </body>
 </html>

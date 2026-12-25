@@ -47,8 +47,6 @@ function picture(w, h, draw) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const gray = a => `rgb(${a},${a},${a})`;
-const leafPicture = () => picture(128, 128, x => { for (let i = 0; i < 150; i++) { const a = rand() * 6.3, r = Math.sqrt(rand()) * 50; x.save(); x.translate(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); x.rotate(rand() * 6.3); x.fillStyle = gray(120 + rand() * 135 | 0); x.beginPath(); x.ellipse(0, 0, 9, 4.5, 0, 0, 7); x.fill(); x.restore(); } });
-const branchPicture = () => picture(128, 128, x => { x.lineWidth = 3; for (let i = 0; i < 260; i++) { const y = rand() * 122, side = rand() < 0.5 ? -1 : 1, l = (16 + 44 * (y / 128)) * (0.6 + rand() * 0.4); x.strokeStyle = gray(110 + rand() * 145 | 0); x.beginPath(); x.moveTo(64, y); x.lineTo(64 + side * l, Math.min(127, y + l * 0.45)); x.stroke(); } });
 const tuftPicture = () => picture(128, 64, x => { for (let i = 0; i < 80; i++) { const a = 5 + rand() * 118, h = 26 + rand() * 36, lean = (rand() - 0.5) * 22; x.fillStyle = gray(140 + rand() * 115 | 0); x.beginPath(); x.moveTo(a - 1.7, 64); x.quadraticCurveTo(a, 64 - h * 0.6, a + lean, 64 - h); x.quadraticCurveTo(a + 1.3, 64 - h * 0.5, a + 1.7, 64); x.fill(); } });
 
 // ---------------- Surfaces ----------------
@@ -161,30 +159,8 @@ function reflections(renderer, old) {
 }
 
 // ---------------- Trees and grass ----------------
-// Flat cards of leaves: a round crown, or rings of drooping branches for a pine.
-function crown(round) {
-  const P = [], N = [], U = [], I = [], a = new T.Vector3(), o = new T.Object3D(), out = new T.Vector3();
-  const card = (w, h, lift) => { o.updateMatrix(); const s = P.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { a.set((u - 0.5) * w, (v - lift) * h, 0).applyMatrix4(o.matrix); P.push(a.x, a.y, a.z); N.push(out.x, out.y, out.z); U.push(u, v); } I.push(s, s + 1, s + 2, s, s + 2, s + 3); };
-  if (round) for (let i = 0; i < 34; i++) {
-    const y = 1 - (i + 0.5) / 34 * 1.8, r = Math.sqrt(Math.max(0, 1 - y * y)), t = i * 2.4; out.set(Math.cos(t) * r, y, Math.sin(t) * r).normalize();
-    o.position.set(out.x * 1.75, 4.5 + out.y * 1.55, out.z * 1.75); o.rotation.set(rand() * 3, rand() * 6, rand() * 3); out.y += 0.35; out.normalize(); card(2.4, 2.4, 0.5);
-  } else for (let k = 0; k < 11; k++) for (let i = 0; i < 7; i++) {
-    const t = (i + k * 0.38) / 7 * 6.283, l = 2.6 - k * 0.19; out.set(Math.sin(t) * 0.8, 0.6, Math.cos(t) * 0.8).normalize();
-    o.position.set(0, 3 + k * 0.62, 0); o.rotation.set(-0.78 - k * 0.012, t, 0, "YXZ"); card(l * 1.15, l * 1.25, 1);
-  }
-  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
-}
-// A palm: long leaves that rise from the top of the trunk and then hang down.
-function palm() {
-  const P = [], N = [], U = [], I = [];
-  for (let i = 0; i < 11; i++) {
-    const t = i / 11 * 6.283, up = i % 2 * 0.35, line = [[0, 7], [1.5, 7.7 + up], [2.9, 7.3 + up], [3.9, 6 + up]], sx = Math.cos(t), cz = -Math.sin(t), s = P.length / 3;
-    line.forEach(([r, y], k) => { for (const e of [-1, 1]) { const w = [0.35, 0.8, 0.75, 0.3][k] * e; P.push(Math.sin(t) * r + sx * w, y, Math.cos(t) * r + cz * w); N.push(Math.sin(t) * 0.4, 0.9, Math.cos(t) * 0.4); U.push(0.5 + e * 0.42, k / 3); } });
-    for (let k = 0; k < 3; k++) { const a = s + k * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); }
-  }
-  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
-}
-function leaves(round) { const m = new T.MeshLambertMaterial({ map: round ? leafPicture() : branchPicture(), alphaTest: 0.45, side: T.DoubleSide }); m.onBeforeCompile = softNormal; m.customProgramCacheKey = () => "leaves"; return m; }
+// Tree pictures get blurrier far away, which would make the leaves thin out, so this keeps them thick.
+const leafy = s => { softNormal(s); s.fragmentShader = s.fragmentShader.replace("#include <alphatest_fragment>", "vec2 far = vMapUv * vec2(textureSize(map, 0)); diffuseColor.a *= 1. + .3 * max(0., .5 * log2(max(dot(dFdx(far), dFdx(far)), dot(dFdy(far), dFdy(far)))));\n#include <alphatest_fragment>"); };
 // Tufts of grass on a grid that follows the camera. Only the tufts that just came into reach are moved.
 function grass() {
   const STEP = 0.95, MOST = LEVELS.high.grass, dummy = new T.Object3D(), color = new T.Color(), flat = new T.Matrix4().makeScale(0, 0, 0);
@@ -260,5 +236,5 @@ function burns() {
 }
 // A soft white dot for snowflakes
 const flake = () => picture(32, 32, x => { const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0.2, "#fff"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); });
-globalThis.Looks = { flake, LEVELS, SUN, time, plain, shiny, ground, water, measureSea, sky, setSky, reflections, crown, palm, leaves, grass, smoke, burns };
+globalThis.Looks = { flake, LEVELS, SUN, time, plain, shiny, ground, water, measureSea, sky, setSky, reflections, leafy, grass, smoke, burns };
 })();

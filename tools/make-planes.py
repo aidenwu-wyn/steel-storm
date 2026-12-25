@@ -1,13 +1,13 @@
-# Makes the smooth MiG-29, B-17, and Typhoon as .glb files for tools/convert-model.js. Run from the game folder:
+# Makes the smooth planes, tanks, and battleship as .glb files for tools/convert-model.js. Run from the game folder:
 #   Blender -b --factory-startup --python tools/make-planes.py
 # The B-17 comes from a downloaded model: cleaned up, made the same on both sides, and slimmed down. The MiG-29 and Typhoon are built here from scratch.
 # Everything below uses the game's directions: x to the side, y up, z forward, in meters.
-import bpy, bmesh, math, os
+import bpy, bmesh, math, os, re
 from array import array
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.getcwd(); HEAVY = HERE + "/assets/models/vehicles/"; LIGHT = HERE + "/assets/models/light/vehicles/"
-KINDS = ["body", "glass", "steel", "track", "mark", "decal"] # mark: the team color. decal: only shown with the original colors
+KINDS = ["body", "glass", "steel", "track", "mark", "decal", "wood"] # mark: the team color. decal: only shown with the original colors
 
 def fresh(): bpy.ops.wm.read_factory_settings(use_empty=True)
 def load(name): # the model as one mesh, in the game's directions
@@ -46,13 +46,16 @@ def slim(b, most):
     m = bpy.data.meshes.new("slim"); b.to_mesh(m); o = bpy.data.objects.new("slim", m); bpy.context.scene.collection.objects.link(o); n = sum(len(f.verts) - 2 for f in b.faces)
     d = o.modifiers.new("d", "DECIMATE"); d.ratio = min(1, most / n); d.use_symmetry = True; d.symmetry_axis = "X"
     out = bmesh.new(); out.from_mesh(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()); bpy.data.objects.remove(o); return out
-def save(b, name, sharp=38, outward=True):
+def save(b, name, sharp=38, outward=True, look=None):
     if outward: bmesh.ops.recalc_face_normals(b, faces=b.faces)
     back = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); bmesh.ops.transform(b, matrix=back, verts=b.verts)
     bmesh.ops.triangulate(b, faces=b.faces); m = bpy.data.meshes.new(name); b.to_mesh(m)
     for o in list(bpy.context.scene.objects): bpy.data.objects.remove(o)
     for k in KINDS: m.materials.append(bpy.data.materials.new(k))
     m.shade_smooth(); m.set_sharp_from_angle(angle=math.radians(sharp)); o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
+    if look:
+        if not m.uv_layers: m.uv_layers.new(name="UVMap")
+        weathered([o], name, plane=True, **look)
     bpy.ops.export_scene.gltf(filepath=LIGHT + name + ".glb", export_format="GLB", export_animations=False)
     print("MADE", name, len(m.polygons), "triangles", [round(f(v.co[i] for v in m.vertices), 2) for f in (min, max) for i in range(3)])
 def paint(b, kind, where):
@@ -187,4 +190,826 @@ def rafale():
     wrong = [f for f in b.faces if blocked(f, 1) and not blocked(f, -1)]; bmesh.ops.reverse_faces(b, faces=wrong); print("turned", len(wrong), "inside-out faces around")
     marks(b, (3.5, 4.2), (1.3, 1.9)); save(b, "jet-rafale", outward=False)
 
-b17(); mig29(); typhoon(); rafale()
+def f22():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_f22_raptor.glb"); sc = bpy.context.scene; b = bmesh.new()
+    parts = [o for o in sc.objects if o.type == "MESH"]; kind = lambda o: int(o.data.materials[0].name.split("_")[1]); wheels = [o for o in parts if kind(o) == 2]
+    def low(frame): sc.frame_set(frame); return min((o.matrix_world @ v.co).z for o in wheels for v in o.data.vertices)
+    up = max((0, 30), key=low); print("wheels up at", up)
+    # Kept: 0 is the plane, 1 the glass, 6 the doors underneath. Left out: wheels, pilot, seat, and missiles.
+    W, H, sheet, spot = 384, 256, array("f", bytes(384 * 256 * 16)), {0: (0, 0), 1: (260, 0), 6: (260, 100)}
+    for k, at in spot.items():
+        i = next(n.image for n in next(o for o in parts if kind(o) == k).data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE"); w, h = i.size; px = array("f", bytes(w * h * 16)); i.pixels.foreach_get(px); spot[k] = (*at, w, h)
+        for r in range(h): q = ((at[1] + r) * W + at[0]) * 4; sheet[q:q + w * 4] = px[r * w * 4:(r + 1) * w * 4]
+    out = bpy.data.images.new("sheet", W, H, alpha=True); out.pixels.foreach_set(sheet); out.filepath_raw = LIGHT + "jet-f22.png"; out.file_format = "PNG"; out.save()
+    for o in parts:
+        k = kind(o)
+        if k not in spot or o.name == "Object_120": continue # Object_120 is a small screen in the cockpit
+        sc.frame_set(0 if k == 6 else up); n = len(b.faces); m = o.data.copy(); m.transform(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world); b.from_mesh(m); b.faces.ensure_lookup_table(); X, Y, w, h = spot[k]; uv = b.loops.layers.uv.active
+        for f in b.faces[n:]:
+            f.material_index = KINDS.index("glass" if k == 1 else "body")
+            for l in f.loops: u = l[uv].uv; l[uv].uv = ((X + u.x % 1.0001 * w) / W, (Y + u.y % 1.0001 * h) / H)
+    for v in b.verts: x, y, z = v.co; v.co = (-x * 2.28, (z - .2) * 2.28, (y + 1.5) * 2.28)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-3); b.normal_update(); tree = BVHTree.FromBMesh(b)
+    def blocked(f, way): return tree.ray_cast(f.calc_center_median() + f.normal * way * 2e-3, f.normal * way)[0] is not None
+    wrong = [f for f in b.faces if blocked(f, 1) and not blocked(f, -1)]; bmesh.ops.reverse_faces(b, faces=wrong); print("turned", len(wrong), "inside-out faces around")
+    marks(b, (3.2, 3.9), (.97, 1.35)); save(b, "jet-f22", sharp=45, outward=False)
+
+def mig29b(): # the MiG-29 with its own colors
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_mig_29.glb"); sc = bpy.context.scene; b = bmesh.new()
+    parts = [o for o in sc.objects if o.type == "MESH"]; kind = lambda o: int(o.data.materials[0].name.split("_")[1]); wheels = [o for o in parts if kind(o) == 5]
+    def low(frame): sc.frame_set(frame); return min((o.matrix_world @ v.co).z for o in wheels for v in o.data.vertices)
+    sc.frame_set(max((0, 26), key=low)); kinds = {0: "body", 1: "steel", 2: "decal", 3: "glass"} # left out: 4 missiles, 5 wheels, 6 the inside of the cockpit
+    W, H, sheet, spot = 512, 256, array("f", bytes(512 * 256 * 16)), {0: (0, 0), 1: (136, 0), 3: (176, 0), 2: (256, 0)}
+    for k, at in spot.items(): i = next(n.image for n in next(o for o in parts if kind(o) == k).data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE"); spot[k] = put_picture(sheet, W, i, at)
+    keep_picture(sheet, W, H, "jet-mig29-own.png")
+    for o in parts:
+        k = kind(o)
+        if k not in spot or o.name == "Object_138": continue # a small screen in the cockpit
+        n = len(b.faces); m = o.data.copy(); m.transform(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world); b.from_mesh(m); b.faces.ensure_lookup_table(); fit_uv(b, b.faces[n:], spot[k], W, H)
+        for f in b.faces[n:]: f.material_index = KINDS.index(kinds[k])
+    for v in b.verts: x, y, z = v.co; v.co = (-x * 3.1, (z - .8) * 3.1, (y + .95) * 3.1)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-3); b.normal_update(); tree = BVHTree.FromBMesh(b)
+    def blocked(f, way): return tree.ray_cast(f.calc_center_median() + f.normal * way * 2e-3, f.normal * way)[0] is not None
+    bmesh.ops.reverse_faces(b, faces=[f for f in b.faces if KINDS[f.material_index] != "decal" and blocked(f, 1) and not blocked(f, -1)])
+    marks(b, (2.35, 2.85), (.75, 1.05)); save(b, "jet-mig29-own", sharp=40, outward=False)
+
+# ---------------- Pictures ----------------
+def put_picture(sheet, W, i, at, size=None): # copies a picture onto the big one, and tells where it is
+    if size: i = i.copy(); i.scale(*size)
+    w, h = i.size; px = array("f", bytes(w * h * 16)); i.pixels.foreach_get(px)
+    for r in range(h): k = ((at[1] + r) * W + at[0]) * 4; sheet[k:k + w * 4] = px[r * w * 4:(r + 1) * w * 4]
+    return (*at, w, h)
+def keep_picture(sheet, W, H, name, size=None):
+    out = bpy.data.images.new("sheet", W, H, alpha=name.endswith("png")); out.pixels.foreach_set(sheet)
+    if size: out.scale(*size)
+    out.filepath_raw = LIGHT + name; out.file_format = "PNG" if name.endswith("png") else "JPEG"; out.save(quality=82)
+def fit_uv(b, faces, spot, W, H): # moves each face's piece of picture to its new place
+    X, Y, w, h = spot; uv = b.loops.layers.uv.active
+    for f in faces:
+        c = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) // 1 for a in (0, 1)]
+        for l in f.loops: u = [min(.999, max(.001, l[uv].uv[a] - c[a])) for a in (0, 1)]; l[uv].uv = ((X + u[0] * w) / W, (Y + u[1] * h) / H)
+
+# ---------------- Tanks and ships ----------------
+# These are saved in parts: hull, turret, gun, and one wheel. turret and gun are measured from where they turn.
+def sorted_parts(turn, sort, spots=None, W=1, H=1): # turn: the model's directions to the game's. sort(name, paint, lowest corner, highest corner): which part and kind each loose piece is, or None to leave it out
+    out = {}
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        b = bmesh.new(); m = o.data.copy(); m.transform(o.matrix_world); b.from_mesh(m); name, paint_ = o.name, o.data.materials[0].name
+        if not b.loops.layers.uv.active: b.loops.layers.uv.new("UVMap")
+        for v in b.verts: v.co = turn(*v.co)
+        bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-3); uv = b.loops.layers.uv.active
+        if spots and paint_ in spots: fit_uv(b, b.faces, spots[paint_], W, H)
+        for one in pieces(b):
+            vs = {v for f in one for v in f.verts}; lo, hi = [Vector([g(v.co[a] for v in vs) for a in range(3)]) for g in (min, max)]; to = sort(name, paint_, lo, hi)
+            if not to: continue
+            q = out.get(to[0])
+            if not q: q = out[to[0]] = bmesh.new(); q.loops.layers.uv.new("UVMap")
+            new = {v: q.verts.new(v.co) for v in vs}; w = q.loops.layers.uv.active
+            for f in one:
+                try: g = q.faces.new([new[v] for v in f.verts])
+                except ValueError: continue
+                g.material_index = KINDS.index(to[1])
+                for a, c in zip(g.loops, f.loops): a[w].uv = c[uv].uv
+    return out
+def weathered(objects, name, base, spots, size=1024, zimmerit=False, seed=0, plane=False): # paints a picture for a model made here: camo, shadows, dirt, scratches, and rain streaks. base, spots: colors like "b09a62"
+    sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 12; sc.render.threads_mode = "FIXED"; sc.render.threads = 3; sc.render.bake.margin = 6; sc.render.bake.use_clear = False
+    for o in objects: o.data.uv_layers.active = o.data.uv_layers[0]; o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.003, area_weight=.3, correct_aspect=False); bpy.ops.object.mode_set(mode="OBJECT")
+    im = bpy.data.images.new("weathered", size, size, alpha=False); rgb = lambda h: (*[(int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)], 1); wheel, tall = [], []
+    plain = {"glass": "18242a", "steel": "3b3a36", "track": "3a3029", "mark": base, "decal": base, "wood": "6b4f35"}
+    for k in bpy.data.materials:
+        kind = k.name.replace("kind_", "")
+        if kind not in KINDS: continue
+        k.use_nodes = True; t = k.node_tree; t.nodes.clear(); N = t.nodes.new; link = t.links.new
+        def node(what, inputs={}, **set_):
+            n = N(what)
+            for a, v in set_.items(): setattr(n, a, v)
+            for a, v in inputs.items():
+                if hasattr(v, "is_output"): link(v, n.inputs[a])
+                else: n.inputs[a].default_value = v
+            return n
+        math_ = lambda op, a, b=0.0, c=False: node("ShaderNodeMath", {0: a, 1: b}, operation=op, use_clamp=c).outputs[0]
+        between = lambda v, a, b: node("ShaderNodeMapRange", {0: v, 1: a, 2: b, 3: 0.0, 4: 1.0}).outputs[0]
+        def mix(f, a, b, how="MIX"):
+            n = N("ShaderNodeMix"); n.data_type = "RGBA"; n.blend_type = how; s = [i for i in n.inputs if i.type == "RGBA"]
+            for i, v in ((n.inputs[0], f), (s[0], a), (s[1], b)):
+                if hasattr(v, "is_output"): link(v, i)
+                else: i.default_value = v
+            return next(q for q in n.outputs if q.type == "RGBA")
+        spot = N("ShaderNodeTexCoord").outputs["Object"]; xyz = node("ShaderNodeSeparateXYZ", {0: spot}).outputs; geo = N("ShaderNodeNewGeometry").outputs["Normal"]
+        def noise(scale, detail=3, stretch=(1, 1, 1), move=0): return node("ShaderNodeTexNoise", {"Vector": node("ShaderNodeMapping", {0: spot, 1: (move, move, move), 3: stretch}).outputs[0], "Scale": scale, "Detail": detail}).outputs[0]
+        on = N("ShaderNodeValue"); on.outputs[0].default_value = 1; wheel.append(on); on = on.outputs[0]; up = N("ShaderNodeValue"); up.label = "up"; tall.append(up); high_ = math_("ADD", xyz[2], up.outputs[0]) # 0 for the wheels, which turn and have no up or down
+        c = rgb(plain.get(kind, base))
+        if kind == "body":
+            for i, h in enumerate(spots): c = mix(math_("MULTIPLY", between(noise(.62, 1.5, (1, .8, .8), 7 + 13 * i + seed), .535, .55), on), c, rgb(h))
+            c = mix(between(noise(2.2, 4, move=3), .35, .75), c, mix(.07 if plane else .22, c, rgb("d8cba4"))) # faded by the sun
+            rim = node("ShaderNodeVectorMath", {0: node("ShaderNodeVectorMath", {0: spot, 1: (0, 1, 1)}, operation="MULTIPLY").outputs[0]}, operation="LENGTH").outputs["Value"]; c = mix(math_("MULTIPLY", between(rim, .8, .83), math_("SUBTRACT", 1, on)), c, rgb("2b2927")) # rubber around the wheels
+            if zimmerit: # the rough paste that was put on German tanks, in small ridges
+                w = node("ShaderNodeTexWave", {"Vector": spot, "Scale": 3.6, "Distortion": 1.6, "Detail": 2.0, "Detail Scale": 3.0}, bands_direction="Z").outputs[1]; steep = between(math_("ABSOLUTE", node("ShaderNodeSeparateXYZ", {0: geo}).outputs[2]), .75, .6)
+                c = mix(math_("MULTIPLY", math_("MULTIPLY", w, steep), math_("MULTIPLY", on, .3)), c, (.0, .0, .0, 1))
+        rough = between(noise(9, 5), .3, .7); c = mix(.14 if plane else .6, c, mix(rough, (.4, .4, .4, 1), (1, 1, 1, 1)), "MULTIPLY") # uneven paint
+        if plane and kind == "body": # lines between the metal sheets, seen from above on the wings and from the side on the body
+            flat = between(math_("ABSOLUTE", node("ShaderNodeSeparateXYZ", {0: geo}).outputs[2]), .45, .55)
+            for across, on_ in ((xyz[0], flat), (xyz[2], math_("SUBTRACT", 1, flat))):
+                for wide, high, far, k_ in ((1.5, .75, .013, .75), (.5, .31, .006, .35)):
+                    lines = node("ShaderNodeTexBrick", {"Vector": node("ShaderNodeCombineXYZ", {0: xyz[1], 1: across}).outputs[0], "Scale": 1.0, "Mortar Size": far, "Mortar Smooth": .3, "Brick Width": wide, "Row Height": high}).outputs[1]; c = mix(math_("MULTIPLY", math_("MULTIPLY", lines, on_), k_), c, rgb("23262a"))
+            c = mix(math_("MULTIPLY", between(xyz[1], 2.5, 6), math_("ADD", .05, math_("MULTIPLY", noise(2.5, 4, (3, .5, 3)), .4))), c, rgb("24221f")) # soot at the back
+        streak = math_("MULTIPLY", between(noise(1, 3, (9, 9, .7), 2), .54, .72), math_("MULTIPLY", on, .06 if plane else .75)); c = mix(streak, c, rgb("4a3a28")) # rain and rust
+        if kind != "glass":
+            bent = node("ShaderNodeVectorMath", {0: node("ShaderNodeBevel", {"Radius": .035}, samples=8).outputs[0], 1: geo}, operation="DOT_PRODUCT").outputs["Value"]; edge = between(bent, .985, .9)
+            shut = node("ShaderNodeAmbientOcclusion", {"Distance": .12}, samples=8, only_local=True).outputs["AO"]; edge = math_("MULTIPLY", edge, between(shut, .6, .9)) # edges that stick out, not corners
+            c = mix(math_("MULTIPLY", edge, math_("MULTIPLY", between(noise(6, 4, move=5), .42, .6), .15 if plane else .7)), c, rgb("8d8878" if kind != "body" else "d2c49a")) # worn edges
+            chips = math_("MULTIPLY", between(noise(16, 6, move=9), .66, .69), between(noise(1.7, 2, move=4), .5, .6)); c = mix(math_("MULTIPLY", chips, .12 if plane else .8), c, rgb("41372d")) # chipped paint
+        low = math_("ADD", 0.0 if plane else between(high_, 1.35, .35), math_("MULTIPLY", math_("SUBTRACT", noise(3, 5, move=1), .5), 1.6), True); c = mix(math_("MULTIPLY", low, 0.0 if plane else math_("MULTIPLY", on, .75)), c, rgb("75634a")) # mud
+        mud = math_("MULTIPLY", between(noise(4, 5, move=6), .45, .7), math_("SUBTRACT", 1, on)); c = mix(math_("MULTIPLY", mud, .6), c, rgb("75634a"))
+        ao = node("ShaderNodeAmbientOcclusion", {"Distance": .45}, samples=16, only_local=True).outputs["AO"]; c = mix(1.0, c, mix(math_("POWER", ao, 1.3), rgb("4b443c"), (1, 1, 1, 1)), "MULTIPLY") # shadows in the corners
+        link(node("ShaderNodeEmission", {0: c}).outputs[0], N("ShaderNodeOutputMaterial").inputs[0]); n = N("ShaderNodeTexImage"); n.image = im; t.nodes.active = n
+    for o in objects:
+        for w in tall: w.outputs[0].default_value = 2 if o.name.startswith(("turret", "gun")) else 0 # these are measured from where they turn, high up
+        for w in wheel: w.outputs[0].default_value = 0 if o.name.startswith("wheel") else 1
+        for q in objects: q.select_set(q == o); q.hide_render = q != o
+        bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="EMIT", margin=6, use_clear=False)
+    im.filepath_raw = LIGHT + name + ".jpg"; im.file_format = "JPEG"; im.save(quality=85)
+    for k in bpy.data.materials: k.use_nodes = False
+
+def save_parts(parts, name, sharp=35, look=None): # look: settings for weathered()
+    for o in list(bpy.context.scene.objects): bpy.data.objects.remove(o)
+    mats = [bpy.data.materials.new("kind_" + k) for k in KINDS]; n = 0
+    for part, b in parts.items():
+        b.normal_update(); bmesh.ops.transform(b, matrix=Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))), verts=b.verts); bmesh.ops.triangulate(b, faces=b.faces); m = bpy.data.meshes.new(part); b.to_mesh(m)
+        for k in mats: m.materials.append(k)
+        m.shade_smooth(); m.set_sharp_from_angle(angle=math.radians(sharp)); o = bpy.data.objects.new(part, m); bpy.context.scene.collection.objects.link(o); n += len(m.polygons)
+        print("PART", name, part, len(m.polygons), [round(f(v.co[i] for v in m.vertices), 2) for f in (min, max) for i in (0, 2, 1)])
+    if look: weathered([o for o in bpy.context.scene.objects if o.type == "MESH"], name, **look)
+    bpy.ops.export_scene.gltf(filepath=LIGHT + name + ".glb", export_format="GLB", export_animations=False); print("MADE", name, n, "triangles")
+def shape_tank(p, side, size, mid, wheel_top, up, axis, pivot, seat, reach, tilt=0, gun_at=0):
+    # side, size: how much bigger, across and along. mid: the middle of the hull. Above the wheels (wheel_top) everything is stretched a little, so the gun (at height axis) ends up at height up, where the game shoots from.
+    # pivot: how far forward the turret turns. tilt: how much the gun points up in the model, turned around gun_at.
+    k = (up - wheel_top * size) / (axis - wheel_top); tall = lambda y: y * size if y < wheel_top else wheel_top * size + (y - wheel_top) * k
+    for part, b in p.items():
+        if part == "wheel": continue
+        if part == "gun" and tilt:
+            for v in b.verts: y, z = v.co.y - axis, v.co.z - gun_at; v.co.y = axis + y * math.cos(tilt) - z * math.sin(tilt); v.co.z = gun_at + z * math.cos(tilt) + y * math.sin(tilt)
+        for v in b.verts:
+            x, y, z = v.co
+            v.co = (x * side, tall(y), (z - mid) * size) if part == "hull" else (x * side, tall(y) - up, (z - pivot) * size) if part == "turret" else (x * size, (y - axis) * size, (z - pivot) * size)
+        if part == "gun":
+            end = max(v.co.z for v in b.verts)
+            for v in b.verts:
+                if v.co.z > 1.5: v.co.z = 1.5 + (v.co.z - 1.5) * (reach - 1.5) / (end - 1.5)
+    print("turret goes", round((pivot - mid) * size, 2), "forward")
+    if "wheel" in p:
+        b = p["wheel"]; lo, hi = [Vector([g(v.co[a] for v in b.verts) for a in range(3)]) for g in (min, max)]; c = (lo + hi) / 2; r = (hi.y - lo.y) / 2
+        for v in b.verts: v.co = ((v.co.x - c.x) * side, (v.co.y - c.y) / r, (v.co.z - c.z) / r) # one meter in radius, so the game can make it any size
+def rolls(name, at, side, size, mid): # tells where the wheels go, for READY in js/render.js
+    print("ROLL", name, [[round((z - mid) * size, 2), round(y * size, 2), round(r * size, 2)] for z, y, r in at])
+def picture(mat): return next(n.image for n in bpy.data.materials[mat].node_tree.nodes if n.type == "TEX_IMAGE" and any(l.to_socket.name == "Base Color" for l in n.outputs[0].links))
+
+def together(mats, name, most=512): # puts the pictures (or plain colors) of these materials side by side in one, and tells where each is
+    ims, same = {}, {}
+    for m in mats:
+        shown = [n for n in bpy.data.materials[m].node_tree.nodes if n.type == "TEX_IMAGE" and any(l.to_socket.name in ("Base Color", "A") for l in n.outputs[0].links)]
+        if shown and shown[0].image.name in same: same[shown[0].image.name].append(m); continue # the same picture again
+        if shown: same[shown[0].image.name] = [m]; i = shown[0].image.copy(); w, h = i.size
+        else:
+            c = next(n for n in bpy.data.materials[m].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value; i = bpy.data.images.new("plain", 16, 16); w = h = 16; i.pixels.foreach_set(array("f", [*[x ** (1 / 2.2) for x in c[:3]], 1] * 256))
+        if max(w, h) > most: i.scale(w * most // max(w, h), h * most // max(w, h))
+        ims[m] = i
+    W, x, y, row, at = 1024 if len(ims) > 1 or most > 512 else most, 0, 0, 0, {}
+    for m, i in sorted(ims.items(), key=lambda q: -q[1].size[1]):
+        w, h = i.size
+        if x + w > W: x, y, row = 0, y + row + 8, 0
+        at[m] = (x, y); x += w + 8; row = max(row, h)
+    H = -(-(y + row) // 64) * 64; sheet = array("f", bytes(W * H * 16)); spots = {m: put_picture(sheet, W, i, at[m]) for m, i in ims.items()}; spots.update({m: spots[ms[0]] for ms in same.values() for m in ms})
+    if name.endswith("jpg"):
+        for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, W, H, name); return spots, W, H
+def jet(file, name, front, size, mid, kind, wing, fin, frames=(), gear=lambda o: False, sharp=40, most=512, ext="png", side=False, drop=None, dark=0):
+    # A downloaded jet. front: 1 or -1, which way it points. mid: its middle, along and up. kind: what each part is, or None to leave it out. frames: when its wheels could be up.
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + file + ".glb"); sc = bpy.context.scene; b = bmesh.new(); parts = [o for o in sc.objects if o.type == "MESH"]
+    if frames:
+        def low(f): sc.frame_set(f); return min((o.matrix_world @ v.co).z for o in parts if gear(o) for v in o.data.vertices)
+        f = max(frames, key=low); sc.frame_set(f); print("wheels up at", f)
+    use = [(o, kind(o)) for o in parts if kind(o)]; spots, W, H = together(sorted({o.data.materials[0].name for o, _ in use}), name + "." + ext, most)
+    for o, k in use:
+        n = len(b.faces); m = o.data.copy(); m.transform(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world); m.name = "x"
+        if m.uv_layers: m.uv_layers.active.name = "UVMap"
+        else: m.uv_layers.new(name="UVMap")
+        b.from_mesh(m); b.faces.ensure_lookup_table(); fit_uv(b, b.faces[n:], spots[o.data.materials[0].name], W, H)
+        for f in b.faces[n:]: f.material_index = KINDS.index(k)
+    if dark: # windows and other dark parts, by the color in the picture
+        i = bpy.data.images.load(LIGHT + name + "." + ext); px = i.pixels[:]; uv = b.loops.layers.uv.active
+        for f in b.faces:
+            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) for a in (0, 1)]; q = (int(u[1] * (H - 1)) * W + int(u[0] * (W - 1))) * 4
+            if max(px[q:q + 3]) < dark: f.material_index = KINDS.index("glass")
+    for v in b.verts: x, y, z = v.co if not side else (-v.co.y, v.co.x, v.co.z); v.co = (-front * x * size, (z - mid[1]) * size, front * (y - mid[0]) * size)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-3)
+    if drop: bmesh.ops.delete(b, geom=[f for one in pieces(b) if drop(len(one), sum((f.calc_center_median() for f in one), Vector()) / len(one)) for f in one], context="FACES") # its own missiles
+    b.normal_update(); tree = BVHTree.FromBMesh(b)
+    def blocked(f, way): return tree.ray_cast(f.calc_center_median() + f.normal * way * 2e-3, f.normal * way)[0] is not None
+    bmesh.ops.reverse_faces(b, faces=[f for f in b.faces if KINDS[f.material_index] != "decal" and blocked(f, 1) and not blocked(f, -1)])
+    marks(b, wing, fin); save(b, name, sharp=sharp, outward=False)
+number = lambda o: int(o.data.materials[0].name.split("_")[1])
+def f35(): jet("low_poly_f-35_lightning_ii", "jet-f35", 1, 1.18, (-1.365, 1.25), lambda o: "steel" if o.name == "Object_104" else None if o.name in ("Object_57", "Object_60", "Object_63") else {0: "body", 8: "body", 6: "glass"}.get(number(o)), (3.5, 4.3), (1.25, 1.65), (0, 12, 36, 44), lambda o: number(o) == 10)
+def f2(): jet("low-poly_mitsubishi_f2", "jet-f2", 1, 3.25, (-.645, .8), lambda o: "steel" if o.name == "Object_24" else None if len(o.data.polygons) > 340 else {0: "body", 2: "glass", 7: "decal"}.get(number(o)), (3, 3.7), (1.4, 1.85))
+def typhoon2(): jet("lowpoly_eurofighter_typhoon_f2", "jet-typhoon-own", 1, .92, (-1.1, 1.4), lambda o: {"Object_83": "steel", "Object_91": "track"}.get(o.name) or {0: "body", 3: "body", 9: "body", 8: "body", 7: "steel", 13: "glass"}.get(number(o)), (3, 3.7), (1.5, 2), (0, 32), lambda o: o.name in ("Object_14", "Object_20"), ext="jpg", most=1024)
+def fa50(): jet("t_50_golden_eagle", "jet-fa50", -1, 3.6, (0, .12), lambda o: None if "Wheel" in o.name else {"Glass": "glass", "Glass_Border": "steel"}.get(o.data.materials[0].name, "body"), (2.6, 3.2), (1.55, 2.0), ext="jpg", most=1024)
+def a10(): jet("a-10_thunderbolt_ii", "jet-a10", 1, 185, (0, .036), lambda o: None if any(n in o.name for n in ("e355_", "e357_", "e358_", "e239_", "e240_", "e241_")) else {"blinn2": "body", "blinn1": "glass", "pasted__blinn1": "glass", "lambert1": "steel", "lambert3": "steel", "lambert5": "steel"}.get(o.data.materials[0].name), (4, 4.7), (1.3, 1.7), ext="jpg")
+def su57(): jet("low_poly_su-57", "jet-su57", 1, 2.28, (-1.08, 1.95), lambda o: None if 42 <= int(o.name.split("_")[1]) <= 73 else {0: "body", 1: "steel", 2: "glass", 4: "decal"}.get(number(o)), (3, 3.6), (.6, .95))
+def f15(): jet("mcdonnell_douglas_f-15_eagle", "jet-f15", 1, 2.06, (.725, .15), lambda o: {"Realistic": "body", "Cockpit": "glass"}.get(o.data.materials[0].name, "steel"), (2.7, 3.2), (1.05, 1.45), ext="jpg", most=1024, side=True, drop=lambda n, c: n < 140 and -3.8 < c.z < 1.3 and c.y < 0)
+def h6(): jet("xian_h-6_strategic_bomber", "bomber-h6", -1, .0034, (0, 45), lambda o: "body", (4.3, 5.1), (1.5, 1.95), ext="jpg", most=1024, dark=.2)
+
+def leclerc():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "amx-56_low_poly.glb"); spots, W, H = together(["amx56"], "tank-leclerc.jpg", 1024)
+    p = sorted_parts(lambda x, y, z: (x, z, -y), lambda name, mat, lo, hi: ({"Object_4": "hull", "Object_6": "turret", "Object_8": "gun"}[name], "body"), spots, W, H)
+    b = p["hull"]; side = lambda c: abs(c.x) > 1.02 # its tracks can't move, so they make room for the game's
+    slice_(b, (0, .8, 0), (0, 1, 0)); [slice_(b, (s * 1.02, 0, 0), (1, 0, 0), lambda c: c.y < .8) for s in (1, -1)]; remove(b, lambda c: side(c) and c.y < .8)
+    shape_tank(p, 1.07, .97, -.27, .9, 2.1, 1.92, -.15, 0, 5.3); save_parts(p, "tank-leclerc")
+def thin(b, most): # makes every loose piece with more than this many triangles simpler
+    for one in [q for q in pieces(b) if len(q) > most]:
+        q = bmesh.new(); q.loops.layers.uv.new("UVMap"); w, uv = q.loops.layers.uv.active, b.loops.layers.uv.active; new = {v: q.verts.new(v.co) for v in {v for f in one for v in f.verts}}
+        for f in one:
+            g = q.faces.new([new[v] for v in f.verts]); g.material_index = f.material_index
+            for a, c in zip(g.loops, f.loops): a[w].uv = c[uv].uv
+        m = bpy.data.meshes.new("thin"); q.to_mesh(m); o = bpy.data.objects.new("thin", m); bpy.context.scene.collection.objects.link(o)
+        for k in KINDS: m.materials.append(None)
+        d = o.modifiers.new("d", "DECIMATE"); d.ratio = most / len(one); m = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        kinds = {f.material_index for f in one}; at = len(b.faces); bmesh.ops.delete(b, geom=one, context="FACES"); before = set(b.faces); b.from_mesh(m)
+        if len(kinds) == 1:
+            for f in b.faces:
+                if f not in before: f.material_index = next(iter(kinds))
+        bpy.data.objects.remove(o)
+def small(lo, hi, most): return max(hi - lo) < most
+def challenger2():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "challenger_2_low-poly.glb"); spots, W, H = together([m.name for m in bpy.data.materials if m.name.startswith("Material")], "tank-challenger2.png")
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1]); c = (lo + hi) / 2
+        if n == 8 or small(lo, hi, .055) or hi.y > 1.2: return None # its tracks, tiny parts, and antennas
+        if abs(c.x) > .35 and hi.y > 1.0 or n == 21 and lo.y > .9: return None # poles on its roof
+        if n < 16:
+            if lo.x > .3 and hi.y < .27 and abs(c.z + .24) < .012 and abs(c.y - .145) < .012: return ("wheel", "body")
+            if abs(c.x) > .36 and hi.y < .4: return None
+            return ("hull", "steel" if n == 15 else "track" if n == 11 else "body")
+        return ("gun" if lo.x > -.2 and hi.x < .2 and hi.z > .79 else "turret", "glass" if n == 20 else "steel" if n in (19, 22) else "body")
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H); thin(p["wheel"], 90)
+    shape_tank(p, 3.03, 2.5, -.1, .4, 2.05, .73, .09, 0, 5.4)
+    rolls("challenger2", [(z, .145, .115) for z in (.675, .385, .095, -.24, -.545, -.865)] + [(1.0, .255, .105), (-1.13, .26, .09)], 3.03, 2.5, -.1); save_parts(p, "tank-challenger2")
+def hellcat():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_m18_hellcat.glb"); spots, W, H = together(["material_%d" % i for i in range(7)], "tank-hellcat.png")
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1].split(".")[0])
+        if n in (59, 69): return ("wheel", "body")
+        if n < 78 or n == 213: return None # its tracks, its other wheels, and its antenna
+        kind = "decal" if n > 223 else "steel" if mat in ("material_2", "material_3") else "body"
+        return ("gun" if n in (82, 84, 86, 88) else "turret" if 90 <= n <= 121 or 143 <= n < 146 or 155 <= n < 192 or n > 227 else "hull", kind)
+    p = sorted_parts(lambda x, y, z: (-(x + .155), z, y), sort, spots, W, H)
+    shape_tank(p, 1.53, 1.62, -.25, .63, 2.1, 1.22, -.4, 0, 5.2)
+    rolls("hellcat", [(z, .25, .25) for z in (.88, .31, -.25, -.83, -1.38)] + [(1.275, .31, .21), (-1.775, .315, .21)], 1.53, 1.62, -.25); save_parts(p, "tank-hellcat")
+def type90():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_type-90_kyu-maru.glb"); spots, W, H = together(["Main_Armour", "material_0", "Engine", "Tracks"], "tank-type90.jpg")
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1])
+        if n in (28, 30): return None # its tracks
+        if n == 27: return ("wheel", "body") if lo.x > .4 and hi.y < .3 and lo.z > .97 else None
+        return ("hull" if n > 20 else "gun" if n in (11, 13) else "turret", {"Material.001": "glass", "Optics": "glass", "Tracks": "track"}.get(mat, "body"))
+    p = sorted_parts(lambda x, y, z: (x, z - .2, -y), sort, spots, W, H)
+    shape_tank(p, 2.92, 2.4, .27, .45, 1.95, .72, .35, 0, 5.2)
+    rolls("type90", [(z, .155, .135) for z in (1.105, .75, .4, .115, -.27, -.605)] + [(1.485, .295, .13), (-.875, .295, .125)], 2.92, 2.4, .27); save_parts(p, "tank-type90")
+def vickers():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_vickers_mbt_mk7.glb"); spots, W, H = together(["material_%d" % i for i in range(7)], "tank-vickers.png"); a = math.atan(.785 / 3.54)
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1].split(".")[0])
+        if n in (50, 56): return ("wheel", "body")
+        if n < 88 or n in (115, 117): return None # its tracks, its other wheels, and its antennas
+        kind = "track" if n in (198, 200) else "glass" if n in (170, 172, 181, 183) else "steel" if mat in ("material_2", "material_0") else "body"
+        return ("gun" if 135 <= n <= 149 else "turret" if 89 <= n < 152 or n in (192, 219) else "hull", kind)
+    p = sorted_parts(lambda x, y, z: (-(x + 1.19), z + .06, y), sort, spots, W, H)
+    for part in ("turret", "gun"): # its turret is turned a little to the side
+        for v in p[part].verts: x, z = v.co.x, v.co.z - .715; v.co.x = x * math.cos(a) - z * math.sin(a); v.co.z = z * math.cos(a) + x * math.sin(a) + .715
+    shape_tank(p, .743, .8, .7, 1.06, 1.95, 2.13, .715, 0, 5.3)
+    rolls("medium", [(z, .455, .375) for z in (3.63, 2.75, 1.88, 1.0, .13, -.75, -1.62)] + [(4.46, .635, .28), (-2.6, .585, .31)], .743, .8, .7); save_parts(p, "tank-vickers")
+def su100():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "su-100.glb"); sheet = array("f", bytes(1024 * 1024 * 16)); spots = {"DefaultMaterial": put_picture(sheet, 1024, picture("DefaultMaterial"), (0, 0))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, 1024, 1024, "tank-su100.jpg")
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1]); c = (lo + hi) / 2
+        if n == 3 or n == 2 and small(lo, hi, .12): return None # its tracks and tiny parts
+        if n == 5: return ("wheel", "body") if lo.x > .7 and abs(c.z + 3.255) < .02 and hi.y - lo.y > .7 else None
+        return ("gun" if n == 4 else "hull", "body")
+    p = sorted_parts(lambda x, y, z: (-y, z + .06, -x), sort, spots, 1024, 1024); thin(p["wheel"], 150); thin(p["hull"], 330); thin(p["gun"], 400)
+    shape_tank(p, 1.21, 1.15, -3.31, 1.05, 2.05, 1.553, -3.31, 0, 6.7) # no turret, so the gun swings around the middle of the tank
+    rolls("su100", [(z, .505, .415) for z in (-1.51, -2.38, -3.255, -4.145, -5.005)] + [(-.76, .7, .24), (-5.78, .65, .32)], 1.21, 1.15, -3.31); save_parts(p, "tank-su100")
+def type99():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "type_99_mbt.glb"); BODY = next(m.name for m in bpy.data.materials if m.name.startswith("mat_0")); sheet = array("f", bytes(1024 * 1024 * 16)); spots = {BODY: put_picture(sheet, 1024, bpy.data.images["Image_0"], (0, 0))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, 1024, 1024, "tank-type99.jpg")
+    def sort(name, mat, lo, hi):
+        c = (lo + hi) / 2
+        if mat != BODY: return None # its tracks
+        if hi.y < .24 and abs(c.x) > .29:
+            return ("wheel", "body") if lo.x > .25 and lo.z > -.14 and lo.z < -.1 and hi.y - lo.y > .1 else None
+        return ("turret" if lo.y > .322 and lo.z > -.75 or hi.z > 1 else "hull", "body")
+    p = sorted_parts(lambda x, y, z: (-x, z + .31, y), sort, spots, 1024, 1024); b = p["turret"]; gun = p["gun"] = b.copy(); is_gun = lambda c: c.z > .2 and abs(c.x) < .06
+    remove(b, is_gun); remove(gun, lambda c: not is_gun(c)); thin(p["wheel"], 200)
+    shape_tank(p, 4.48, 4.1, -.2, .25, 1.75, .364, -.15, 0, 5.4)
+    rolls("type99", [(z, .095, .085) for z in (.4, .215, -.04, -.295, -.55, -.75)] + [(.56, .16, .06), (-.96, .16, .07)], 4.48, 4.1, -.2); save_parts(p, "tank-type99")
+def panzer():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "panzer_iv_medium_tank_-_toshueyi.glb"); W, H = 1024, 512; sheet = array("f", bytes(W * H * 16)); spot = put_picture(sheet, W, picture("Material_63"), (0, 0)); at = [0]
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, W, H, "tank-panzer.jpg"); one = Matrix.Identity(4)
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]: o.parent = None; o.matrix_world = one # the file stretches the tank to the side, but its own shape is straight
+    bpy.context.view_layer.update()
+    def sort(name, mat, lo, hi):
+        if name in ("Object_4", "Object_7"): return None # its tracks and end wheels, which the game makes and turns
+        if name == "Object_10" and hi.y < 1.1: return ("wheel", "body") if lo.x > .9 and lo.y < .1 and 1.4 < lo.z < 1.5 else None
+        return ({"Object_13": "gun", "Object_16": "gun", "Object_22": "hull"}.get(name, "turret"), "body")
+    p = sorted_parts(lambda x, y, z: ((x + 890.65) / 50, (117.9 - y) / 50, (927 - z) / 50), sort, {m.name: spot for m in bpy.data.materials}, W, H)
+    shape_tank(p, 1.41, 1.22, 0, 1.08, 2.4, 1.925, .1, 0, 5.3)
+    rolls("panzer", [(1.665 - .4615 * i, .29, .22) for i in range(8)] + [(2.155, .69, .3), (-2.17, .63, .27)], 1.41, 1.22, 0); save_parts(p, "tank-panzer")
+def type10():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_type_10.glb"); mats = ["material_%d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)]; spots, W, H = together(mats, "tank-type10.jpg"); a = math.atan(1.55 / 9.5); wheel = [o for o in bpy.context.scene.objects if o.name == "Object_55"]
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1].split(".")[0]); k = int(mat.split("_")[1])
+        if k == 1: return ("wheel", "body") if n == 121 else None
+        if k == 0 or n in (180, 184): return None # its tracks and antennas
+        if k in (4, 9, 10) or n in (132, 136): return ("hull", "glass" if k == 9 else "body")
+        return ("gun", "body") if k == 8 else ("turret", "steel" if k in (3, 7) else "body")
+    p = sorted_parts(lambda x, y, z: (-(x + 2.03), z + .5, y), sort, spots, W, H)
+    for part in ("turret", "gun"): # its turret is turned a little to the side
+        for v in p[part].verts: x, z = v.co.x, v.co.z + 4.8; v.co.x = x * math.cos(a) + z * math.sin(a); v.co.z = z * math.cos(a) - x * math.sin(a) - 4.8
+    shape_tank(p, .415, .36, -4.05, 1.65, 1.9, 3.95, -4.8, 0, 5.2)
+    rolls("type10", [(z, .845, .785) for z in (1.375, -1.375, -3.81, -5.94, -8.25)] + [(3.48, 1.05, .65), (-10.28, 1.285, .9)], .415, .36, -4.05); save_parts(p, "tank-type10")
+
+def t90():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "t90_low_poly.glb"); W, H = 2048, 1024; sheet = array("f", bytes(W * H * 16)); B = "TC01_T90_body_D_2022"
+    i = picture(B); px = array("f", bytes(1024 * 1024 * 16)); i.pixels.foreach_get(px) # paint over the white letters on its sides and front, with the paint next to them
+    for x0, y0, x1, y1, dx, dy in ((560, 4, 656, 62, -112, 0), (560, 254, 656, 312, -112, 0), (812, 832, 914, 900, 0, 78)):
+        for y in range(y0, y1):
+            for x in range(x0, x1): a, c = ((1023 - y) * 1024 + x) * 4, ((1023 - y - dy) * 1024 + x + dx) * 4; px[a:a + 4] = px[c:c + 4]
+    clean = bpy.data.images.new("clean", 1024, 1024); clean.pixels.foreach_set(px)
+    spots = {B: put_picture(sheet, W, clean, (0, 0)), "TC01_T90_Turret_d_2022": put_picture(sheet, W, picture("TC01_T90_Turret_d_2022"), (1024, 0)), "TC01_T90_caterpillar_D": put_picture(sheet, W, picture("TC01_T90_caterpillar_D"), (1024, 512)), "TC01_T90_Turret_D": put_picture(sheet, W, picture("TC01_T90_Turret_D"), (1536, 512), (512, 256))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, W, H, "tank-t90.jpg")
+    def sort(name, mat, lo, hi):
+        if mat == "armorcage_d": return None # the cage on its roof
+        if mat == "TC01_T90_caterpillar_D": return ("wheel", "body") if lo.x > 1.2 and abs(lo.z - 0.01) < .05 and hi.y - lo.y > .9 and hi.z - lo.z < 1.1 else None
+        if mat == B: return ("hull", "body")
+        if mat == "TC01_T90_Turret_D": return ("turret", "steel") # roof machine gun
+        c = (lo + hi) / 2
+        if hi.y > 3.6 or (lo.y > 2.95): return None # thin antennas and wires, which the game adds itself
+        return ("gun", "body") if hi.z > 1.9 and abs(c.x) < .3 and lo.y > 1.7 else ("turret", "body")
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H)
+    shape_tank(p, .86, .9, -.13, 1.04, 2.1, 1.96, -.1, 0, 5.4, tilt=math.atan(.13), gun_at=1.2)
+    rolls("t90", [(z, .555, .485) for z in (2.5, 1.5, .5, -.5, -1.5, -2.5)] + [(3.31, .92, .34), (-3.3, .96, .37)], .86, .9, -.13); save_parts(p, "tank-t90")
+
+def abrams():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_abrams_free_model.glb"); sheet = array("f", bytes(1024 * 1024 * 16)); spots = {"Abrams": put_picture(sheet, 1024, picture("Abrams"), (0, 0))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, 1024, 1024, "tank-abrams.jpg")
+    def sort(name, mat, lo, hi):
+        if "Rollers3L" in name and "Little" not in name: return ("wheel", "body")
+        if "Hull" in name: return ("hull", "body")
+        if "Tower" not in name or hi.y > 3.2: return None # its tracks, its other wheels, and its antennas
+        return ("gun", "body") if hi.z > 4.3 else ("turret", "body")
+    p = sorted_parts(lambda x, y, z: (y, z, x), sort, spots, 1024, 1024)
+    shape_tank(p, .92, .88, 1.755, .91, 2.05, 1.935, 1.6, 0, 5.3)
+    rolls("abrams", [(z, .485, .427) for z in (4.15, 3.275, 2.405, 1.485, .545, -.375)] + [(4.92, .845, .363), (-1.335, .84, .38)], .92, .88, 1.755); save_parts(p, "tank-abrams")
+
+def sherman():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "m4_sherman_tank_low_poly.glb"); found = [0]
+    def sort(name, mat, lo, hi):
+        kind = {"white_glass": "glass", "metal_black_gun": "steel", "lighter_dark": "steel", "darker": "track"}.get(mat, "body")
+        if name.startswith(("Plane", "Cylinder")): return None # its tracks and end wheels, which the game makes and turns
+        if name.startswith("suspention"):
+            if mat != "darker": return ("hull", "steel")
+            if lo.x < 0 or found[0]: return None
+            found[0] = 1; return ("wheel", "track")
+        if name.startswith(("hull", "30 cal hull", "Cube", "hatch", "360 periscope .0")): return ("hull", kind)
+        return ("gun" if name.startswith(("manlet", "cannon", "30 cal turrent")) else "turret", kind)
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort)
+    shape_tank(p, 1.42, 1.13, -.015, 1.0, 2.4, 2.105, -.06, 0, 5)
+    rolls("sherman", [(z, .33, .24) for z in (1.945, 1.115, .57, -.26, -.86, -1.685)] + [(2.395, .725, .265), (-2.35, .685, .265)], 1.42, 1.13, -.015); save_parts(p, "tank-sherman")
+
+def battleship():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "../naval/dunkerque_fast_battleship.glb"); M = "Dunkerque_Mat"; i = picture(M); sheet = array("f", bytes(1024 * 1024 * 16)); spots = {M: put_picture(sheet, 1024, i, (0, 0))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, 1024, 1024, "ship-dunkerque.jpg")
+    def sort(name, mat, lo, hi):
+        if name.startswith("Dunkerque_Turret_"): return ("turret", "body")
+        if name.startswith("Dunkerque_Main_13in_") and lo.z > 2: return ("gun", "steel")
+        if name.startswith(("Dunkerque_Turret1", "Dunkerque_Main")): return None # the game puts the same turret in every place
+        if lo.z < -2.7 and abs((lo.x + hi.x) / 2) < .25 and hi.z > -3.5 and "Secondary" in name: return None # makes room for a big turret at the back
+        return ("hull", "body")
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, 1024, 1024)
+    for part, b in p.items():
+        uv = b.loops.layers.uv.active
+        for f in b.faces: # wooden decks and dark parts, by the color in the picture
+            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) for a in (0, 1)]; k = (int(u[1] * 1023) * 1024 + int(u[0] * 1023)) * 4; r, g, c = sheet[k:k + 3]
+            if part == "hull": f.material_index = KINDS.index("wood" if r > c * 1.25 and r > .2 else "track" if max(r, g, c) < .1 else "body")
+        for v in b.verts:
+            x, y, z = v.co; v.co = (x * 11, y * 14, z * 10) if part == "hull" else (x * 11, (y - .505) * 14, (z - 2.615) * 10) if part == "turret" else ((x - .145) * 11, (y - .485) * 11, (z - 2.85) * 14)
+    save_parts(p, "ship-dunkerque")
+
+import sys
+# ---------------- Built from scratch: no download ----------------
+def kit(): # tools for building a tank from sloped plates with rounded edges. Everything is in the game's meters, and the turret and gun are measured from where the turret turns.
+    fresh(); P = {k: bmesh.new() for k in ("hull", "turret", "gun", "wheel")}
+    for b in P.values(): b.loops.layers.uv.new("UVMap")
+    def add(part, rings, kind="body", bevel=0.0, caps=(True, True), move=None):
+        q = bmesh.new(); R = [[q.verts.new(p) for p in r] for r in rings]; n = len(R[0])
+        for r, s in zip(R, R[1:]):
+            for i in range(n):
+                try: q.faces.new((r[i], r[(i + 1) % n], s[(i + 1) % n], s[i]))
+                except ValueError: pass
+        for r, on in ((R[0], caps[0]), (R[-1], caps[1])):
+            if on: q.faces.new(r)
+        bmesh.ops.recalc_face_normals(q, faces=q.faces)
+        if bevel:
+            e = [e for e in q.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .3]; bmesh.ops.bevel(q, geom=e, offset=bevel, segments=1, profile=.5, affect="EDGES", clamp_overlap=True)
+        if move: bmesh.ops.transform(q, matrix=move, verts=q.verts)
+        for f in q.faces: f.material_index = KINDS.index(kind)
+        m = bpy.data.meshes.new("t"); q.to_mesh(m); old = set(P[part].faces); P[part].from_mesh(m)
+        for f in P[part].faces:
+            if f not in old: f.material_index = KINDS.index(kind)
+    both = lambda pts: [(x, a) for x, a in pts] + [(-x, a) for x, a in reversed(pts)]
+    def side(part, x0, x1, pts, kind="body", bevel=.03, inn=0): add(part, [[(x0, y, z) for z, y in pts], [(x1, y, z) for z, y in pts]], kind, bevel) # a shape seen from the side
+    def along(part, rows, kind="body", bevel=.03): add(part, [[(x, y, z) for x, y in both(h)] for z, h in rows], kind, bevel) # shapes seen from the front, one after another. rows: (forward, half of the points)
+    def stack(part, rows, kind="body", bevel=.03): add(part, [[(x, y, z) for x, z in both(h)] for y, h in rows], kind, bevel) # shapes seen from above, on top of each other
+    def tube(part, path, at=(0, 0, 0), way="z", kind="body", n=16, caps=(True, True)): # path: (how far, how thick)
+        turn = {"z": lambda a, b, t: (a, b, t), "y": lambda a, b, t: (a, t, b), "x": lambda a, b, t: (t, a, b)}[way]
+        add(part, [[tuple(p + q for p, q in zip(at, turn(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), t))) for i in range(n)] for t, r in path], kind, 0, caps)
+    def box(part, size, at, kind="body", bevel=.02, turn=(0, 0, 0)):
+        w, h, l = [s / 2 for s in size]; m = Matrix.Translation(at) @ Matrix.Rotation(turn[1], 4, "Y") @ Matrix.Rotation(turn[0], 4, "X") @ Matrix.Rotation(turn[2], 4, "Z")
+        add(part, [[(-w, -h, z), (w, -h, z), (w, h, z), (-w, h, z)] for z in (-l, l)], kind, bevel, move=m)
+    def pair(f): f(1); f(-1)
+    def barrel(path, end, hole=.075): # a gun with a real hole in the end
+        tube("gun", path + [(end, path[-1][1])], n=16, caps=(True, False)); r = path[-1][1]; tube("gun", [(end, r), (end, hole), (end - .3, hole)], kind="track", n=16, caps=(False, True))
+    def hatch(part, x, y, z, r=.3): tube(part, [(0, r), (.05, r), (.08, r * .85)], (x, y, z), "y", n=16); box(part, (.1, .05, .1), (x, y + .09, z - r * .6), bevel=0)
+    def smg(part, x, y, z): # the roof machine gun
+        box(part, (.1, .12, .5), (x, y + .16, z), "steel", 0); tube(part, [(.2, .03), (1.0, .03)], (x, y + .18, z), kind="steel", n=6); tube(part, [(0, .05), (.12, .04)], (x, y, z), "y", "steel", 8); box(part, (.12, .14, .2), (x + .12, y + .15, z), "steel", 0)
+    def smoke(part, x, y, z, s, n=4): # smoke launchers
+        for i in range(n): tube(part, [(0, .055), (.26, .055)], (x + s * (i % 2) * .13, y + (i // 2) * .14, z - (i % 2) * .05), kind="steel", n=8)
+    def grille(z0, z1, half, y, n):
+        box("hull", (half * 2 + .08, .03, abs(z1 - z0) + .08), (0, y, (z0 + z1) / 2), "track", 0)
+        for i in range(n): box("hull", (half * 2, .045, .05), (0, y + .015, z0 + (z1 - z0) * (i + .5) / n), "body", 0)
+        box("hull", (.06, .06, abs(z1 - z0) + .08), (0, y + .015, (z0 + z1) / 2), "body", 0)
+    def wheel(holes=6): # one meter in radius, the game makes it any size
+        w = .15; tube("wheel", [(-w, .0001), (-w, .3), (-w * .5, .42), (-w * .5, .72), (-w, .8), (-w, .98), (-w * .8, 1), (w * .8, 1), (w, .98), (w, .8), (w * .5, .72), (w * .5, .42), (w, .3), (w * 1.25, .26), (w * 1.25, .0001)], way="x", n=20, caps=(False, False))
+        for i in range(holes): a = 2 * math.pi * i / holes; box("wheel", (w * 2.1, .1, .3), (0, math.sin(a) * .56, math.cos(a) * .56), "body", 0, (-a, 0, 0))
+    def modern(f, r, deck, slope, skirt=True, low=.44): # a modern tank's hull. f, r: how far it goes to the front and back. slope: how long the front plate is
+        side("hull", -1.86, 1.86, [(f, 1.2), (f - .06, 1.27), (f - slope, deck), (r + .1, deck), (r, deck - .06), (r + .06, 1.18), (f - .3, 1.18)])
+        side("hull", -1.08, 1.08, [(f - .03, 1.22), (f - .12, 1.05), (f - .75, .5), (f - 1.1, low), (r + .9, low), (r + .15, .8), (r + .02, 1.3)])
+        for s in (1, -1):
+            if skirt:
+                n = 6; a, z = f - .62, r + .42; step = (a - z) / n
+                for i in range(n): side("hull", s * 1.83, s * 1.89, [(a - i * step - .015, .74 + (.18 if i == 0 else 0)), (a - i * step - .015, 1.36), (a - (i + 1) * step + .015, 1.36), (a - (i + 1) * step + .015, .74 + (.12 if i == n - 1 else 0))], bevel=.012)
+            box("hull", (.7, .03, .34), (s * 1.5, 1.12, f + .02), "track", 0, (.9, 0, 0)); box("hull", (.7, .4, .03), (s * 1.5, 1.0, r - .02), "track", 0) # mud flaps
+            box("hull", (.26, .15, .1), (s * 1.28, 1.37, f - .3), "steel", .01); box("hull", (.2, .1, .02), (s * 1.28, 1.37, f - .245), "glass", 0) # lights
+            tube("hull", [(0, .05), (.14, .05)], (s * .7, .98, f - .14), kind="steel", n=8); tube("hull", [(-.1, .05), (0, .05)], (s * .7, .95, r + .08), kind="steel", n=8)
+            box("hull", (.34, .13, .9), (s * 1.62, deck + .06, r + 1.3)) # boxes for tools
+        hatch("hull", .0, deck - .12 * (slope > 1.7), f - slope + .12, .27)
+    return P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern
+def dress(K, front, back, turret=True, skirt=True, roll=(-.7, .7), cans=-1.3, cable=(1.9, -1.5), tools=1.2): # real parts that make a tank look used: bolts, cables, tools, handles, bags. Each one is set down on the surface. front, back: how far the hull goes
+    P, add, side, along, stack, tube, box, *_ = K; tree = {k: BVHTree.FromBMesh(b) for k, b in P.items() if b.faces}; top = "turret" if turret else "hull"
+    def drop(part, x, z): h = tree[part].ray_cast(Vector((x, 6, z)), Vector((0, -1, 0))); return (h[0].y, h[1]) if h[0] else (None, None)
+    def beside(part, s, y, z): h = tree[part].ray_cast(Vector((s * 6, y, z)), Vector((-s, 0, 0))); return s * h[0].x if h[0] else None
+    def rod(part, pts, r, kind="steel", n=5):
+        for a, b in zip(pts, pts[1:]):
+            a, b = Vector(a), Vector(b); d = (b - a).normalized(); u = d.orthogonal().normalized(); v = d.cross(u); ring = lambda c: [tuple(c + (u * math.cos(t) + v * math.sin(t)) * r) for t in [2 * math.pi * i / n for i in range(n)]]
+            add(part, [ring(a - d * r * .4), ring(b + d * r * .4)], kind, 0, (a == Vector(pts[0]), b == Vector(pts[-1])))
+    def bolt(part, x, z, r=.028):
+        y, n = drop(part, x, z)
+        if y is not None and n.y > .3: tube(part, [(0, r), (.028, r * .8)], (x, y, z), "y", "body", 6, (False, True))
+    for s in (1, -1):
+        for i in range(13): bolt("hull", s * 1.78, front - .9 - i * (front - back - 1.6) / 12) # along the edges of the hull
+        for i in range(5): bolt("hull", s * (.2 + i * .3), front - .35); bolt("hull", s * (.2 + i * .3), back + .16)
+        if skirt: # bolts and a strip on the side armor
+            for i in range(18):
+                z = front - .85 - i * (front - back - 1.4) / 17
+                for y in (.86, 1.28):
+                    x = beside("hull", s, y, z)
+                    if x and x > 1.7: tube("hull", [(0, .024), (s * .022, .018)], (s * x, y, z), "x", "body", 6, (False, True))
+        pts = [] # a steel cable for towing, along the top
+        for i in range(11):
+            z = cable[0] + (cable[1] - cable[0]) * i / 10; x = s * (1.66 + .035 * math.sin(i * 1.7)); y, n = drop("hull", x, z); pts.append((x, (y if y is not None else 1.4) + .03, z))
+        rod("hull", pts, .024)
+        for q in (pts[0], pts[-1]): tube("hull", [(-.03, .075), (.03, .075)], q, "y", "steel", 10)
+        for z, w in ((front - .02, .13), (back - .02, .13)): rod("hull", [(s * .95 - .07, .86, z), (s * .95 - .07, .82, z + (.16 if z > 0 else -.16)), (s * .95 + .07, .82, z + (.16 if z > 0 else -.16)), (s * .95 + .07, .86, z)], .026) # hooks
+        box("hull", (.2, .1, .06), (s * 1.45, 1.26, back - .02), "steel", .01); rod("hull", [(s * 1.12, 1.3, front - .28), (s * 1.12, 1.5, front - .22), (s * 1.44, 1.5, front - .22), (s * 1.44, 1.3, front - .28)], .014) # back lights, and guards for the front ones
+    # Tools: a shovel, an axe, and a crowbar
+    for x, z, long, what in ((-1.42, tools, 1.0, "shovel"), (-1.27, tools - .1, .8, "axe"), (1.42, tools, 1.2, "bar")):
+        y = max([q for q in (drop("hull", x, z + d)[0] for d in (-long / 2, 0, long / 2)) if q is not None] or [1.45]) + .035
+        rod("hull", [(x, y, z - long / 2), (x, y, z + long / 2)], .02, "steel" if what == "bar" else "wood", 6)
+        if what == "shovel": box("hull", (.19, .025, .27), (x, y, z + long / 2 + .1), "steel", .01); rod("hull", [(x - .06, y, z - long / 2), (x + .06, y, z - long / 2)], .018, "wood")
+        if what == "axe": box("hull", (.2, .03, .1), (x + .04, y, z + long / 2 - .04), "steel", .008)
+        for d in (-.28, .28): box("hull", (.09, .05, .04), (x, y, z + d * long), "steel", 0)
+    if turret:
+        for s in (1, -1):
+            for z in (.35, -1.25): # hooks for lifting the turret, and handles on its sides
+                y, n = drop("turret", s * .95, z)
+                if y is not None and n.y > .3: rod("turret", [(s * .95, y - .01, z - .07), (s * .95, y + .09, z - .05), (s * .95, y + .09, z + .05), (s * .95, y - .01, z + .07)], .017)
+            q = [(z, beside("turret", s, .16, z)) for z in (-.35, -1.05)]
+            if all(x for _, x in q): (z0, x0), (z1, x1) = q; rod("turret", [(s * (x0 - .02), .16, z0), (s * (x0 + .07), .16, z0), (s * (x1 + .07), .16, z1), (s * (x1 - .02), .16, z1)], .015)
+            for i in range(2): # cans for water and fuel
+                z = cans - i * .22; x = beside("turret", s, -.06, z)
+                if x: box("turret", (.17, .42, .19), (s * (x + .08), -.06, z), "body", .025); rod("turret", [(s * (x + .08), .14, z - .05), (s * (x + .08), .19, z - .04), (s * (x + .08), .19, z + .04), (s * (x + .08), .14, z + .05)], .012)
+        for i in range(12): # bolts around the roof
+            a = 2 * math.pi * i / 12; bolt("turret", math.sin(a) * .82, -.45 + math.cos(a) * .8)
+        for x in (-.25, .28): y, n = drop("turret", x, .3); y is not None and n.y > .3 and box("turret", (.17, .1, .13), (x, y + .04, .3), "body", .015)
+        x = .95; y, n = drop("turret", x, -.55) # box of bullets
+        if y is not None: box("turret", (.16, .2, .32), (x, y + .1, -.55), "steel", .015)
+    # Rolled-up covers with straps at the back
+    zs = [h[0].z for x in roll for h in [tree[top].ray_cast(Vector((x, .05 if turret else 1.95, -8)), Vector((0, 0, 1)))] if h[0]]
+    if zs:
+        z, y = min(zs) - .13, (.17 if turret else 1.86); a, b = roll; m = (a + b) / 2; g = .05
+        for lo, hi, dy, r in ((a, m - g, 0, .15), (m + g, b, .02, .135)):
+            tube(top, [(lo, r * .7), (lo + .03, r), (hi - .03, r), (hi, r * .7)], (0, y + dy, z), "x", "wood", 12)
+            for f in (.25, .75): c = lo + (hi - lo) * f; tube(top, [(c - .02, r + .01), (c + .02, r + .01)], (0, y + dy, z), "x", "track", 12, (False, False))
+    if "gun" in tree: # straps on the gun, and the small mirror at its end
+        end = max(v.co.z for v in P["gun"].verts)
+        for z in [2.0 + i * .42 for i in range(int((end - 2.6) / .42))]:
+            h = tree["gun"].ray_cast(Vector((0, 3, z)), Vector((0, -1, 0)))
+            if h[0]: r = h[0].y; tube("gun", [(z - .014, r + .001), (z - .012, r + .009), (z + .012, r + .009), (z + .014, r + .001)], n=12, caps=(False, False))
+        h = tree["gun"].ray_cast(Vector((0, 3, end - .16)), Vector((0, -1, 0)))
+        if h[0] and turret: box("gun", (.07, .06, .1), (0, h[0].y + .025, end - .16), "steel", .01)
+
+def done(P, name, look=None): thin(P["wheel"], 220); save_parts({k: b for k, b in P.items() if b.faces}, name, 32, look)
+
+def k2():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(); modern(3.65, -3.5, 1.5, 2.3)
+    grille(-1.75, -2.35, .95, 1.51, 6); grille(-2.55, -3.25, .95, 1.51, 7)
+    # An arrow-shaped turret with a long back
+    stack("turret", [(-.52, [(.3, 1.35), (1.0, .95), (1.36, .1), (1.36, -1.5), (1.15, -1.95)]), (-.1, [(.34, 2.05), (1.12, 1.35), (1.56, .3), (1.56, -1.9), (1.3, -2.55)]), (.1, [(.34, 1.95), (1.1, 1.3), (1.52, .25), (1.52, -1.9), (1.28, -2.55)]), (.45, [(.36, .95), (.98, .75), (1.26, .05), (1.28, -1.85), (1.15, -2.45)])], bevel=.035)
+    for s in (1, -1):
+        box("turret", (.07, .44, 1.95), (s * 1.53, -.02, -.9), bevel=.02) # armor on its sides
+        smoke("turret", s * 1.4, .12, .3, -s, 4); box("turret", (.4, .28, .5), (s * .95, .0, -2.6), bevel=.03)
+    hatch("turret", -.55, .45, -.35, .32); hatch("turret", .6, .45, -.35, .3); smg("turret", .6, .5, -.1)
+    box("turret", (.5, .32, .55), (.62, .55, .45)); box("turret", (.36, .2, .02), (.62, .57, .735), "glass", 0) # gunner's sight
+    tube("turret", [(.42, .2), (.55, .2), (.58, .16), (.72, .16), (.74, .2), (1.0, .2), (1.03, .15)], (-.6, 0, .35), "y"); box("turret", (.2, .14, .02), (-.6, .87, .55), "glass", 0)
+    tube("turret", [(.44, .03), (.95, .03)], (.0, 0, -2.0), "y", "steel", 8); box("turret", (.16, .1, .16), (0, 1.0, -2.0), "steel", 0)
+    box("gun", (.66, .46, .75), (0, 0, 1.6), bevel=.07)
+    barrel([(1.8, .19), (2.05, .19), (2.12, .135), (3.1, .135), (3.13, .175), (3.75, .175), (3.78, .125), (5.0, .115), (5.02, .135)], 5.4); dress(K, 3.65, -3.5, cans=-2.1); done(P, "tank-k2", dict(base="4c5738", spots=("594330", "22241e"), seed=21))
+def type96():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(5); modern(3.4, -3.25, 1.48, 1.9)
+    grille(-1.6, -2.3, .9, 1.49, 7); grille(-2.45, -3.05, .9, 1.49, 6)
+    for i in range(4): # armor blocks on the front plate
+        for x in (-.9, -.3, .3, .9): box("hull", (.55, .06, .34), (x, 1.33 + i * .042, 3.02 - i * .37), bevel=.012, turn=(.11, 0, 0))
+    # A low turret, with wedges of extra armor on each side of the gun
+    stack("turret", [(-.5, [(.35, 1.05), (.95, .7), (1.2, 0), (1.1, -.85), (.65, -1.3)]), (-.1, [(.4, 1.3), (1.1, .85), (1.38, 0), (1.25, -1.0), (.75, -1.5)]), (.22, [(.4, 1.0), (.98, .65), (1.2, -.05), (1.08, -.92), (.68, -1.38)]), (.4, [(.35, .55), (.75, .38), (.9, -.1), (.8, -.75), (.5, -1.1)])], bevel=.045)
+    for s in (1, -1):
+        add("turret", [[(s * .3, y, z) for y, z in ((-.36, 1.3), (-.05, 1.95), (.2, 1.3), (.0, 1.0))], [(s * 1.28, y, z) for y, z in ((-.36, .75), (-.05, 1.2), (.2, .68), (.0, .4))]], bevel=.03)
+        for i in range(3): box("turret", (.07, .32, .42), (s * (1.4 - i * .05), .0, .1 - i * .45), bevel=.015, turn=(0, -s * .12, 0))
+        smoke("turret", s * 1.2, -.02, .42, -s, 4)
+        for y in (-.25, -.08, .09): tube("turret", [(-1.95, .022), (-.75, .022)], (s * 1.3, y, 0), kind="steel", n=6) # the rack around the back
+        for z in (-1.0, -1.5, -1.95): tube("turret", [(-.27, .022), (.11, .022)], (s * 1.3, 0, z), "y", "steel", 6)
+    for y in (-.25, -.08, .09): tube("turret", [(-1.3, .022), (1.3, .022)], (0, y, -1.95), "x", "steel", 6)
+    box("turret", (1.7, .26, .36), (0, -.1, -1.68), bevel=.03)
+    hatch("turret", -.45, .38, -.25, .3); tube("turret", [(.3, .36), (.5, .34), (.56, .28)], (.45, 0, -.3), "y"); smg("turret", .45, .54, -.1); box("turret", (.36, .24, .4), (-.5, .42, .35)); box("turret", (.26, .14, .02), (-.5, .44, .56), "glass", 0)
+    for x in (-.78, .78): # fuel barrels on the back
+        tube("hull", [(-.62, .24), (-.6, .28), (-.22, .28), (-.2, .295), (-.16, .295), (-.14, .28), (.14, .28), (.16, .295), (.2, .295), (.22, .28), (.6, .28), (.62, .24)], (x, 1.62, -3.42), "x")
+    box("gun", (.46, .4, .6), (0, 0, 1.35), bevel=.08)
+    barrel([(1.5, .16), (1.7, .16), (1.72, .12), (2.9, .12), (2.94, .18), (3.55, .18), (3.6, .115), (5.0, .105)], 5.3); dress(K, 3.4, -3.25, cans=-.75, tools=.6); done(P, "tank-type96", dict(base="5f6b42", spots=("8b7c50", "2c3426"), seed=34))
+def challenger1():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "challenger_1_main_battle_tank.glb"); size = lambda lo, hi: max(hi - lo)
+    kinds = {"Hull_84": ("hull", "body"), "ERA_14": ("hull", "body"), "SideSkirts_294": ("hull", "body"), "Turret_615": ("turret", "body"), "Gear_535": ("turret", "body"), "Glass_536": ("turret", "steel"), "Glass_616": ("hull", "glass"), "Cannon_715": ("gun", "body"), "Wheels_37": ("wheel", "body")}
+    spots, W, H = together(sorted(kinds), "tank-challenger1.jpg", 508); least = {"Hull_84": 11, "ERA_14": 6, "Turret_615": 9, "SideSkirts_294": 5, "Gear_535": 5, "Glass_536": 5}
+    def sort(name, mat, lo, hi): # leaves out its tracks, antennas, and tiny parts
+        if mat not in kinds or lo.y < -3 or size(lo, hi) < least.get(mat, 0): return None
+        if mat == "Wheels_37": return ("wheel", "body") if lo.x > 41 and 1.9 < lo.z < 2.1 and hi.y - lo.y > 30 else None
+        if mat == "Glass_616" and lo.y > 60: return ("turret", "glass")
+        return kinds[mat]
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H); thin(p["hull"], 80); thin(p["turret"], 90); thin(p["gun"], 320); thin(p["wheel"], 220)
+    shape_tank(p, .0245, .0235, -43, 45, 2.05, 73.4, -30, 0, 5.4)
+    rolls("challenger1", [(z, 19, 16) for z in (53.4, 17.95, -15.35, -55.35, -88.9, -128.6)] + [(88, 29.5, 11.5), (-158, 29.5, 13.5)], .0245, .0235, -43); save_parts(p, "tank-challenger1")
+def amx30():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(5); modern(3.35, -3.3, 1.5, 1.55, skirt=False)
+    grille(-1.55, -2.2, 1.0, 1.51, 7); grille(-2.35, -3.1, 1.0, 1.51, 8)
+    for s in (1, -1):
+        box("hull", (.05, .16, 5.8), (s * 1.85, 1.24, 0), bevel=.012)
+        for z in (1.6, .5, -.6): box("hull", (.4, .2, .8), (s * 1.6, 1.58, z - .4), bevel=.04)
+    # A round, smooth turret like a turtle shell
+    def egg(y, w, front, back, n=28): # a smooth shape seen from above
+        r = []
+        for i in range(n):
+            a = 2 * math.pi * (i + .5) / n; c, s = math.sin(a), math.cos(a); l = front if s > 0 else back; r.append((w * math.copysign(abs(c) ** .92, c), y, math.copysign(abs(s) ** .92, s) * l))
+        return r
+    add("turret", [egg(*q) for q in ((-.52, 1.08, 1.12, 1.3), (-.35, 1.3, 1.42, 1.62), (-.12, 1.38, 1.6, 1.78), (.1, 1.28, 1.38, 1.66), (.28, 1.05, .98, 1.38), (.4, .74, .55, .95), (.44, .5, .3, .6))])
+    tube("turret", [(.32, .44), (.52, .44), (.6, .38), (.78, .34), (.84, .22)], (.42, 0, -.25), "y", n=20); smg("turret", .42, .82, -.05); hatch("turret", -.45, .4, -.3, .28)
+    for i in range(7): a = -1.4 + i * .47; box("turret", (.13, .1, .04), (.42 + math.sin(a) * .41, .57, -.25 + math.cos(a) * .41), "glass", 0, (0, a, 0))
+    box("turret", (.46, .4, .3), (-.86, .12, 1.12), bevel=.04); box("turret", (.36, .3, .02), (-.86, .12, 1.28), "glass", 0) # searchlight
+    box("turret", (1.8, .34, .4), (0, -.1, -1.75), bevel=.05)
+    for s in (1, -1): smoke("turret", s * 1.25, -.05, .55, -s, 2); box("turret", (.24, .3, .9), (s * 1.32, -.12, -.75), bevel=.04)
+    tube("gun", [(1.1, .34), (1.45, .33), (1.75, .24), (1.85, .16)], n=20)
+    barrel([(1.8, .13), (2.6, .13), (2.62, .118), (4.0, .11), (4.02, .125), (4.08, .125), (4.1, .105)], 5.3); dress(K, 3.35, -3.3, skirt=False, cans=-1.2, tools=-1.0); done(P, "tank-amx30", dict(base="525d3c", spots=("4e3c2b", "232420"), seed=47))
+def jagdpanther():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(8)
+    side("hull", -1.12, 1.12, [(3.25, 1.2), (2.65, .55), (2.3, .46), (-2.7, .46), (-3.1, .9), (-3.25, 1.4), (2.9, 1.4)])
+    # The front plate goes up to the roof in one long slope
+    along("hull", [(3.3, [(1.66, 1.12), (1.68, 1.18), (1.62, 1.24)]), (1.0, [(1.74, 1.18), (1.8, 1.32), (1.22, 2.68)]), (-1.25, [(1.74, 1.18), (1.8, 1.32), (1.22, 2.68)]), (-1.75, [(1.74, 1.18), (1.8, 1.32), (1.62, 1.78)]), (-3.15, [(1.74, 1.18), (1.78, 1.3), (1.6, 1.7)]), (-3.35, [(1.6, 1.2), (1.62, 1.28), (1.5, 1.4)])], bevel=.07)
+    grille(-2.0, -3.0, .55, 1.76, 9)
+    for s in (1, -1):
+        tube("hull", [(0, .3), (.05, .3), (.07, .24)], (s * 1.05, 1.73, -2.45), "y"); tube("hull", [(0, .1), (.95, .09)], (s * .35, 1.25, -3.42), "y", "steel", 12)
+        for i in range(5): side("hull", s * 1.86, s * 1.9, [(2.35 - i * .95, .92), (2.35 - i * .95, 1.34), (1.43 - i * .95, 1.34), (1.43 - i * .95, .92)], bevel=.01) # thin side armor
+        box("hull", (.62, .04, 5.9), (s * 1.55, 1.2, 0), bevel=0); box("hull", (.6, .03, .5), (s * 1.52, 1.12, 3.2), bevel=0, turn=(.5, 0, 0))
+        box("hull", (.35, .34, .5), (s * .95, 1.25, -3.5), bevel=.04)
+        for i in range(4): tube("hull", [(-.05, .12), (-.05, .4), (0, .43), (.05, .43)], (s * 1.2, .5, 1.45 - i * 1.17), "x", "steel", 16) # the inner row of wheels
+    tube("hull", [(0, .62), (.1, .6)], (0, 1.98, 1.95), n=20); tube("hull", [(0, .2), (.16, .16)], (.95, 1.72, 2.4), n=14); tube("hull", [(.1, .035), (.5, .03)], (.95, 1.74, 2.4), kind="steel", n=8) # ring around the gun, and the front machine gun
+    box("hull", (.36, .1, .06), (-.85, 2.02, 2.06), "glass", 0, (-.6, 0, 0)); hatch("hull", .55, 2.68, -.7, .32); hatch("hull", -.55, 2.68, -.2, .3); box("hull", (.2, .16, .2), (-.6, 2.74, .55)); tube("hull", [(0, .06), (.35, .05)], (.5, 2.66, .45), "y", "steel", 10)
+    box("hull", (.5, .5, .06), (0, 2.25, -1.55), bevel=.03, turn=(-.5, 0, 0)); tube("hull", [(-2.6, .06), (.2, .06)], (1.86, 1.52, -.2), kind="steel", n=8)
+    for i in range(8): a = 2 * math.pi * i / 8; tube("hull", [(.08, .05), (.15, .045)], (math.cos(a) * .53, 1.98 + math.sin(a) * .53, 1.95), n=8) # bolts around the gun
+    slope = lambda z: 2.68 - (z - 1.0) * .626 # how high the front plate is
+    for x in (-1.0, -.72, .72): box("hull", (.24, .06, .3), (x, slope(2.75) + .03, 2.75), "track", .015, (.56, 0, 0)) # spare track pieces
+    for s in (1, -1):
+        for i in range(4): box("hull", (.07, .3, .3), (s * 1.6, 1.95, -.05 - i * .33), "track", .015, (0, 0, s * .4)) # more of them on the sides
+        tube("hull", [(-1.5, .09), (.55, .09)], (s * 1.74, 1.42, -1.5), n=10); box("hull", (.3, .2, .75), (s * 1.6, 1.44, 1.45), bevel=.04); tube("hull", [(-2.9, .025), (2.2, .025)], (s * 1.84, 1.36, 0), kind="steel", n=6)
+        tube("hull", [(0, .07), (.12, .1), (.13, .08)], (s * 1.45, 1.36, 2.55), kind="steel", n=12); tube("hull", [(2.75, .035), (2.8, .04)], (s * .9, 0, -1.0), "y", "steel", 8)
+        box("hull", (.1, .16, .2), (s * 1.25, .95, 3.12), "steel", .02); tube("hull", [(-.04, .3), (.1, .3), (.14, .2)], (s * 1.05, 1.76, -2.45), "y", "track", 18)
+    tube("hull", [(2.66, .2), (2.76, .2), (2.82, .12)], (.05, 0, -.95), "y", n=16); tube("hull", [(2.66, .13), (2.8, .13)], (.62, 0, .3), "y", n=14)
+    box("hull", (2.2, .035, .05), (0, 2.72, .93), bevel=.01); box("hull", (.5, .05, .7), (0, 1.79, -2.45), bevel=.02); box("hull", (.7, .1, .1), (0, 1.5, -3.4), "steel", .02)
+    tube("gun", [(1.7, .5), (2.0, .52), (2.25, .46), (2.55, .34), (2.75, .24), (2.8, .16)], n=22)
+    barrel([(2.7, .135), (4.2, .125), (4.22, .11), (5.75, .1), (5.78, .15), (5.95, .16), (5.97, .11), (6.05, .11), (6.07, .16), (6.24, .15)], 6.28, .07); dress(K, 3.3, -3.3, turret=False, skirt=False, tools=-2.4); done(P, "tank-jagdpanther", dict(base="96814f", spots=("475032", "5a3a28"), zimmerit=True))
+
+def kf21():
+    b, hull, wing = drawing()
+    hull([(5.75, .02, -.06, -.02, 2), (5.4, .13, -.2, .08, 2.1), (4.7, .29, -.33, .24, 2.2), (3.8, .43, -.42, .38, 2.2), (2.7, .56, -.46, .48, 2.3), (1.4, .78, -.5, .54, 2.6), (0, 1.02, -.5, .56, 3), (-1.6, 1.12, -.46, .52, 3.2), (-3.2, 1.06, -.42, .46, 3), (-4.4, .92, -.34, .38, 2.6)])
+    hull([(3.75, .05, .32, .38, 2), (3.45, .24, .24, .64, 2), (2.9, .37, .24, .94, 2), (2.3, .41, .24, 1.05, 2), (1.6, .37, .24, 1.0, 2), (1.1, .3, .24, .88, 2)], kind="glass")
+    hull([(1.35, .31, .24, .93, 2), (.7, .36, .24, .86, 2), (-.8, .4, .2, .72, 2), (-2.6, .3, .2, .58, 2), (-4.0, .12, .2, .42, 2)])
+    for s in (1, -1):
+        hull([(2.1, .24, -.44, .2, 5), (1.7, .28, -.52, .24, 4.6), (.6, .36, -.54, .3, 4), (-1.2, .3, -.44, .3, 3)], x=s * .82); hull([(2.115, .19, -.39, .15, 5), (2.11, .19, -.39, .15, 5)], x=s * .82, kind="track", steps=1) # intakes
+        wing((.35, 3.1, .6), (1.15, 1.45, .4), (.1, .07), lambda o, h, z: (s * o, .25 + h, z), spans=2)
+        wing((.95, 1.45, -2.95), (4.75, -1.55, -2.5), (.3, .08), lambda o, h, z: (s * o, .16 + h - (o - .95) * .03, z))
+        hull([(-2.4, .06, -.06, .2, 2.4), (-3.2, .16, -.12, .28, 2.6), (-4.6, .15, -.1, .26, 2.6), (-5.3, .08, 0, .18, 2.4)], n=16, x=s * 1.12)
+        wing((1.1, -3.3, -5.25), (3.05, -4.85, -5.7), (.15, .06), lambda o, h, z: (s * o, .08 + h, z))
+        wing((.2, -2.0, -4.5), (2.15, -3.95, -4.9), (.16, .06), lambda o, h, z: (s * (1.0 + (o - .2) * .5 + h), o, z)) # leaning tail fins
+        nozzle(hull, s * .47, .0, .43)
+    marks(b, (3.35, 4.1), (1.3, 1.8)); save(b, "jet-kf21", look=dict(base="878f95", spots=("6d757c",), seed=5))
+def j10():
+    bring("chengdu_j10_vigorous_dragon"); k = .805; kinds = {19: "glass", 20: "body", 22: "body", 24: "body", 25: "decal", 31: "body", 33: "body", 34: "body", 35: "steel", 36: "steel", 37: "steel", 38: "decal", 40: "decal"}
+    air("jet-j10", lambda x, y, z: Vector(((y - .7065) * k, (z - .2) * k, (x + 1.1) * k)), numbered(kinds), (2.3, 2.8), (1.5, 1.95), drop=lambda n, lo, hi: size_of(lo, hi) < .4 or hung(lo, hi) or (hi.y < -.45 and hi.y - lo.y > .3), simple=2600, most=508, ext="png")
+
+def leo451():
+    bring("liore_et_olivier_leo_451"); k = .0132; kinds = {"Texture_Lior": "body", "Verre_translucide": "glass", "Noir_mat": "steel", "Gris_Fonc": "steel"} # left out: its inside, wheels, and propellers
+    air("bomber-leo451", lambda x, y, z: Vector(((x - 26.1) * k, (z - 102) * k, (140 - y) * k)), lambda n, m: next((v for a, v in kinds.items() if m.startswith(a)), None), (4.3, 5.0), (.6, .95), drop=lambda n, lo, hi: size_of(lo, hi) < .3 or hi.y < -.75 or (hi.y < -.3 and min(abs(lo.x), abs(hi.x)) > .9), simple=1500, most=1024)
+
+def haneul():
+    b, hull, wing = drawing()
+    hull([(5.0, .03, -.08, -.03, 2), (4.7, .3, -.2, .08, 2), (4.1, .62, -.32, .28, 2), (3.2, .92, -.42, .56, 2), (2.2, 1.14, -.48, .74, 2), (.6, 1.3, -.5, .72, 2.1), (-1.4, 1.24, -.42, .58, 2.2), (-3.2, .9, -.22, .36, 2.3), (-4.6, .45, -.02, .16, 2.2), (-5.2, .08, .05, .09, 2)], n=36)
+    front = lambda c: 2.5 < c.z < 3.65 and c.y > .1
+    for z in (3.5, 2.75): slice_(b, (0, 0, z), (0, 0, 1), lambda c: c.y > .1)
+    slice_(b, (0, .38, 0), (0, 1, 0), front); [slice_(b, (x, 0, 0), (1, 0, 0), front) for x in (-.045, .045)]
+    paint(b, "glass", lambda c: 2.75 < c.z < 3.5 and c.y > .38 and abs(c.x) > .045) # wide windows
+    for s in (1, -1):
+        wing((.55, 3.55, -2.6), (5.85, -2.35, -3.15), (.62, .07), lambda o, h, z: (s * o, .06 + h * (1 if h > 0 else .7), z), spans=8, n=10)
+        wing((.2, -1.6, -5.0), (2.9, -2.45, -3.35), (.24, .06), lambda o, h, z: (s * o, .07 + h, z), spans=4) # its jagged back edge
+        hull([(1.7, .32, .42, .66, 3), (1.4, .38, .4, .78, 3), (.2, .4, .34, .82, 2.8), (-1.4, .36, .24, .68, 2.8), (-2.7, .3, .18, .42, 3)], x=s * .82, n=20); hull([(1.715, .27, .47, .63, 3), (1.71, .27, .47, .63, 3)], n=20, x=s * .82, kind="track", steps=1); hull([(-2.71, .27, .21, .38, 3), (-2.72, .27, .21, .38, 3)], n=20, x=s * .82, kind="track", steps=1) # engines on top, hidden from below
+        wing((.15, -3.1, -4.75), (1.5, -4.4, -5.15), (.13, .05), lambda o, h, z: (s * (.62 + (o - .15) * .75 + h), o, z)) # leaning tail
+    marks(b, (4.2, 5.0), (.85, 1.2)); save(b, "bomber-haneul", look=dict(base="4a5057", spots=("3b4046",), seed=9))
+
+# ---------------- More downloaded planes, and the destroyer ----------------
+def faces(way, up, size, mid): # for models that were saved at an angle. way: where the nose points. mid: what ends up in the middle (side, up, forward)
+    f, u = Vector(way).normalized(), Vector(up).normalized(); s = u.cross(f)
+    return lambda *v: Vector(((Vector(v).dot(s) - mid[0]) * size, (Vector(v).dot(u) - mid[1]) * size, (Vector(v).dot(f) - mid[2]) * size))
+def bring(file, one=False, frame=0): # one: joins everything with the same paint first
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + file + ".glb"); bpy.context.scene.frame_set(frame)
+    if one:
+        by = {}
+        for o in bpy.context.scene.objects:
+            if o.type == "MESH" and o.data.polygons: by.setdefault(o.data.materials[0].name, []).append(o)
+        for same in by.values():
+            with bpy.context.temp_override(active_object=same[0], object=same[0], selected_objects=same, selected_editable_objects=same): bpy.ops.object.join()
+def no_symbols(image, spots, r): # paints over the symbols in a picture with the colors around them. spots: where, from the top left, 0 to 1
+    import numpy as np
+    i = next(i for i in bpy.data.images if i.name.startswith(image)); w, h = i.size; p = np.array(i.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    for x, y in spots:
+        x0, x1, y0, y1 = [int(q) for q in ((x - r) * w, (x + r) * w, (1 - y - r) * h, (1 - y + r) * h)]; a = p[y0:y1, x0:x1, :3]; bad = a.max(2) < .2
+        for _ in range(max(3, w // 110)): bad |= np.roll(bad, 1, 0) | np.roll(bad, -1, 0) | np.roll(bad, 1, 1) | np.roll(bad, -1, 1)
+        a[bad] = a[~bad].mean(0)
+        for _ in range(600): a[bad] = ((np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 4)[bad]
+        p[y0:y1, x0:x1, :3] = a
+    i.pixels.foreach_set(p.ravel()); i.update(); i.pack()
+def air(name, turn, kind, wing, fin, drop=lambda n, lo, hi: False, most=512, ext="jpg", simple=9999, sharp=40, tint=None, after=None):
+    # kind(object name, paint): what each part is, or None to leave it out. simple: the most triangles for one piece. tint: (color test, kind) for parts told apart by the color in the picture
+    use = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data.polygons and kind(o.name, o.data.materials[0].name)]; spots, W, H = together(sorted({o.data.materials[0].name for o in use}), name + "." + ext, most)
+    def sort(n, m, lo, hi): k = kind(n, m); return None if not k or drop(n, lo, hi) else ("hull", k)
+    b = sorted_parts(turn, sort, spots, W, H)["hull"]; thin(b, simple); uv = b.loops.layers.uv.active
+    if after: after(b, uv, spots, W, H)
+    if tint:
+        i = bpy.data.images.load(LIGHT + name + "." + ext); px = i.pixels[:]
+        for f in b.faces:
+            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) for a in (0, 1)]; q = (int(u[1] * (H - 1)) * W + int(u[0] * (W - 1))) * 4
+            if f.material_index == 0 and tint[0](*px[q:q + 3], f.calc_center_median()): f.material_index = KINDS.index(tint[1])
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-3); b.normal_update(); tree = BVHTree.FromBMesh(b)
+    def blocked(f, way): return tree.ray_cast(f.calc_center_median() + f.normal * way * 2e-3, f.normal * way)[0] is not None
+    bmesh.ops.reverse_faces(b, faces=[f for f in b.faces if blocked(f, 1) and not blocked(f, -1)]); marks(b, wing, fin); save(b, name, sharp=sharp, outward=False)
+def begins(table): return lambda n, m: next((k for a, k in table.items() if n.startswith(a)), None)
+size_of = lambda lo, hi: max(hi - lo)
+
+def numbered(kinds): return lambda n, m: kinds.get(int(re.search(r"Object_(\d+)", n).group(1))) # tells what each part is by its number
+def hung(lo, hi): return min(abs(lo.x), abs(hi.x)) > 1 and lo.x * hi.x > 0 and hi.x - lo.x < .6 # missiles and tanks under the wings, because the game adds its own
+
+def me262():
+    bring("me262"); no_symbols("Image_2", ((.365, .2), (.365, .775)), .115); part = begins({"Line___07": "body", "Line30": "body", "Line10": "body", "Line29": "body", "Line16": "body", "Line23": "body", "Cylinder22": "body", "Cylinder03": "body", "kabina": "glass", "Tube0": "steel", "Line31": "body", "Line04": "body"})
+    air("jet-me262", faces((-.7525, -.6586, 0), (0, 0, 1), .966, (.615, 1.995, .489)), lambda n, m: None if ".003" in n and "kabina" not in n else part(n, m), (4.4, 5.1), (1.05, 1.4), simple=2400, most=508)
+def tornado():
+    bring("tornado"); part = begins({"Line06": "body", "FUZEL": "body", "NGon01": "steel", "KRILO": "body", "GOR": "body", "Box06": "body", "Box02": "body", "KABIN": "glass"})
+    air("jet-tornado", faces((-.7341, -.679, 0), (0, 0, 1), .691, (-4.105, 1.79, -3.702)), part, (3.6, 4.2), (1.7, 2.15), simple=2200, most=508)
+def mirage2000():
+    bring("mirage2000"); part = begins({"Line63-FACES.001": "body", "Line63-FACES.003": "steel", "krilo": "body", "eleron": "body", "Line34-FACES.001": "body", "Cylinder01": "body", "Line67": "body", "Object02": "body", "Line31-FACES.001": "glass", "Line31-FACES.003": "glass", "Cone0": "body", "ChamferBox02": "body", "Tube0": "steel"})
+    air("jet-mirage2000", faces((-.7762, -.6305, 0), (0, 0, 1), .7918, (.089, .097, .073)), part, (2.6, 3.1), (1.75, 2.2), simple=1900, after=lambda b, *_: [setattr(f, "material_index", 0) for f in b.faces if f.material_index == 1 and f.calc_center_median().z < 1.55]) # the glass part goes on along its back
+def j20():
+    bring("j-20_stealth_fighter_aircraft"); part = begins({"Object_49": "glass", "Object_21": None, "Object_25": None, "Object_53": None, "Object_": "body"})
+    air("jet-j20", faces((-.863, -.445, -.239), (0, -.4733, .8809), .1104, (-92.29, -56.24, -53.36)), part, (2.75, 3.3), (.85, 1.15), most=1024)
+def harrier():
+    bring("low_poly_av-8b_harrier_ii"); own = ("Object_29", "Object_40", "Object_35", "Object_37") # its nozzles: the game adds ones that turn
+    air("jet-harrier", lambda x, y, z: Vector((-x * 2, (z - .873) * 2, (y + 1.947) * 2)), lambda n, m: None if n in own else {"material_0": "body", "material_1": "glass", "material_2": "steel"}.get(m), (2.6, 3.15), (1.05, 1.45), ext="png")
+def g4m():
+    bring("mitsubishi_g4m")
+    air("bomber-g4m", lambda x, y, z: Vector((x * 251, (z - .0065) * 251 + .0, -(y + .00006) * 251)), lambda n, m: {"Base": "body", "material_2": "body"}.get(m), (4.7, 5.5), (.95, 1.35), ext="png", tint=(lambda r, g, c, at: c > g * 1.04 and c > r * 1.15, "glass"))
+def lancaster():
+    bring("avro_lancaster_12", True); k = .01337 * .85; i = picture("Stone_Sandstone_Natural"); px = array("f", i.pixels[:])
+    for q in range(len(px)): px[q] = 1 if q % 4 == 3 else px[q] * .5 + .02 # darker, like the real one
+    i.pixels.foreach_set(px); i.update(); i.pack()
+    def camo(b, uv, spots, W, H): # one big camouflage picture over the whole plane, instead of many small ones
+        X, Y, w, h = spots["Stone_Sandstone_Natural"]
+        for f in b.faces:
+            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) * s for a, s in ((0, W), (1, H))]
+            if not (X <= u[0] <= X + w and Y <= u[1] <= Y + h): continue
+            side = abs(f.normal.x) > .75
+            for l in f.loops: p = l.vert.co; l[uv].uv = ((X + (p.z / 14.4 + .5) * w) / W, (Y + ((p.y if side else p.x) / 14.4 + .5) * h) / H)
+    kinds = {"0059_DarkOliveGreen": "body", "Metal_Aluminum_Anodized": "body", "Stone_Sandstone_Natural": "body", "0136_Charcoal": "steel", "Translucent_Glass_Gray": "glass"}
+    air("bomber-lancaster", lambda x, y, z: Vector(((x - 292.96) * k, (z - 30.57) * k + .3, (-y + 239.84) * k)), lambda n, m: kinds.get(m), (4.8, 5.7), (.75, 1.1), simple=700, after=camo, tint=(lambda r, g, c, at: False, "body"))
+def he111():
+    bring("heinkel-he-111", True); k = .64878 * .9
+    out = lambda n, lo, hi: (hi.y < -.8 and lo.y < -.95) or size_of(lo, hi) < .3 or (lo.z > 4.2 and abs(lo.x) > .9 and size_of(lo, hi) < 1.1 and hi.z - lo.z < .12) or (abs((lo.x + hi.x) / 2) > 1 and size_of(lo, hi) < .95 and hi.y - lo.y < .3 and lo.z > 3.2) or (abs((lo.x + hi.x) / 2) > 1 and hi.y - lo.y > .7 * (hi.z - lo.z) and hi.y < -.35 and size_of(lo, hi) < 1.1)
+    air("bomber-he111", lambda x, y, z: Vector((y * k, z * k, -(x + .277) * k)), lambda n, m: {"DefaultWhite": "body", "transparentExt": "glass"}.get(m), (4.7, 5.5), (.95, 1.3), drop=lambda n, lo, hi: out(n, lo, hi) and not (abs(lo.x) < .6 and hi.z > 0 and hi.y > -.35), most=1024, simple=3000)
+def tu95():
+    bring("tupolev_tu-95_bear", True); k = .23814
+    air("bomber-tu95", lambda x, y, z: Vector((y * k, z * k + .553, -x * k)), lambda n, m: {"DefaultWhite": "body", "transparentExt": "glass"}.get(m), (4.4, 5.2), (1.35, 1.8), drop=lambda n, lo, hi: abs(lo.x) > .45 and size_of(lo, hi) < .75 or (hi.y < -.2 and size_of(lo, hi) < 1.1), most=1024, simple=1200)
+def destroyer():
+    bring("../naval/fletcher" if os.path.exists(HEAVY + "../naval/fletcher.glb") else "fletcher")
+    kinds = dict(hullgrey="body", hullred="track", hulldark="track", deck="wood", gunbody1="body", gunbody2="body", gunbase="body", gunbarrel="steel", littlegun="steel", engine="steel", rowboat="body", rowboat2="wood", decor1="body", decor2="body", decor_3="body", door="body", window="glass", vent="steel", lamp="glass", depthcharge="steel")
+    moving = {"Plane.015": "turret", "Plane.017": "turret", "Cylinder.016": "gun", "Cylinder.017": "gun"}; gone = ("Plane.027", "Plane.029", "Cylinder.029", "Cylinder.030", "Plane.006", "Cylinder.001", "Cylinder.003") # the back turret that turns is a copy of the front one
+    spots, W, H = together(sorted({o.data.materials[0].name for o in bpy.context.scene.objects if o.type == "MESH" and o.data.materials[0].name in kinds}), "ship-fletcher.png", 256)
+    p = sorted_parts(lambda x, y, z: (y * 10, z * 10, x * 10), lambda n, m, lo, hi: None if m not in kinds or n in gone or size_of(lo, hi) < .45 else (moving.get(n, "hull"), kinds[m]), spots, W, H)
+    thin(p["hull"], 44); at, up = 25.76, 8.455
+    for part, b in p.items():
+        for v in b.verts:
+            x, y, z = v.co; v.co = (x * .733, y * .73, z * .597) if part == "hull" else (x, (y - up) * .85, (z - at) * .95) if part == "turret" else (x + .05, y - up, (z - at) * .95 - 1.4)
+    end = max(v.co.z for v in p["gun"].verts)
+    for v in p["gun"].verts:
+        if v.co.z > .6: v.co.z = .6 + (v.co.z - .6) * 5 / (end - .6)
+    save_parts(p, "ship-fletcher")
+
+def leopard2():
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "tank_low-poly__2.glb"); T = next(m.name for m in bpy.data.materials if m.name.startswith("Textures_Body")); sheet = array("f", bytes(1024 * 1024 * 16)); i = picture(T).copy(); i.scale(1024, 1024); spots = {T: put_picture(sheet, 1024, i, (0, 0))}
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, 1024, 1024, "tank-leopard2a6.jpg")
+    def sort(name, mat, lo, hi): return {"Body 1": ("hull", "body"), "Body 2": ("turret", "body"), "Body 3": ("gun", "body"), "Wheel_L 4": ("wheel", "body")}.get(name.split("_Tex")[0])
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, 1024, 1024); g = p["gun"]; end = max(v.co.z for v in g.verts); tip = [v.co for v in g.verts if v.co.z > end - .05]; axis = (min(c.y for c in tip) + max(c.y for c in tip)) / 2; print("INFO axis", axis, "x", sum(c.x for c in tip) / len(tip), "turret from", min(v.co.z for v in p["turret"].verts), max(v.co.z for v in p["turret"].verts))
+    for b in (p["hull"], p["turret"]):
+        thin(b, 420); uv = b.loops.layers.uv.active
+        for f in b.faces: # rubber, sights and other dark parts, by the color in the picture
+            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) for a in (0, 1)]; q = (int(u[1] * 1023) * 1024 + int(u[0] * 1023)) * 4; r, gr, c = sheet[q:q + 3]
+            if max(r, gr, c) < .45 and abs(r - c) < .08 and f.calc_area() < .006: f.material_index = KINDS.index("steel")
+    shape_tank(p, 2.26, 2, -.01, .37, 2.05, axis, .1, 0, 5.7)
+    rolls("leopard2", [(z, .205, .163) for z in (1.124, .759, .37, -.002, -.377, -.742, -1.131)] + [(1.533, .453, .138), (-1.401, .41, .16)], 2.26, 2, -.01); save_parts(p, "tank-leopard2a6")
+
+def k1():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6); modern(3.4, -3.4, 1.46, 2.0)
+    grille(-1.7, -2.3, 1.15, 1.47, 6); grille(-2.45, -3.2, .6, 1.47, 7)
+    for i in range(6): box("hull", (2.3, .05, .04), (0, .98 + i * .07, -3.38), "steel", 0)
+    # A wide, low turret with sloped cheeks
+    stack("turret", [(-.5, [(.4, 1.25), (1.05, 1.0), (1.3, .2), (1.3, -1.2), (1.0, -1.75)]), (-.16, [(.42, 1.75), (1.2, 1.35), (1.52, .35), (1.52, -1.45), (1.2, -2.1)]), (.24, [(.42, 1.15), (1.08, .85), (1.36, .1), (1.38, -1.4), (1.1, -2.0)]), (.42, [(.4, .55), (.88, .4), (1.14, -.1), (1.16, -1.3), (.95, -1.85)])], bevel=.05)
+    for s in (1, -1):
+        smoke("turret", s * 1.42, -.04, .5, -s, 6); box("turret", (.26, .32, 1.0), (s * 1.52, -.04, -1.05), bevel=.05)
+        for y in (-.22, -.02, .18): tube("turret", [(-2.5, .022), (-1.6, .022)], (s * 1.25, y, 0), kind="steel", n=6) # racks
+    for y in (-.22, -.02, .18): tube("turret", [(-1.25, .022), (1.25, .022)], (0, y, -2.5), "x", "steel", 6)
+    for x in (-1.25, -.6, 0, .6, 1.25): tube("turret", [(-.22, .022), (.18, .022)], (x, 0, -2.5), "y", "steel", 6)
+    for x, w in ((-.55, .8), (.5, .7)): tube("turret", [(-w / 2, .15), (-w / 2 + .04, .19), (w / 2 - .04, .19), (w / 2, .15)], (x, -.02, -2.28), "x", n=14) # rolled-up covers
+    tube("turret", [(.36, .4), (.52, .4), (.6, .32)], (.58, 0, -.45), "y", n=20); smg("turret", .58, .56, -.2); hatch("turret", -.55, .41, -.5, .33); smg("turret", -.55, .48, -.25)
+    for i in range(7): a = -1.35 + i * .45; box("turret", (.13, .09, .04), (.58 + math.sin(a) * .38, .5, -.45 + math.cos(a) * .38), "glass", 0, (0, a, 0))
+    box("turret", (.5, .3, .55), (.5, .46, .32), bevel=.06); box("turret", (.34, .15, .02), (.5, .48, .605), "glass", 0); tube("turret", [(.38, .16), (.62, .16), (.68, .1)], (-.1, 0, .2), "y", n=14)
+    tube("turret", [(.38, .03), (.8, .025)], (0, 0, -1.6), "y", "steel", 8)
+    box("gun", (.7, .46, .65), (0, 0, 1.35), bevel=.1); tube("gun", [(1.6, .24), (1.85, .16)], n=16)
+    barrel([(1.8, .13), (2.7, .13), (2.74, .175), (3.35, .175), (3.4, .115), (4.6, .1), (4.62, .115)], 5.0); dress(K, 3.4, -3.4, roll=(-1.1, 1.1), cans=-1.75); done(P, "tank-k1", dict(base="4f5a3a", spots=("5b4531", "23251f"), seed=3))
+
+def zero():
+    bring("mitsubishi_zero"); k = 3.05; kinds = {4: "steel", 5: "glass", 7: "steel", 8: "glass", 10: "steel", 22: "steel", 24: "steel", 26: "body", 28: "steel", 42: "body", 44: "body", 46: "body"}
+    air("jet-zero", lambda x, y, z: Vector((x * k, (z - .355) * k, (.2 - y) * k)), numbered(kinds), (2.6, 3.1), (.85, 1.15), simple=4200, most=1024)
+
+def j35():
+    bring("shenyang_j31_gyrfalcon"); k = 3.85; kinds = {**dict.fromkeys((4, 5, 6, 7, 8, 9, 10, 15, 16), "body"), 11: "glass", 14: "steel"}
+    air("jet-j35", lambda x, y, z: Vector((x * k, z * k, (.57 - y) * k)), numbered(kinds), (2.7, 3.2), (1.05, 1.45), drop=lambda n, lo, hi: size_of(lo, hi) < .3 or (n == "Object_14" and hi.z > -3.7), simple=2600, most=508)
+
+def kf16():
+    bring("lockheed_martin_f-16ef_fighting_falcon"); k = .4175; kinds = {4: "body", 5: "body", 6: "body", 10: "steel", 16: "body", 19: "body", 20: "body", 21: "steel", 22: "glass", 23: "glass", 24: "body", 25: "body", 27: "steel", 31: "steel", 32: "steel"}
+    air("jet-kf16", lambda x, y, z: Vector((y * k, (z - .75) * k, (x + 3.83) * k)), numbered(kinds), (2.5, 3.0), (1.55, 2.0), drop=lambda n, lo, hi: size_of(lo, hi) < .4 or hung(lo, hi), simple=1700, most=508)
+
+def alphajet():
+    bring("alpha-jet"); k = 1.05; part = numbered({2: "body", 3: "body", 4: "body", 5: "body", 6: "glass", 7: "body", 8: "body", 9: "body"})
+    air("jet-alphajet", lambda x, y, z: Vector((x * k, (z - 1.4) * k, (.77 - y) * k)), part, (3.2, 3.8), (1.5, 1.95), drop=lambda n, lo, hi: size_of(lo, hi) < .15, most=508)
+
+MAKE = dict(zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
+for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()
