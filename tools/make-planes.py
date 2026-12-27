@@ -431,8 +431,9 @@ def leclerc():
     b = p["hull"]; side = lambda c: abs(c.x) > 1.02 # its tracks can't move, so they make room for the game's
     slice_(b, (0, .8, 0), (0, 1, 0)); [slice_(b, (s * 1.02, 0, 0), (1, 0, 0), lambda c: c.y < .8) for s in (1, -1)]; remove(b, lambda c: side(c) and c.y < .8)
     shape_tank(p, 1.07, .97, -.27, .9, 2.1, 1.92, -.15, 0, 5.3); save_parts(p, "tank-leclerc")
-def thin(b, most): # makes every loose piece with more than this many triangles simpler
-    for one in [q for q in pieces(b) if len(q) > most]:
+def thin(b, limit): # makes every loose piece with more than this many triangles simpler. limit: a number, or a function that gets how many the piece has
+    for one in [q for q in pieces(b) if len(q) > (limit(len(q)) if callable(limit) else limit)]:
+        most = limit(len(one)) if callable(limit) else limit
         q = bmesh.new(); q.loops.layers.uv.new("UVMap"); w, uv = q.loops.layers.uv.active, b.loops.layers.uv.active; new = {v: q.verts.new(v.co) for v in {v for f in one for v in f.verts}}
         for f in one:
             g = q.faces.new([new[v] for v in f.verts]); g.material_index = f.material_index
@@ -871,6 +872,25 @@ def tiger():
     box("gun", (1.95, .74, .26), (0, 0, 1.22), bevel=.05); tube("gun", [(1.3, .36), (1.55, .34), (1.62, .26)], n=20); tube("gun", [(1.33, .05), (1.37, .05)], (.62, .06, 0), kind="track", n=8)
     barrel([(1.6, .2), (2.35, .19), (2.4, .145), (4.65, .115), (4.67, .17), (4.88, .18), (4.9, .125), (4.98, .125), (5.0, .18), (5.2, .165)], 5.25, .08)
     dress(K, 3.2, -3.3, skirt=False, cans=-.65, cable=(1.7, -1.2), tools=-.1); done(P, "tank-tiger", dict(base="8f7d55", spots=("5a5a3a", "5f4330"), seed=61, zimmerit=True))
+def tiger2(): # the downloaded Tiger. tiger() is the one that was made for this game
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "tiger_i.glb"); W, H = 1024, 1536; sheet = array("f", bytes(W * H * 16)); spots = {}
+    for mat, at, size in (("Material", (0, 0), (1024, 1024)), ("Material.003", (0, 1024), (512, 512)), ("Material.004", (512, 1024), (512, 256)), ("Material.001", (512, 1280), (256, 256))): i = picture(mat).copy(); i.scale(*size); spots[mat] = put_picture(sheet, W, i, at)
+    for k in range(3, len(sheet), 4): sheet[k] = 1
+    keep_picture(sheet, W, H, "tank-tiger-i.jpg")
+    def sort(name, mat, lo, hi):
+        c = (lo + hi) / 2
+        if mat == "Material.002": return None # its tracks
+        if mat == "Material.001": # one of the outer wheels turns. The inner ones stay still behind them
+            if lo.x > 1.6 and -.6 < c.z + .18 < .6 and abs(c.z + .18) < .06 : return ("wheel", "body")
+            return ("hull", "body") if 1.4 < abs(c.x) < 1.5 and hi.y - lo.y > .7 and hi.z - lo.z < .85 else None
+        if small(lo, hi, .09): return None # tiny parts
+        return ({"Material": "hull", "Material.003": "turret", "Material.004": "gun"}[mat], "body")
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H)
+    for v in p["gun"].verts:
+        if v.co.z > 1.335: v.co.x += .05 # the barrel sits a little to the side
+    for part, most in (("hull", lambda n: 14 + n * .33), ("turret", lambda n: 24 + n * .5), ("gun", 380), ("wheel", 95)): print("BEFORE", part, sum(len(f.verts) - 2 for f in p[part].faces)); thin(p[part], most)
+    shape_tank(p, 1.03, 1.06, -.1, .9, 2.25, 2.15, -.1, 0, 5.35)
+    rolls("tiger", [(z, .48, .4) for z in (1.89, .86, -.18, -1.22)] + [(2.51, .77, .37), (-2.36, .52, .29)], 1.03, 1.06, -.1); save_parts(p, "tank-tiger-i")
 def is2():
     K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6)
     side("hull", -1.15, 1.15, [(3.3, 1.12), (2.7, .52), (2.3, .44), (-2.8, .44), (-3.3, .95), (-3.35, 1.3), (-2.8, 1.52), (1.9, 1.52)], bevel=.035)
@@ -1178,5 +1198,5 @@ def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d3
 def kestrel(): repainted("fighter", "jet-kestrel-own", dict(base="66737c", spots=("48545e",), seed=131, plane=True, under="929ba1"), 30)
 
 MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, kestrel=kestrel, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(tiger=tiger, is2=is2, achilles=achilles, type89=type89)
+MAKE.update(tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

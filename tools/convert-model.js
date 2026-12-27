@@ -44,7 +44,7 @@ const MODELS = {
   type96: { file: LIGHT + "tank-type96.glb", skin: LIGHT + "tank-type96.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   challenger1: { file: LIGHT + "tank-challenger1.glb", skin: LIGHT + "tank-challenger1.jpg", made: true, unit: 5000, from: SKETCHFAB("Challenger 1 Main Battle Tank", "challenger-1-main-battle-tank-a2270041fd6348a1a394d562e62ae9da", "Muhamad Mirza Arrafi") },
   amx30: { file: LIGHT + "tank-amx30.glb", skin: LIGHT + "tank-amx30.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
-  tiger: { file: LIGHT + "tank-tiger.glb", skin: LIGHT + "tank-tiger.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  tiger: { file: LIGHT + "tank-tiger-i.glb", skin: LIGHT + "tank-tiger-i.jpg", made: true, unit: 5000, from: SKETCHFAB("Tiger I", "tiger-i-de3a27a251404a39a7f7ff62c3c11742", "JUST GAME") }, // to go back to the one made for this game: tank-tiger.glb and tank-tiger.jpg
   is2: { file: LIGHT + "tank-is2.glb", skin: LIGHT + "tank-is2.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   achilles: { file: LIGHT + "tank-achilles.glb", skin: LIGHT + "tank-achilles.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   type89: { file: LIGHT + "tank-type89.glb", skin: LIGHT + "tank-type89.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
