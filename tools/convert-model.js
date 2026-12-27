@@ -46,6 +46,7 @@ const MODELS = {
   amx30: { file: LIGHT + "tank-amx30.glb", skin: LIGHT + "tank-amx30.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   tiger: { file: LIGHT + "tank-tiger-i.glb", skin: LIGHT + "tank-tiger-i.jpg", made: true, unit: 5000, from: SKETCHFAB("Tiger I", "tiger-i-de3a27a251404a39a7f7ff62c3c11742", "JUST GAME") }, // to go back to the one made for this game: tank-tiger.glb and tank-tiger.jpg
   is2: { file: LIGHT + "tank-is2.glb", skin: LIGHT + "tank-is2.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  challenger3: { file: LIGHT + "tank-challenger3.glb", skin: LIGHT + "tank-challenger3.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   achilles: { file: LIGHT + "tank-achilles.glb", skin: LIGHT + "tank-achilles.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   type89: { file: LIGHT + "tank-type89.glb", skin: LIGHT + "tank-type89.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   jagdpanther: { file: LIGHT + "tank-jagdpanther.glb", skin: LIGHT + "tank-jagdpanther.jpg", made: true, unit: 4000, from: "made for this game with tools/make-planes.py" },
@@ -205,3 +206,4 @@ for (const [id, t] of Object.entries(MODELS)) {
   console.log(id, tris, "triangles", (fs.statSync(file).size / 1024 | 0) + " KB", "model size", long.toArray().map(x => +x.toFixed(2)), "scale", scale.toArray().map(x => +x.toFixed(3)));
   for (const [k, b] of Object.entries(seen)) console.log(" ", k, b.min.toArray().map(x => +x.toFixed(2)), b.max.toArray().map(x => +x.toFixed(2)));
 }
+require("./make-credits.js"); // keeps the Credits menu up to date

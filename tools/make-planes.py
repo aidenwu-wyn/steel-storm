@@ -838,6 +838,22 @@ def jagdpanther():
     barrel([(2.7, .135), (4.2, .125), (4.22, .11), (5.75, .1), (5.78, .15), (5.95, .16), (5.97, .11), (6.05, .11), (6.07, .16), (6.24, .15)], 6.28, .07); dress(K, 3.3, -3.3, turret=False, skirt=False, tools=-2.4); done(P, "tank-jagdpanther", dict(base="96814f", spots=("475032", "5a3a28"), zimmerit=True))
 
 # ---------------- Two heavy tanks and two more anti-tank vehicles ----------------
+def challenger3():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6); modern(3.6, -3.5, 1.48, 2.0)
+    grille(-1.75, -2.35, .95, 1.49, 6); grille(-2.55, -3.25, .95, 1.49, 7)
+    for s in (1, -1):
+        for i in range(5): box("hull", (.09, .52, .92), (s * 1.9, 1.0, 2.2 - i * .96), bevel=.025) # thick armor blocks on the sides
+    # A new, wide turret with flat, angled plates and a long box at the back
+    stack("turret", [(-.52, [(.36, 1.3), (1.2, .75), (1.5, .0), (1.5, -1.6), (1.3, -2.3)]), (-.12, [(.4, 1.95), (1.38, 1.15), (1.7, .2), (1.7, -1.75), (1.45, -2.65)]), (.12, [(.4, 1.8), (1.34, 1.05), (1.66, .15), (1.66, -1.75), (1.42, -2.65)]), (.46, [(.38, .75), (1.08, .5), (1.36, -.05), (1.4, -1.7), (1.26, -2.5)])], bevel=.035)
+    for s in (1, -1):
+        for i in range(3): box("turret", (.08, .4, .6), (s * 1.7, -.02, -.15 - i * .66), bevel=.02)
+        smoke("turret", s * 1.3, .28, .55, -s, 4); box("turret", (.62, .3, .4), (s * .75, .0, -2.75), bevel=.03)
+        box("turret", (.16, .2, .16), (s * 1.12, .52, -2.0), bevel=.02); box("turret", (.1, .1, .02), (s * 1.12, .53, -1.91), "glass", 0) # sensors that watch for missiles
+    hatch("turret", -.5, .46, -.6, .31); hatch("turret", .55, .46, -.55, .32); smg("turret", -.5, .52, -.35)
+    box("turret", (.52, .3, .5), (-.68, .56, .2), bevel=.03); box("turret", (.38, .18, .02), (-.68, .58, .46), "glass", 0) # gunner's sight
+    tube("turret", [(.42, .22), (.56, .22), (.6, .17), (.74, .17), (.76, .22), (1.04, .22), (1.08, .16)], (.55, 0, .1), "y"); box("turret", (.22, .15, .02), (.55, .91, .325), "glass", 0) # commander's sight
+    box("gun", (.7, .5, .8), (0, 0, 1.5), bevel=.09)
+    barrel([(1.8, .18), (2.0, .18), (2.05, .135), (3.2, .135), (3.24, .19), (3.95, .19), (4.0, .125), (5.5, .11), (5.52, .13)], 5.85); dress(K, 3.6, -3.5, cans=-2.2); done(P, "tank-challenger3", dict(base="5b6344", spots=("33382a", "7a6f4f"), seed=59))
 def egg(y, w, front, back, z=0, n=28): # a smooth shape seen from above
     r = []
     for i in range(n):
@@ -1198,5 +1214,5 @@ def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d3
 def kestrel(): repainted("fighter", "jet-kestrel-own", dict(base="66737c", spots=("48545e",), seed=131, plane=True, under="929ba1"), 30)
 
 MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, kestrel=kestrel, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89)
+MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

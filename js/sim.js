@@ -472,7 +472,7 @@ function setDown(w, gone, rubble) {
 // ---------------- World, players and the vehicle menu ----------------
 // attacker: the team that attacks on "assault" maps
 function createWorld(mapId = "hills", attacker = 0) {
-  loadMap(mapId); rebuildHouses();
+  loadMap(mapId); rebuildHouses(); for (let i = rocks.length; i--;) if (rocks[i].k === "burnt") rocks.splice(i, 1);
   const w = { map: mapId, time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [],
     tickets: [teams().tickets, teams().tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0], flares: [], shipWait: [{}, {}], carriers: [null, null], carrierBack: [0, 0], boats: [{}, {}], boatBack: [{}, {}], stand: [false, false], left: [0, 0] }; // stand: which teams are making a last stand, and left: how many fighters those have
   if (CFG.maps[mapId].assault) {
@@ -819,6 +819,16 @@ function credit(w, v, by, lost) {
   by.damage += lost / 100 * (v.spec.points || 100);
   (v.helpers = v.helpers || new Map()).set(by, w.time); // remembered for assists
 }
+// Some destroyed tanks stay behind as burnt wrecks. They work like rocks: cover for soldiers, and in the way of tanks. Never near a base or a camp.
+// Returns when the wreck will be gone, or 0 if nothing is left.
+function leaveWreck(w, v) {
+  const k = CFG.wreck, near = [...BASES, ...HOMES, ...CAMPS[0], ...CAMPS[1]];
+  if (v.kind !== "tank" || v.boat || near.some(b => flat(b, v) < (b.r || 0) + 12) || Math.random() >= k.chance) return 0;
+  const old = rocks.filter(r => r.k === "burnt"); if (old.length >= k.most) rocks.splice(rocks.indexOf(old[0]), 1);
+  rocks.push({ x: v.x, y: v.y + 1, z: v.z, r: k.size, k: "burnt", until: w.time + k.time });
+  return w.time + k.time;
+}
+function clearWrecks(w) { for (let i = rocks.length; i--;) if (rocks[i].until <= w.time) rocks.splice(i, 1); }
 function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
   if (v.dead) return;
   const p = v.player;
@@ -835,7 +845,7 @@ function destroy(w, v, by, how, free = false) { // free: costs the team no ticke
   } else if (v.kind === "ship" && !free) { p.shipReady = { ...p.shipReady, [v.type]: w.time + v.spec.wait }; w.shipWait[v.team][v.type] = w.time + v.spec.wait; }
   const points = (v.spec.points || 100) + Math.round((CFG.prices[v.type] || 0) / 10) * 5; // tanks and planes that cost more coins give a bit more
   if (by && by.team !== v.team) { by.kills++; by.score += points; }
-  w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, big: !!v.spec.flak, unit: v.spec.landing ? v.spec.name : v.type, pilot: !!v.pilotHit, id: v.id, points, victim: p.id, by: by ? by.id : 0,
+  w.events.push({ type: "destroyed", x: v.x, y: v.y + 1, z: v.z, kind: v.kind, big: !!v.spec.flak, unit: v.spec.landing ? v.spec.name : v.type, pilot: !!v.pilotHit, id: v.id, wreck: free ? 0 : leaveWreck(w, v), points, victim: p.id, by: by ? by.id : 0,
     text: by ? `${by.name} ${{ soldier: "took out", ship: "sank" }[v.kind] || "destroyed"} ${p.name}` : `${p.name} ${how || "crashed"}`, team: by ? by.team : -1 });
 }
 // Far from base, a player can give up their tank. It costs no tickets, but they still wait for a new vehicle.
@@ -1933,7 +1943,7 @@ function stepAssault(w, dt) {
 // ---------------- One tick of the whole battle ----------------
 function step(w, dt) {
   if (w.over) return;
-  w.time += dt; stepCarriers(w); newBoats(w);
+  w.time += dt; clearWrecks(w); stepCarriers(w); newBoats(w);
   for (const p of w.players) {
     if (p.wait > 0) p.wait = Math.max(0, p.wait - dt);
     if (!p.bot) continue;

@@ -133,7 +133,7 @@ for (const b of document.querySelectorAll(".openStats")) b.onclick = () => { sta
 $("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "menu" : statsFrom);
 function show(m) {
   mode = m; peek = false; askAbandon = false; keys = {}; buttons = {}; zoom = false;
-  for (const s of ["title", "how", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "quit", "end"]) $(s).hidden = s !== m;
+  for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "quit", "end"]) $(s).hidden = s !== m;
   $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
   if (m === "maps") $("mapsTitle").textContent = lobbyMaps ? "Choose a map" : "Fight bots";
   if (m === "quit") $("quitNote").textContent = mirror ? "The battle goes on, and a bot drives for you. You can come back with \"Play together\" while it lasts. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
@@ -334,6 +334,18 @@ function beginBattle(mapId) {
 }
 $("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
 $("howOpen").onclick = () => show("how"); $("howBack").onclick = () => show("title");
+// The Credits menu: one box for each maker, with links to their models. The list comes from js/credits.js
+function drawCredits() {
+  const link = (text, href) => Object.assign(document.createElement("a"), { textContent: text, href, target: "_blank", rel: "noopener noreferrer" }), makers = new Map();
+  for (const c of CREDITS.list) makers.set(c.by, [...(makers.get(c.by) || []), c]);
+  $("makers").replaceChildren(...[...makers].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([by, all]) => {
+    const card = document.createElement("section"); card.append(Object.assign(document.createElement("h3"), { textContent: by }));
+    for (const c of all) { const line = document.createElement("div"); line.append(...(c.id ? [CONFIG.vehicles[c.id].name + ": "] : []), link(c.title, c.page)); card.append(line); }
+    const terms = document.createElement("small"); terms.append(link(all[0].license, all[0].terms)); card.append(terms); return card;
+  }));
+  $("ourModels").textContent = CREDITS.ours.map(id => CONFIG.vehicles[id].name).sort().join(", ");
+}
+$("creditsOpen").onclick = () => { drawCredits(); show("credits"); $("credits").scrollTop = 0; }; $("creditsBack").onclick = () => show("title");
 // Back to the main menu, which ends the battle
 function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } landing = null; document.body.classList.remove("online"); View.setBlue(0); world = me = null; messages = []; feed = []; hits = []; hitMark = null; aimAt = null; lastPos = V(0, 0, 0); View.newWorld(); show("title"); }
 // ---------- Play together: two computers on the same Wi-Fi ----------

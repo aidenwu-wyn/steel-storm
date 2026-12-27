@@ -67,7 +67,7 @@ const SHIP = {
   view: { high: 30, back: 62, zoom: 17, skip: 98 }, // where the camera is
 };
 globalThis.CONFIG = {
-  battle: { tickets: 800, drain: 0.6, lossCost: 10, respawn: 5, pointSize: 50, lastGo: 25, assistTime: 60, captureTime: 9, maxTime: 600, // maxTime: seconds on the clock. When it runs out, the team with the most points wins
+  battle: { tickets: 1150, drain: 0.6, lossCost: 10, respawn: 5, pointSize: 50, lastGo: 25, assistTime: 60, captureTime: 9, maxTime: 600, // maxTime: seconds on the clock. When it runs out, the team with the most points wins
     // Fighters on each team. You take one of the spots.
     team: { soldier: 10, plane: 5, tank: 5 }, bombers: 1, // bombers: how many of the planes are bombers
     soldiers: { soldier: 0.5, marksman: 0.3, sniper: 0.2 }, // how the bot soldiers on each team are split up
@@ -75,8 +75,8 @@ globalThis.CONFIG = {
     ships: { destroyer: 2, battleship: 2 } },
   // Maps marked "assault" below: one team attacks and the other defends. The defenders start with all three points, and the attackers take them one at a time: A, B, then C.
   // tickets: for the attackers only. time: seconds the defenders must hold out, and more: extra seconds for each captured point. captureTime: like above, but slower. defendWait: seconds before a defending bot comes back (you never wait longer).
-  assault: { tickets: 900, time: 240, more: 150, captureTime: 30, defendWait: 9,
-    forts: { tickets: 1600, time: 270, more: 120, captureTime: 30, defendWait: 5 } }, // on maps with pillboxes, which are hard to attack
+  assault: { tickets: 1150, time: 420, more: 75, captureTime: 65, defendWait: 8,
+    forts: { tickets: 1900, time: 420, more: 75, captureTime: 55, defendWait: 5 } }, // on maps with pillboxes, which are hard to attack
   // Each team has one aircraft carrier on maps with a sea. It sails by itself. armor: takes only this much of the usual damage. wait: seconds until a new one comes.
   // catapult: how hard it launches planes. cable: how hard the cable stops them.
   carrier: { kind: "ship", carrier: true, names: ["Carrier Bluebird", "Carrier Redwing"], armor: 0.35, wait: 120, lossCost: 60, points: 1500, speed: 4, catapult: 34, cable: 45, tall: 40, keel: 65, wide: 31, reach: 85, flak: { x: 17, y: 14, z: 40, range: 330 },
@@ -111,6 +111,9 @@ globalThis.CONFIG = {
   // Diving at least this steeply (dive, 1 is straight down) for this many seconds (time) puts it out, and so does landing. safe: seconds before it can catch fire again.
   fire: { below: 25, burn: 5, dive: 0.35, time: 1.5, safe: 6, crew: 6, hold: 2 },
   leak: { below: 75, slow: 1.2, fast: 4, plane: 0.4, tank: 0.45, refill: 1.5 },
+  // Destroyed tanks sometimes stay as burnt black wrecks that block the way and stop shells. chance: how often. time: seconds until they are gone.
+  // most: how many at once (the oldest goes first). size: meters from the middle to the edge.
+  wreck: { chance: 0.5, time: 45, most: 10, size: 2.2 },
   // Tanks can get stuck in the snow. chance: rolled each time a tank has driven this many meters (every) in snow. time: seconds stuck.
   // maps: which ground counts as snow ("" is open ground). Roads and ice are always safe.
   snow: { chance: 0.1, every: 100, time: 4, maps: { bulge: [""], leningrad: ["", "street"] } },
@@ -129,17 +132,17 @@ globalThis.CONFIG = {
   maps: {
     hills: { name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
     normandy: { assault: true, name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
-    stalingrad: { assault: { tickets: 1050, defendWait: 11 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
+    stalingrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
     kursk: { name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
-    leningrad: { assault: { tickets: 1050, defendWait: 11 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
-    iwojima: { assault: { time: 300, more: 150, captureTime: 22, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
+    leningrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
+    iwojima: { assault: { captureTime: 45, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
     okinawa: { assault: true, name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
     alamein: { name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
     // battle: changes to the teams on this map only
     midway: { name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
-      battle: { tickets: 1000, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2 } } },
+      battle: { tickets: 1700, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2 } } },
     bulge: { assault: true, name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
-    incheon: { assault: { tickets: 1200, time: 270, more: 120, captureTime: 35, defendWait: 5 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
+    incheon: { assault: { tickets: 1600, captureTime: 55, defendWait: 6 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
   },
   // Nations, in the order of the buttons in the menu. A vehicle without a nation is made up.
   // Plane radar. range: meters. sweep: seconds for one turn of the line.
@@ -156,7 +159,7 @@ globalThis.CONFIG = {
   // You start with one tank and one plane from each nation.
   prices: {
     sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0,
-    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130,
+    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130, challenger3: 130,
     a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
     fighter: 50, zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
     b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
@@ -201,6 +204,9 @@ globalThis.CONFIG = {
     type99: { ...TANK, nation: "china", name: "Type 99", role: "Modern tank", about: "Its cannon gets through more armor, but it loads a little slower.", paint: { body: "#7d8258", second: "#4b5a38", pattern: "digital" },
       stats: { Cannon: "Gets through 132 mm", Reload: "4.9 seconds" },
       gun: { ...TANK.gun, pen: 132, reload: 4.9 } },
+    challenger3: { ...TANK, nation: "uk", name: "Challenger 3", role: "Modern tank", about: "A new cannon that gets through a lot of armor, and a tough turret. It is slower and takes a little longer to load.", paint: { body: "#5b6344", second: "#33382a", pattern: "camo" },
+      stats: { Cannon: "Gets through 138 mm", Armor: "88 mm front, 50 mm side", Reload: "4.8 seconds" },
+      speed: 14.5, accel: 5, armor: { front: 88, side: 50, rear: 38, top: 20, turretFront: 100, turretSide: 60, turretRear: 42 }, gun: { ...TANK.gun, speed: 370, pen: 138, reload: 4.8 } },
     challenger1: { ...TANK, nation: "uk", name: "Challenger 1", role: "Modern tank", about: "Well armored all around, but a little slower to turn its turret.", paint: { body: "#6a6f4d", second: "#2f3026", pattern: "stripes" },
       stats: { Armor: "84 mm front, 52 mm side", Turret: "Turns 25% slower" },
       turretTurn: 0.75, armor: { front: 84, side: 52, rear: 42, top: 20, turretFront: 94, turretSide: 60, turretRear: 48 } },
