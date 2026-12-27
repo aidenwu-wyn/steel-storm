@@ -351,6 +351,7 @@ const FLAG_SPOTS = {
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], alphajet: [1, -4.35, 1],
   challenger3: [2, -0.81, 0.48], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
+  leopardc1: [2.3, -1.4, 0.5], centurion: [1.07, 0.39, 0.5],
 };
 const flagPaint = {}, flagShapes = {};
 function flagMaterial(nation) {
@@ -677,7 +678,7 @@ const READY = {
   challenger3: { up: 2.05, hull: [1.9, 1.1, -2.75], antenna: [-0.95, 0.3, -2.2], roll: { x: 1.5, wheels: [[2.0, 0.46, 0.4], [1.2, 0.46, 0.4], [0.4, 0.46, 0.4], [-0.4, 0.46, 0.4], [-1.2, 0.46, 0.4], [-2.0, 0.46, 0.4]], ends: [[2.8, 0.74, 0.32], [-2.85, 0.74, 0.33]] } },
   type96: { up: 2, hull: [1.93, 1.1, -0.9], antenna: [-0.7, 0.1, -1.0], roll: { x: 1.5, wheels: [[1.9, 0.44, 0.38], [1.14, 0.44, 0.38], [0.38, 0.44, 0.38], [-0.38, 0.44, 0.38], [-1.14, 0.44, 0.38], [-1.9, 0.44, 0.38]], ends: [[2.6, 0.72, 0.3], [-2.6, 0.74, 0.32]] } },
   challenger1: { up: 2.05, hull: [1.93, 1.1, -0.9], antenna: [-1, 0.6, -1.5], roll: { x: 1.28, wheels: [[2.27, 0.45, 0.38], [1.43, 0.45, 0.38], [0.65, 0.45, 0.38], [-0.29, 0.45, 0.38], [-1.08, 0.45, 0.38], [-2.01, 0.45, 0.38]], ends: [[3.08, 0.69, 0.27], [-2.7, 0.69, 0.32]] } },
-  leopardc1: { up: 2.05, hull: [1.89, 1.2, -0.02], antenna: [-0.8, 0.4, -1.5], roll: { x: 1.5, wheels: [[2.16, 0.41, 0.35], [1.44, 0.41, 0.35], [0.72, 0.41, 0.35], [0, 0.41, 0.35], [-0.72, 0.41, 0.35], [-1.44, 0.41, 0.35], [-2.16, 0.41, 0.35]], ends: [[2.85, 0.76, 0.31], [-2.85, 0.76, 0.33]] } },
+  leopardc1: { up: 2.05, hull: [1.87, 1.1, -0.5], antenna: [-0.7, 0.4, -1.1], roll: { x: 1.52, wheels: [[2.25, 0.42, 0.35], [1.51, 0.42, 0.35], [0.76, 0.42, 0.35], [0.02, 0.42, 0.35], [-0.73, 0.42, 0.35], [-1.48, 0.42, 0.35], [-2.22, 0.42, 0.35]], ends: [[3.12, 0.9, 0.31], [-3.13, 0.86, 0.32]] } },
   centurion: { up: 2.05, hull: [1.9, 1.05, -0.9], antenna: [-0.75, 0.45, -1.0], roll: { x: 1.5, wheels: [[2.2, 0.47, 0.41], [1.33, 0.47, 0.41], [0.42, 0.47, 0.41], [-0.45, 0.47, 0.41], [-1.36, 0.47, 0.41], [-2.23, 0.47, 0.41]], ends: [[2.95, 0.74, 0.32], [-2.95, 0.74, 0.33]] } },
   amx30: { up: 2.05, hull: [1.88, 1.38, -1.7], antenna: [-0.7, 0.0, -1.0], roll: { x: 1.5, wheels: [[1.95, 0.5, 0.45], [0.97, 0.5, 0.45], [0.0, 0.5, 0.45], [-0.97, 0.5, 0.45], [-1.95, 0.5, 0.45]], ends: [[2.65, 0.8, 0.3], [-2.7, 0.8, 0.32]] } },
   jagdpanther: { up: 2, hull: [1.94, 1.12, -0.5], roll: { x: 1.5, wheels: [[2.04, 0.5, 0.43], [0.87, 0.5, 0.43], [-0.3, 0.5, 0.43], [-1.47, 0.5, 0.43]], ends: [[2.85, 0.78, 0.34], [-2.75, 0.76, 0.32]] } },
@@ -1019,18 +1020,30 @@ function setGlow(m, power) {
   for (const f of m.glow) f.material.color.setRGB(0.08 + power * 0.92, 0.05 + power * 0.3 + Math.max(0, power - 1) * 0.6, 0.04 + power * 0.05 + Math.max(0, power - 1) * 0.6);
 }
 const lost = new Set(); let fallen = [];
-// Burnt-out tanks: they stay where they were destroyed, all black, burn for a while, and sink into the ground at the end.
-const burnt = new Map(), charred = new T.MeshLambertMaterial({ color: 0x1b1917 }); let wrecks = [];
+// Burnt-out tanks: they stay where they were destroyed, all rusted, burn the whole time, and sink into the ground at the end.
+const burnt = new Map(), rusted = new T.MeshLambertMaterial(); let wrecks = [];
+rusted.onBeforeCompile = s => { // patches of brown and orange rust with some soot, made from the shape itself, so every model can use it
+  s.vertexShader = "varying vec3 vRust;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRust = position;");
+  s.fragmentShader = `varying vec3 vRust;
+    float rustDot(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float rustSpot(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 o = vec2(0.0, 1.0);
+      return mix(mix(mix(rustDot(i), rustDot(i + o.yxx), f.x), mix(rustDot(i + o.xyx), rustDot(i + o.yyx), f.x), f.y), mix(mix(rustDot(i + o.xxy), rustDot(i + o.yxy), f.x), mix(rustDot(i + o.xyy), rustDot(i + o.yyy), f.x), f.y), f.z); }
+    ` + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+    float big = rustSpot(vRust * 1.7 + 20.0), small = rustSpot(vRust * 7.0 + 50.0), fine = rustSpot(vRust * 23.0 + 90.0);
+    vec3 rust = mix(vec3(0.13, 0.045, 0.018), vec3(0.36, 0.125, 0.035), smoothstep(0.25, 0.75, big * 0.6 + small * 0.4));
+    rust = mix(rust, vec3(0.03, 0.022, 0.018), smoothstep(0.49, 0.66, small * 0.55 + (1.0 - big) * 0.45));
+    diffuseColor.rgb = rust * (0.7 + 0.6 * fine);`);
+};
 function burnTank(m, until, w) {
-  m.g.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(() => charred) : charred; });
+  m.g.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(() => rusted) : rusted; });
   m.g.visible = true; m.gun.rotation.x = 0.13; m.gun.position.z = 0; // the gun hangs down
-  wrecks.push({ m, until, start: w.time, y: m.g.position.y }); if (wrecks.length > CONFIG.wreck.most) dropModel(wrecks.shift().m);
+  wrecks.push({ m, until, y: m.g.position.y }); if (wrecks.length > CONFIG.wreck.most) dropModel(wrecks.shift().m);
 }
 function stepWrecks(w, dt) {
   for (const k of wrecks) {
-    const p = k.m.g.position, age = w.time - k.start, left = k.until - w.time; p.y = k.y - Math.max(0, 1 - left / 3) * 3.5;
-    if (age < 14 && Math.random() < dt * 9) puff(p.x + rnd(0.8), p.y + 2.3, p.z + rnd(0.8), Math.random() < 0.5 ? 0xff8a34 : 0xffd36b, 0.7, 0.45, 1.5);
-    if (Math.random() < dt * (age < 14 ? 5 : 1.5)) puff(p.x + rnd(0.6), p.y + 3, p.z + rnd(0.6), 0x3b3a38, 1.1, 2.6, 2);
+    const p = k.m.g.position, left = k.until - w.time; p.y = k.y - Math.max(0, 1 - left / 3) * 3.5;
+    if (Math.random() < dt * 26) puff(p.x + rnd(0.9), p.y + 2.8, p.z + rnd(0.9), Math.random() < 0.65 ? 0xff8a34 : 0xffd36b, 0.95, 0.65, 2);
+    if (Math.random() < dt * 4) puff(p.x + rnd(0.6), p.y + 3, p.z + rnd(0.6), 0x3b3a38, 1.1, 2.6, 2);
     if (left <= 0) dropModel(k.m);
   }
   wrecks = wrecks.filter(k => k.until > w.time);

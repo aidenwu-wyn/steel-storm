@@ -1000,7 +1000,18 @@ def leopardc1():
     side("gun", -.5, .5, [(1.15, -.28), (1.15, .3), (1.5, .27), (2.0, .13), (2.0, -.13), (1.5, -.26)], bevel=.04) # the wedge
     box("gun", (.6, .44, .3), (0, .5, 1.3), bevel=.05); box("gun", (.48, .32, .02), (0, .5, 1.46), "glass", 0); box("gun", (.12, .2, .16), (0, .28, 1.3), "steel", 0) # searchlight
     barrel([(1.9, .125), (3.45, .115), (3.5, .175), (4.15, .175), (4.2, .11), (5.3, .1)], 5.5, .07); dress(K, 3.5, -3.4, skirt=False, cans=-1.15, tools=-1.0); done(P, "tank-leopardc1", dict(base="4f5a3a", spots=("262822", "5c4630"), seed=139))
-def centurion():
+def leopardc1b(): # the downloaded Leopard C1. leopardc1() is the one that was made for this game
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "leopard_c1_low_poly.glb"); T = next(m.name for m in bpy.data.materials if "Tex_0102" in m.name); W = H = 1024; sheet = array("f", bytes(W * H * 16)); i = picture(T).copy(); i.scale(W, H); spots = {T: put_picture(sheet, W, i, (0, 0))}
+    for k in range(len(sheet)): sheet[k] = 1 if k % 4 == 3 else min(1, sheet[k] * 1.5 + .03) # its picture is very dark
+    keep_picture(sheet, W, H, "tank-leopardc1-low.jpg")
+    def sort(name, mat, lo, hi):
+        c = (lo + hi) / 2; d = hi - lo
+        if mat != T or hi.y > 3.5: return None # the ground, its tracks, and the antenna
+        if abs(c.x) > 1.2 and .7 < d.y < .8 and .7 < d.z < .8 and hi.y < 1.4: return ("wheel", "track") if c.x > 0 and abs(c.z + .34) < .1 else None
+        return ("hull" if c.y < 2 else "gun" if c.z > 1.55 else "turret", "steel" if small(lo, hi, .35) else "body")
+    p = sorted_parts(lambda x, y, z: (x - .556, z, -y), sort, spots, W, H); shape_tank(p, .965, .92, -.36, .84, 2.05, 2.18, -.3, 0, 5.6)
+    rolls("leopardc1", [(z, .46, .38) for z in (2.09, 1.28, .47, -.34, -1.15, -1.965, -2.775)] + [(3.035, .975, .34), (-3.76, .94, .35)], .965, .92, -.36); save_parts(p, "tank-leopardc1-low")
+def centurion(): # the Mk 5/2, with the 105 mm gun
     K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6); modern(3.45, -3.45, 1.55, 1.35)
     grille(-1.5, -2.2, .95, 1.51, 7); grille(-2.4, -3.2, .95, 1.51, 8)
     for s in (1, -1):
@@ -1013,11 +1024,11 @@ def centurion():
     for s in (1, -1):
         side("turret", s * 1.12, s * 1.52, [(.42, -.28), (.42, .24), (.36, .3), (-.52, .3), (-.52, -.28)], bevel=.035); side("turret", s * 1.05, s * 1.5, [(-.56, -.28), (-.56, .3), (-1.4, .3), (-1.4, -.28)], bevel=.035) # boxes
         for z in (.0, -.95): box("turret", (.03, .08, .1), (s * 1.53, .16, z), "steel", 0)
-        smoke("turret", s * 1.18, .02, .72, -s, 4)
+        smoke("turret", s * 1.18, -.06, .72, -s, 6)
     box("turret", (1.6, .44, .5), (0, .02, -1.78), bevel=.06)
-    tube("turret", [(.46, .42), (.64, .41), (.76, .34), (.8, .25)], (.42, 0, -.4), "y", n=22); smg("turret", .42, .78, -.2) # commander's cupola
-    for i in range(7): a = -1.35 + i * .45; box("turret", (.14, .09, .04), (.42 + math.sin(a) * .4, .64, -.4 + math.cos(a) * .4), "glass", 0, (0, a, 0))
-    hatch("turret", -.45, .5, -.5, .3); box("turret", (.24, .16, .24), (-.45, .52, .25), bevel=.03); box("turret", (.16, .08, .02), (-.45, .54, .38), "glass", 0)
+    tube("turret", [(.46, .42), (.64, .41), (.76, .34), (.8, .25)], (-.42, 0, -.4), "y", n=22); smg("turret", -.42, .78, -.2) # commander's cupola
+    for i in range(7): a = -1.35 + i * .45; box("turret", (.14, .09, .04), (-.42 + math.sin(a) * .4, .64, -.4 + math.cos(a) * .4), "glass", 0, (0, a, 0))
+    hatch("turret", .45, .5, -.5, .3); box("turret", (.24, .16, .24), (.45, .52, .25), bevel=.03); box("turret", (.16, .08, .02), (.45, .54, .38), "glass", 0)
     box("gun", (1.3, .74, .36), (0, 0, 1.3), bevel=.09); box("gun", (1.1, .6, .12), (0, 0, 1.52), "wood", .04) # the canvas cover over the front of the turret
     tube("gun", [(1.5, .27), (1.8, .22), (1.95, .15)], n=20); tube("gun", [(1.5, .05), (1.8, .04)], (.42, .08, 0), kind="steel", n=8)
     barrel([(1.9, .14), (3.5, .125), (3.55, .185), (4.15, .185), (4.2, .115), (5.25, .105)], 5.5, .07); dress(K, 3.45, -3.45, cans=-9, tools=-2.6); done(P, "tank-centurion", dict(base="4d5634", spots=("414a2d",), seed=151))
@@ -1255,5 +1266,5 @@ def t34b(): repainted("t34", "tank-t34-own", dict(base="4c5c36", spots=("6e5d3c"
 def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d35",), seed=125, plane=True, under="868c8e"), 38)
 
 MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, centurion=centurion)
+MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

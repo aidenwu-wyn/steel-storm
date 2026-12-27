@@ -77,6 +77,7 @@ All are [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), so sharing the
 | `vehicles/heinkel-he-111.glb` | [Heinkel-He-111](https://sketchfab.com/3d-models/heinkel-he-111-a173584ff087441098322ce242b7e9a1) | helijah |
 | `vehicles/tupolev_tu-95_bear.glb` | [Tupolev Tu-95 "Bear"](https://sketchfab.com/3d-models/tupolev-tu-95-bear-c0f87ce4c461451a96e9d0a0990831b3) | helijah |
 | `vehicles/fletcher.glb` | [Fletcher](https://sketchfab.com/3d-models/fletcher-5cddc3309139413e8c08462c8741b884) | JZHU |
+| `vehicles/leopard_c1_low_poly.glb` | [LEOPARD C1 (LOW POLY)](https://sketchfab.com/3d-models/leopard-c1-low-poly-d9da6ac4ea27496a8e8e6ee08ca2fc5e) | lm9241221 |
 | `vehicles/tank_low-poly__2.glb` | [Tank Low-Poly # 2](https://sketchfab.com/3d-models/tank-low-poly-2-e4cd6f2c524c45419d939174de58978b) | Sidra |
 | `vehicles/challenger_1_main_battle_tank.glb` | [Challenger 1 Main Battle Tank](https://sketchfab.com/3d-models/challenger-1-main-battle-tank-a2270041fd6348a1a394d562e62ae9da) | Muhamad Mirza Arrafi |
 | `vehicles/liore_et_olivier_leo_451.glb` | [Lioré et Olivier LeO 451](https://sketchfab.com/3d-models/liore-et-olivier-leo-451-e9189fa42df8428085b37ba5d19a1aef) | RedC130 |
