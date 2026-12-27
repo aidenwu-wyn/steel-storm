@@ -5,7 +5,7 @@ const { V, add, sub, dot, norm, dist, flat, clamp } = Sim.vec, $ = id => documen
 const hud = $("hud"), ctx = hud.getContext("2d"), FONT = '"Avenir Next Condensed", "Arial Narrow", Arial, sans-serif';
 let world, me, mode = "title", choice = "sherman", keys = {}, buttons = {}, W = 0, H = 0;
 let look = { yaw: 0, pitch: -0.12 }, zoom = false, cam = V(0, 60, -200), camDir = V(0, 0, 1), aimAt = null, shake = 0, lastPos = V(0, 0, 0);
-let messages = [], feed = [], hitMark = null, hitNames = new Map(), hitSound = 0, planeFov = 68, hits = [], spotted = new Set(), spotTimer = 0, home = false;
+let messages = [], feed = [], hitMark = null, hitSound = 0, planeFov = 68, hits = [], spotted = new Set(), spotTimer = 0, home = false;
 
 // ---------- Sound (made with code) ----------
 let audio = null, noiseBuffer, engine, muted = false;
@@ -39,7 +39,7 @@ function tone(from, to, length, volume) {
 
 // ---------- Screens and the vehicle menu ----------
 const HELP = [["W A S D", "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire, or drop a bomb (bomber)"], ["1 / 2", "Cannon / machine gun (tank)"], ["1 / 2", "Rifle / rockets (soldier)"], ["Right click", "Zoom in or out (tank, ship, bomber)"], ["Right click (hold)", "Aim, or use the scope (soldier)"], ["Shift / Space", "Sprint / jump (soldier)"], ["R", "Reload (soldier)"], ["F (hold)", "Repair while stopped (tank)"],
-  ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["E", "Drop flares to fool missiles (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["M", "Mute"]];
+  ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["E", "Drop flares to fool missiles (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["Tab (hold)", "See everyone's stats"], ["M", "Mute"]];
 $("help").innerHTML = $("help2").innerHTML = HELP.map(([k, t]) => `<div><b>${k}</b><span>${t}</span></div>`).join("");
 // ---------- Coins and unlocking ----------
 const purse = { coins: 0, owned: [] }, priceOf = id => CONFIG.prices[id] || 0, isLocked = id => priceOf(id) > 0 && !purse.owned.includes(id);
@@ -52,7 +52,48 @@ function loadCoins() { // read again before every change, in case the game is op
 function saveCoins() { try { localStorage.setItem("steelAndSkyCoins", JSON.stringify(purse)); } catch (e) {} drawCoins(); }
 function drawCoins() {
   for (const e of document.querySelectorAll(".purse")) e.innerHTML = `<i class="coin"></i>${purse.coins} coin${purse.coins === 1 ? "" : "s"}`;
-  for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)} coins to unlock`; }
+  for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); c.querySelector(".ups").textContent = levelsOf(c.dataset.id) ? `Upgrades: ${levelsOf(c.dataset.id)} of ${Sim.UPGRADES.length * MOST}` : ""; price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)} coins to unlock`; }
+}
+// ---------- Upgrades ----------
+// Levels you bought, saved in the browser: { sherman: { speed: 2 } }
+const upgrades = {};
+function loadUpgrades() {
+  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyUpgrades")); } catch (e) {}
+  if (s && typeof s === "object") for (const id of Object.keys(CONFIG.vehicles)) if (s[id]) upgrades[id] = Object.fromEntries(Sim.UPGRADES.map(u => [u, Sim.upgradeLevel(s[id], u)]));
+}
+const levelsOf = id => Sim.UPGRADES.reduce((n, u) => n + Sim.upgradeLevel(upgrades[id], u), 0), MOST = CONFIG.upgrades.costs.length;
+const upgradeCost = (id, stat) => CONFIG.upgrades.costs[Sim.upgradeLevel(upgrades[id], stat)]; // undefined at the top level
+function buyUpgrade(id, stat) {
+  loadCoins(); loadUpgrades(); const cost = upgradeCost(id, stat), ok = !isLocked(id) && cost !== undefined && purse.coins >= cost;
+  if (ok) { purse.coins -= cost; upgrades[id] = { ...upgrades[id], [stat]: Sim.upgradeLevel(upgrades[id], stat) + 1 }; try { localStorage.setItem("steelAndSkyUpgrades", JSON.stringify(upgrades)); } catch (e) {} }
+  saveCoins(); return ok;
+}
+// What each upgrade is called and does, for each kind of vehicle
+const UPGRADE_TEXT = {
+  tank: { speed: ["Speed", "Drives and speeds up faster"], armor: ["Armor", "Thicker armor, and parts break less easily"], damage: ["Damage", "Shells get through thicker armor and hit more inside. Stronger machine gun"], reload: ["Reload", "Both guns fire faster"] },
+  plane: { speed: ["Speed", "Flies and boosts faster"], armor: ["Armor", "Bullets do less damage. Missiles are still deadly"], damage: ["Damage", "Stronger bullets, and missiles hurt ships more"], reload: ["Reload", "Guns fire faster, and the next missile is ready sooner"] },
+  bomber: { speed: ["Speed", "Flies and boosts faster"], armor: ["Armor", "Bullets and missiles do less damage"], damage: ["Damage", "Bigger bomb blasts and stronger automatic guns"], reload: ["Reload", "Automatic guns fire faster, and bombs drop closer together"] },
+  soldier: { speed: ["Speed", "Walks and sprints faster"], armor: ["Health", "Takes more hits"], damage: ["Damage", "Stronger bullets and rockets"], reload: ["Reload", "Shoots and reloads faster"] },
+  ship: { speed: ["Speed", "Sails and speeds up faster"], armor: ["Armor", "The hull takes less damage"], damage: ["Damage", "Shells hit harder, with bigger blasts"], reload: ["Reload", "Big guns fire more often"] },
+};
+let upgrading = "sherman", upgradeKind = "tank", upgradeFrom = "title";
+function drawUpgrades() {
+  const page = onPage(upgradeKind).filter(id => !isLocked(id)); if (!page.includes(upgrading)) upgrading = page.includes(lastPick[upgradeKind]) ? lastPick[upgradeKind] : page[0];
+  for (const b of $("upgradeKinds").children) { b.hidden = !onPage(b.dataset.kind).some(id => !isLocked(id)); b.setAttribute("aria-pressed", b.dataset.kind === upgradeKind); }
+  $("upgradeVehicle").innerHTML = page.map(id => `<button data-value="${id}" aria-pressed="${id === upgrading}">${CONFIG.vehicles[id].name}${levelsOf(id) ? ` <b>${levelsOf(id)}</b>` : ""}</button>`).join("");
+  const v = CONFIG.vehicles[upgrading], words = UPGRADE_TEXT[v.bombs ? "bomber" : v.kind], percent = n => Math.round(n * CONFIG.upgrades.step * 100);
+  $("upgradeName").textContent = v.name;
+  $("upgradeStats").innerHTML = Sim.UPGRADES.map(u => {
+    const n = Sim.upgradeLevel(upgrades[upgrading], u), cost = upgradeCost(upgrading, u), short = cost - purse.coins, [name, about] = words[u];
+    return `<div class="stat"><div><h2>${name}</h2>${about}</div><div class="pips" role="img" aria-label="Level ${n} of ${MOST}">${Array.from({ length: MOST }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</div><b class="plus">${n ? `+${percent(n)}%` : ""}</b>` +
+      `<button class="go" data-stat="${u}" ${cost === undefined || short > 0 ? "disabled" : ""} aria-label="${name}: ${cost === undefined ? "all levels bought" : `level ${n + 1} for ${cost} coins`}">${cost === undefined ? "Max" : `<i class="coin"></i>${cost}`}</button></div>`;
+  }).join("");
+}
+const UPGRADE_NOTE = "Each level makes a stat 5% better, up to 5 levels. Upgrades last forever, and bots don't get any.".replace("5%", `${Math.round(CONFIG.upgrades.step * 100)}%`).replace("5 levels", `${MOST} levels`);
+function openUpgrades(from) {
+  loadCoins(); loadUpgrades(); drawCoins(); upgradeFrom = from;
+  if (from === "menu") { upgradeKind = kindOf(choice); if (!isLocked(choice)) upgrading = choice; }
+  $("upgradeNote").textContent = UPGRADE_NOTE + (from === "menu" ? " They start working the next time you deploy. The battle keeps going!" : ""); drawUpgrades(); show("upgrade");
 }
 function unlock(id) {
   loadCoins(); const ok = isLocked(id) && purse.coins >= priceOf(id);
@@ -70,11 +111,32 @@ const flag = n => n ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-lab
 const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" : s < 1.3 ? "Big" : "Huge";
 const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
 $("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${flag(v.nation)}${v.name}</h2>${v.role}<br>${v.about}
-  <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="price"></span></button>`).join("");
-loadCoins(); saveCoins();
+  <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="ups"></span><span class="price"></span></button>`).join("");
+loadUpgrades(); loadCoins(); saveCoins();
+// ---------- Stats ----------
+// Kills, deaths, assists, and damage of everyone in this battle. Hold Tab to peek while you play, or open it with a button.
+let peek = false, statsFrom = "title", lastBattle = null; // the last battle stays here, so you can still look at it on the main menu
+function drawStats() {
+  const b = lastBattle; $("myStats").hidden = $("board").hidden = !b;
+  $("statsNote").textContent = !b ? "Play a battle, and everyone's stats will show up here." : `${world ? "This battle" : "Your last battle"}: ${CONFIG.maps[b.world.map].name}`;
+  if (!b) { $("myStats").innerHTML = $("board").innerHTML = ""; return; }
+  const n = d => Math.round(d).toLocaleString("en-US"), cells = p => [p.kills, p.deaths, p.assists, n(p.damage)];
+  $("myStats").innerHTML = ["Kills", "Deaths", "Assists", "Damage"].map((name, i) => `<div><b>${cells(b.me)[i]}</b>${name}</div>`).join("");
+  $("board").innerHTML = [b.me.team, 1 - b.me.team].map(t => `<table><thead><tr style="color:${COL[t]}"><th>${t === b.me.team ? "Your team" : "Enemy team"}</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>Damage</th></tr></thead><tbody>${
+    b.world.players.filter(p => p.team === t).sort((a, c) => c.kills - a.kills || c.damage - a.damage).map(p => `<tr${p === b.me ? ' class="me"' : ""}><td>${p.name}</td>${cells(p).map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`).join("");
+}
+function peekStats(on) {
+  if (mode !== "play" || on === peek) return;
+  peek = on; $("stats").hidden = !on; $("stats").classList.toggle("peek", on); if (on) drawStats();
+}
+for (const b of document.querySelectorAll(".openStats")) b.onclick = () => { statsFrom = mode; show("stats"); $("statsBack").focus(); };
+$("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "menu" : statsFrom);
 function show(m) {
-  mode = m; askAbandon = false; keys = {}; buttons = {}; zoom = false;
-  for (const s of ["title", "maps", "menu", "paint", "paused", "end"]) $(s).hidden = s !== m;
+  mode = m; peek = false; askAbandon = false; keys = {}; buttons = {}; zoom = false;
+  for (const s of ["title", "how", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "quit", "end"]) $(s).hidden = s !== m;
+  $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
+  if (m === "maps") $("mapsTitle").textContent = lobbyMaps ? "Choose a map" : "Fight bots";
+  if (m === "quit") $("quitNote").textContent = mirror ? "The battle goes on, and a bot drives for you. You can come back with \"Play together\" while it lasts. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (m === "menu") pickCard(choice);
   if (m === "menu" || m === "paused") refreshScreens();
@@ -117,14 +179,16 @@ let askUnlock = false; // true while asking "unlock this?"
 let askAbandon = false; // true while asking "are you sure?"
 function refreshScreens() {
   if (!me) return;
+  if (peek || mode === "stats") drawStats();
   const ok = Sim.canChange(me);
   if (mode === "menu") {
     if (!ok) return show("paused"); // no longer at base
     const wait = Sim.deployWait(world, me, choice);
     const short = priceOf(choice) - purse.coins, shut = isLocked(choice);
-    if (shut) { $("deploy").disabled = short > 0; $("deploy").textContent = short > 0 ? `You need ${short} more coin${short === 1 ? "" : "s"}` : `Unlock for ${priceOf(choice)} coins`; }
+    if (isOut()) { $("deploy").disabled = false; $("deploy").textContent = "Watch your team"; }
+    else if (shut) { $("deploy").disabled = short > 0; $("deploy").textContent = short > 0 ? `You need ${short} more coin${short === 1 ? "" : "s"}` : `Unlock for ${priceOf(choice)} coins`; }
     else { $("deploy").disabled = wait > 0; $("deploy").textContent = wait > 0 ? `Ready in ${Math.ceil(wait)}` : "Deploy"; }
-    $("deploy").hidden = $("paintMenu").hidden = askUnlock; $("unlockAsk").hidden = $("unlockYes").hidden = $("unlockNo").hidden = !askUnlock;
+    $("deploy").hidden = $("paintMenu").hidden = askUnlock; $("upgradeMenu").hidden = askUnlock || shut; $("unlockAsk").hidden = $("unlockYes").hidden = $("unlockNo").hidden = !askUnlock;
     if (askUnlock) $("unlockAsk").textContent = `Unlock the ${CONFIG.vehicles[choice].name} for ${priceOf(choice)} coins? You will have ${-short} left.`;
     const carrier = world.carriers[me.team], [, deckButton] = $("startFrom").querySelectorAll("button");
     deckButton.disabled = !carrier; deckButton.textContent = carrier ? "Aircraft carrier" : `Carrier sunk: new one in ${Math.max(1, Math.ceil(world.carrierBack[me.team] - world.time))}`;
@@ -136,24 +200,25 @@ function refreshScreens() {
       shore.setAttribute("aria-pressed", startNow() !== "boat"); boat.setAttribute("aria-pressed", startNow() === "boat");
     }
     $("back").hidden = !me.vehicle || askUnlock;
-    $("menuNote").textContent = me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : !world.assault ? "Pick a vehicle to join the battle." : world.assault.attacker === me.team ? "You are attacking! Capture A, then B, then C. If time runs out, you need 2 points to win." : "You are defending! Hold the enemy off until they run out of tickets, or still have 2 points when time runs out.";
+    const stand = world.stand[me.team], go = Math.ceil((me.lastGo || 0) - world.time);
+    $("menuNote").textContent = isOut() ? `Your team is making its last stand, so nobody can come back. Fighters left: ${world.left[me.team]}.` : stand && !me.vehicle ? `Last stand! You get one last go. Deploy in the next ${go} second${go === 1 ? "" : "s"}!` : me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : !world.assault ? "Pick a vehicle to join the battle." : world.assault.attacker === me.team ? "You are attacking! Capture A, then B, then C. If time runs out, you need 2 points to win." : "You are defending! Hold the enemy off until they run out of tickets and fighters, or still have 2 points when time runs out.";
   }
   if (mode === "paused") {
-    $("change").disabled = !ok;
-    $("changeNote").textContent = ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "soldier" ? world.assault ? "To change vehicle, stand still inside your base circle." : "To change vehicle, stand still at one of your camps." : me.vehicle.kind === "ship" ? "To change vehicle, stop where your ships start, at your end of the sea." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : `To change vehicle, land at your airfield${world.carriers[me.team] ? " or carrier" : ""} and stop.`;
+    $("change").disabled = !ok || isOut();
+    $("changeNote").textContent = isOut() ? "Your team is making its last stand, so you can't come back in this battle. Go back to watch your team." : ok ? "You are at base, so you can change vehicle now." : me.vehicle.kind === "soldier" ? world.assault ? "To change vehicle, stand still inside your base circle." : "To change vehicle, stand still at one of your camps." : me.vehicle.kind === "ship" ? "To change vehicle, stop where your ships start, at your end of the sea." : me.vehicle.kind === "tank" ? "To change vehicle, stop inside your base circle." : `To change vehicle, land at your airfield${world.carriers[me.team] ? " or carrier" : ""} and stop.`;
     const far = Sim.canAbandon(world, me);
     if (!far) askAbandon = false;
     const tank = !!me.vehicle && me.vehicle.kind === "tank", foot = !!me.vehicle && (me.vehicle.kind === "soldier" || me.vehicle.kind === "ship"), leave = foot ? `Leave this ${me.vehicle.kind}` : "Abandon tank";
     $("abandon").textContent = leave;
     $("abandon").hidden = !(tank || foot) || askAbandon; $("abandon").disabled = !far; $("abandonAsk").hidden = !askAbandon;
-    $("abandonText").textContent = `${foot ? leave : "Abandon your tank"}? You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`;
+    $("abandonText").textContent = `${foot ? leave : "Abandon your tank"}? ${world.stand[me.team] ? "This is your last stand, so you can't come back!" : `You will wait ${CONFIG.battle.respawn} seconds for a new vehicle.`}`;
     if (far) $("changeNote").textContent += foot ? ` Or you can leave this ${me.vehicle.kind} and pick something new.` : " Or you can abandon your tank.";
     else if (tank) $("changeNote").textContent += ` To abandon your tank, drive ${Math.max(1, Math.ceil(CONFIG.abandonDistance - flat(me.vehicle, Sim.map.BASES[me.team])))} m farther from base.`;
   }
 }
 // ---------- Paint shop ----------
 const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
-let painting = "sherman", paintFrom = "title";
+let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
 {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("steelAndSkyPaint")) || {}; } catch (e) {}
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
@@ -168,7 +233,9 @@ const swatches = (on, label) => Object.entries(PAINT.colors).map(([n, c]) => `<b
   `<input type="color" value="${on}" title="Pick any color" aria-label="${label}: pick any color">`;
 function drawPaintShop() {
   const p = paints[painting];
-  $("paintVehicle").innerHTML = choices(Object.entries(CONFIG.vehicles).map(([id, v]) => [id, v.name]), painting);
+  const kind = kindOf(painting); paintPick[kind] = painting;
+  for (const b of $("paintKinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
+  $("paintVehicle").innerHTML = choices(onPage(kind).map(id => [id, flag(CONFIG.vehicles[id].nation) + CONFIG.vehicles[id].name]), painting);
   $("paintPattern").innerHTML = choices(Object.entries(patternsFor(painting)), p.pattern);
   $("paintBody").innerHTML = swatches(p.body, "Main color"); $("paintSecond").innerHTML = swatches(p.second, "Pattern color");
   $("secondRow").style.visibility = p.pattern === "plain" || p.pattern === "original" ? "hidden" : "visible"; $("mainRow").style.visibility = p.pattern === "original" ? "hidden" : "visible";
@@ -176,16 +243,26 @@ function drawPaintShop() {
 function setPaint(part, value, redraw = true) {
   paints[painting][part] = value;
   try { localStorage.setItem("steelAndSkyPaint", JSON.stringify(paints)); } catch (e) {}
+  send({ type: "paint", paint: paints });
   if (redraw) drawPaintShop();
 }
 function openPaintShop(from) {
   paintFrom = from; painting = from === "menu" ? choice : painting;
   $("paintNote").textContent = from === "menu" ? "The battle keeps going while you paint." : "Your designs are saved for next time."; drawPaintShop(); show("paint");
 }
+$("upgradeTitle").onclick = () => openUpgrades("title"); $("upgradeMenu").onclick = () => openUpgrades("menu");
+$("upgradeKinds").onclick = e => { if (e.target.dataset.kind) { upgradeKind = e.target.dataset.kind; drawUpgrades(); } };
+$("upgradeVehicle").onclick = e => { const b = e.target.closest("button"); if (b) { upgrading = b.dataset.value; drawUpgrades(); } };
+$("upgradeStats").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return; const stat = b.dataset.stat, ok = buyUpgrade(upgrading, stat); drawUpgrades(); if (ok) tone(500, 1000, 0.3, 0.12);
+  const again = $("upgradeStats").querySelector(`[data-stat=${stat}]`); if (!again.disabled) again.focus();
+};
+$("upgradeDone").onclick = () => { if (upgradeFrom === "menu" && (kindOf(upgrading) !== "ship" || sails())) choice = upgrading; show(upgradeFrom); };
 $("paintTitle").onclick = () => openPaintShop("title"); $("paintMenu").onclick = () => openPaintShop("menu");
-$("paintDone").onclick = () => { if (paintFrom === "menu") choice = painting; show(paintFrom); };
+$("paintDone").onclick = () => { if (paintFrom === "menu" && (kindOf(painting) !== "ship" || sails())) choice = painting; show(paintFrom); };
 $("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
-$("paintVehicle").onclick = e => { if (e.target.dataset.value) { painting = e.target.dataset.value; drawPaintShop(); } };
+$("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { painting = paintPick[kind] || lastPick[kind]; drawPaintShop(); } };
+$("paintVehicle").onclick = e => { const b = e.target.closest("button"); if (b) { painting = b.dataset.value; drawPaintShop(); } };
 // Looking at the vehicle up close: scroll or use the buttons to zoom, and drag to turn it all the way around, or to see it from above and below
 const closeUp = { zoom: 1, still: false, drag: 0, tilt: 0.44, x: 0, y: 0 }, LEAST_ZOOM = 0.6, MOST_ZOOM = 7;
 function zoomTo(z) { closeUp.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); $("zoomOut").disabled = closeUp.zoom <= LEAST_ZOOM; $("zoomIn").disabled = closeUp.zoom >= MOST_ZOOM; }
@@ -201,6 +278,11 @@ for (const [id, part] of [["paintPattern", "pattern"], ["paintBody", "body"], ["
   $(id).onchange = e => { if (e.target.type === "color") setPaint(part, e.target.value); };
 }
 function play() { show("play"); grabMouse(); }
+// In a last stand nobody comes back, so you watch your team instead. Click to watch someone else.
+let watched = null;
+const isOut = () => !!(world && me && !me.vehicle && !Sim.canReturn(world, me));
+const watchable = () => world.vehicles.filter(o => o.team === me.team && world.players.includes(o.player));
+function watchNext() { const list = watchable(); watched = list.length ? list[(list.indexOf(watched) + 1) % list.length] : null; }
 function grabMouse() {
   try { const r = $("view").requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
 }
@@ -223,9 +305,9 @@ function mapPicture(id) {
   $("mapCards").innerHTML = cards.map(([id, m]) => `<button class="card" data-map="${id}"><canvas width="560" height="260"></canvas><h2>${m.name}</h2>${m.about}${id === "random" ? "" : `<span class="kind">${m.assault ? "Attack and defend" : "Back and forth"}</span>`}</button>`).join("");
   for (const card of $("mapCards").children) {
     const x = card.firstElementChild.getContext("2d"), id = card.dataset.map;
-    if (id === "random") { x.fillStyle = "#3c4d57"; x.fillRect(0, 0, 560, 260); x.fillStyle = "#f3f1e7"; x.font = `bold 170px ${FONT}`; x.textAlign = "center"; x.fillText("?", 280, 190); continue; }
+    if (id === "random") { x.fillStyle = "#4d1216"; x.fillRect(0, 0, 560, 260); x.fillStyle = "#f3f1e7"; x.font = `bold 170px ${FONT}`; x.textAlign = "center"; x.fillText("?", 280, 190); continue; }
     x.drawImage(mapPicture(id), 0, 75, 280, 130, 0, 0, 560, 260); // the middle of the map
-    Sim.makePlan(id).points.forEach(p => { const a = 560 - (p.x + 700) * 0.4, b = 130; x.fillStyle = "rgba(20,28,33,.75)"; x.beginPath(); x.arc(a, b, 19, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = `bold 24px ${FONT}`; x.textAlign = "center"; x.fillText(p.name, a, b + 9); });
+    Sim.makePlan(id).points.forEach(p => { const a = 560 - (p.x + 700) * 0.4, b = 130; x.fillStyle = "rgba(10,5,6,.75)"; x.beginPath(); x.arc(a, b, 19, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = `bold 24px ${FONT}`; x.textAlign = "center"; x.fillText(p.name, a, b + 9); });
   }
 }
 // Which side you are on, on maps where one team attacks and the other defends
@@ -241,32 +323,102 @@ $("mapCards").onclick = e => {
   const card = e.target.closest(".card"); if (!card) return;
   let id = card.dataset.map;
   if (id === "random") { const others = Object.keys(CONFIG.maps).filter(m => m !== lastMap); id = others[Math.floor(Math.random() * others.length)]; } // never the same one twice in a row
-  newBattle(lastMap = id);
+  lastMap = id; if (lobbyMaps) { startAudio(); send({ type: "start", map: id, side }); } else newBattle(id);
 };
-$("mapBack").onclick = () => show(world ? "end" : "title");
+$("mapBack").onclick = () => show(lobbyMaps ? "together" : world ? "end" : "title");
 function newBattle(mapId) {
-  startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; Sim.addBots(world);
-  messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
+  startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
 }
-$("start").onclick = $("again").onclick = () => show("maps");
+function beginBattle(mapId) {
+  lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
+}
+$("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
+$("howOpen").onclick = () => show("how"); $("howBack").onclick = () => show("title");
+// Back to the main menu, which ends the battle
+function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } landing = null; document.body.classList.remove("online"); View.setBlue(0); world = me = null; messages = []; feed = []; hits = []; hitMark = null; aimAt = null; lastPos = V(0, 0, 0); View.newWorld(); show("title"); }
+// ---------- Play together: two computers on the same Wi-Fi ----------
+// server.js runs the battle. This page sends what you press, and "mirror" shows what the server says is happening.
+let mirror = null, line = null, lobbyInfo = null, lobbyMaps = false, lobbyNote = "", retry = 0, landing = null, wanted = false; // wanted: keep the line open
+const myKey = (() => { let k = ""; try { k = sessionStorage.getItem("steelAndSkyKey") || ""; } catch (e) {} if (!k) { k = Math.random().toString(36).slice(2) + Date.now().toString(36); try { sessionStorage.setItem("steelAndSkyKey", k); } catch (e) {} } return k; })();
+let myName = ""; try { myName = localStorage.getItem("steelAndSkyName") || ""; } catch (e) {} $("myName").value = myName;
+function send(m) { if (line && line.readyState === 1) line.send(JSON.stringify(m)); }
+// Where the battle runs: on the computer this page came from. A page opened from a folder looks on its own computer, or at the address you typed.
+// Coins are saved for each address, so the battle's own address sends you on to the usual one, if the game is shared there.
+if (location.protocol === "http:" && location.port === String(Net.PORT)) {
+  const usual = `http://${location.hostname}:${Net.USUAL}/`; fetch(usual, { mode: "no-cors", cache: "no-store" }).then(() => { if (!mirror) location.replace(usual); }, () => {});
+}
+let typed = ""; try { typed = localStorage.getItem("steelAndSkyServer") || ""; } catch (e) {} $("serverName").value = typed; $("typeServer").hidden = location.protocol !== "file:";
+function serverAddress() {
+  if (location.protocol !== "file:") return `ws://${location.hostname}:${["", "80", String(Net.USUAL)].includes(location.port) ? Net.PORT : location.port}`;
+  const m = /^(?:https?:\/\/)?([\w.-]+)(?::(\d+))?/.exec(typed.trim()); return m ? `ws://${m[1]}:${m[2] && +m[2] !== Net.USUAL ? m[2] : Net.PORT}` : `ws://localhost:${Net.PORT}`;
+}
+function connect() {
+  clearTimeout(retry); if (!wanted || line) return;
+  const ws = line = new WebSocket(serverAddress());
+  ws.onopen = () => { lobbyNote = ""; send({ type: "hello", key: myKey, name: myName, paint: paints }); };
+  ws.onmessage = e => { if (ws === line) fromServer(JSON.parse(e.data)); };
+  ws.onclose = () => {
+    if (ws !== line) return; line = null; lobbyInfo = null;
+    if (mirror) { mirror = null; mainMenu(); lobbyNote = "The connection was lost. Trying to get back in..."; show("together"); }
+    if (mode === "maps" && lobbyMaps) show("together"); else if (mode === "together") drawLobby();
+    if (wanted) retry = setTimeout(connect, 1500);
+  };
+}
+function openTogether() { wanted = true; startAudio(); show("together"); connect(); }
+function closeTogether() { wanted = false; lobbyMaps = false; lobbyNote = ""; clearTimeout(retry); const ws = line; line = null; lobbyInfo = null; if (ws) ws.close(); show("title"); }
+function fromServer(m) {
+  if (m.type === "lobby") { lobbyInfo = m; if (mode === "together") drawLobby(); if (mode === "maps" && lobbyMaps && !m.players.every(p => p && p.on)) show("together"); }
+  if (m.type === "full" || m.type === "moved") { wanted = false; lobbyNote = m.type === "full" ? "Two players are already in this game." : "You opened the game in another window, so this one stopped."; if (mirror) { mirror = null; mainMenu(); show("together"); } else if (mode === "together") drawLobby(); }
+  if (m.type === "start") {
+    startAudio(); mirror = new Net.Mirror(m); world = mirror.world; me = mirror.me; landing = null; lobbyMaps = false;
+    for (const [id, paint] of m.paints) { const p = world.players.find(p => p.id === id); if (p) p.paint = p === me ? paints : paint; }
+    me.input.weapon = "cannon"; beginBattle(m.map);
+  }
+  if (!mirror) return;
+  if (m.type === "snap") mirror.push(m.s);
+  if (m.type === "paint") { const p = world.players.find(p => p.id === m.id); if (p) p.paint = m.paint; }
+  if (m.type === "deployed") { if (m.ok) landing = m.id; else if (mode === "menu") $("menuNote").textContent = m.reason; }
+}
+function drawLobby() {
+  const L = lobbyInfo; $("noServer").hidden = !!L; $("lobby").hidden = !L; const both = !!L && L.players.every(p => p && p.on), back = !!L && L.battle && !L.playing[L.you];
+  $("togetherNote").textContent = lobbyNote || (!L ? "Two computers, one battle. Here is how to start:" : L.battle ? "A battle is going on." : both ? "You are both here. Ready to fight!" : "Waiting for the other player...");
+  $("togetherGo").hidden = !L || (L.battle && !back); $("togetherGo").disabled = !L || (!back && !both); $("togetherGo").textContent = back ? "Back to the battle" : "Choose a map"; if (!L) return;
+  L.players.forEach((p, i) => { const box = $("seat" + i), name = document.createElement("b"); name.textContent = p ? p.name : "Empty seat"; box.replaceChildren(name, i === L.you ? "You" : p && p.on ? "Connected" : p ? "Lost the connection" : "Not here yet"); box.classList.toggle("on", !!(p && p.on)); });
+  $("address").hidden = both; $("address").innerHTML = L.addresses.length ? `On the other computer, open: <b>${L.addresses.map(a => a.replace(/[^\w:/.-]/g, "")).join("</b> or <b>")}</b>` : "Connect this computer to Wi-Fi, so the other one can find it.";
+  for (const b of $("sides").querySelectorAll("button")) { b.setAttribute("aria-pressed", (b.dataset.on === "yes") === L.together); b.disabled = L.battle; }
+}
+$("togetherOpen").onclick = openTogether; $("togetherBack").onclick = closeTogether;
+$("togetherGo").onclick = () => { if (lobbyInfo && lobbyInfo.battle) { startAudio(); send({ type: "join" }); } else { lobbyMaps = true; show("maps"); } };
+$("sides").onclick = e => { if (e.target.dataset.on) send({ type: "together", on: e.target.dataset.on === "yes" }); };
+$("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); };
+$("myName").oninput = () => { myName = $("myName").value; try { localStorage.setItem("steelAndSkyName", myName); } catch (e) {} send({ type: "name", name: myName }); };
+// Nothing is read from the keys while the page is hidden, so let go of everything
+document.addEventListener("visibilitychange", () => { if (document.hidden && mirror) { keys = {}; buttons = {}; send({ type: "input", i: { weapon: me.input.weapon } }); } });
+let quitFrom = "paused"; for (const b of document.querySelectorAll(".quit")) b.onclick = () => { quitFrom = mode; show("quit"); $("quitNo").focus(); };
+$("quitNo").onclick = () => show(quitFrom); $("quitYes").onclick = $("endMenu").onclick = () => { mainMenu(); closeTogether(); };
 $("resume").onclick = () => me.vehicle ? play() : show("menu");
 $("change").onclick = () => { if (Sim.canChange(me)) show("menu"); };
 $("abandon").onclick = () => { askAbandon = true; refreshScreens(); $("abandonNo").focus(); };
 $("abandonNo").onclick = () => { askAbandon = false; refreshScreens(); };
-$("abandonYes").onclick = () => { if (Sim.abandon(world, me)) show("menu"); else refreshScreens(); };
+$("abandonYes").onclick = () => { if (mirror) { send({ type: "abandon" }); askAbandon = false; return refreshScreens(); } if (Sim.abandon(world, me)) show("menu"); else refreshScreens(); };
 $("back").onclick = () => { if (me.vehicle) play(); };
 $("kinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { const mine = onPage(kind).filter(id => CONFIG.vehicles[id].nation === nation); pickCard(!mine.length || mine.includes(lastPick[kind]) ? lastPick[kind] : mine[0]); refreshScreens(); } };
 $("cards").onclick = e => { const c = e.target.closest(".card"); if (c) { pickCard(c.dataset.id); refreshScreens(); } };
 $("unlockNo").onclick = () => { askUnlock = false; refreshScreens(); };
 $("unlockYes").onclick = () => { const ok = unlock(choice); askUnlock = false; refreshScreens(); $("menuNote").textContent = ok ? `You unlocked the ${CONFIG.vehicles[choice].name}!` : "You don't have enough coins."; if (ok) tone(500, 1000, 0.4, 0.15); };
 $("deploy").onclick = () => {
+  if (isOut()) return play();
   if (isLocked(choice)) { askUnlock = purse.coins >= priceOf(choice); refreshScreens(); if (askUnlock) $("unlockNo").focus(); return; }
+  if (mirror) return send({ type: "deploy", vehicle: choice, from: startNow() }); // "deployed" comes back when it is done
   const r = Sim.deploy(world, me, choice, startNow());
   if (!r.ok) { $("menuNote").textContent = r.reason; return; }
+  startDriving();
+};
+function startDriving() {
   hits = []; look = { yaw: me.vehicle.yaw, pitch: { tank: -0.12, soldier: -0.05, plane: 0, ship: -0.1 }[me.vehicle.kind] }; cam = null; play();
   if (me.vehicle.boat) message("You are in the boat. Get ready to land!", true);
   else message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
-};
+}
 let locked = false;
 document.addEventListener("pointerlockchange", () => {
   const had = locked; locked = !!document.pointerLockElement;
@@ -276,9 +428,10 @@ document.addEventListener("pointerlockchange", () => {
 
 // ---------- Input ----------
 addEventListener("keydown", e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === "INPUT") return; // typing a name is not playing
   if (mode === "play" && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  if (e.code === "KeyM" && !e.repeat) muted = !muted;
+  if (e.code === "Tab" && mode === "play") { e.preventDefault(); peekStats(true); }
+  if (e.code === "KeyM" && !e.repeat) { muted = !muted; if (world) message(muted ? "Sound off. Press M to turn it on" : "Sound on", !muted); }
   if (e.code === "Escape" && mode === "play") show("paused");
   if (mode === "play" && !e.repeat) {
     if (e.code === "Digit1" || e.code === "Numpad1") pickWeapon(0);
@@ -286,9 +439,9 @@ addEventListener("keydown", e => {
   }
   if (mode === "play") keys[e.code] = true;
 });
-addEventListener("keyup", e => { keys[e.code] = false; });
-addEventListener("blur", () => { keys = {}; buttons = {}; });
-addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); buttons[e.button] = true; if (e.button === 2 && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom; } });
+addEventListener("keyup", e => { keys[e.code] = false; if (e.code === "Tab") peekStats(false); });
+addEventListener("blur", () => { peekStats(false); keys = {}; buttons = {}; });
+addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); else if (isOut() && e.button === 0) watchNext(); buttons[e.button] = true; if (e.button === 2 && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom; } });
 addEventListener("mouseup", e => { buttons[e.button] = false; });
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("mousemove", e => {
@@ -325,7 +478,8 @@ function moveCamera(dt) {
   const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus;
   if (!v) {
     if (mode === "title" || !me) { const a = performance.now() / 14000; pos = V(Math.sin(a) * 170, 62, Math.cos(a) * 170); dir = norm(sub(V(0, 8, 0), pos)); focus = V(0, 0, 0); }
-    else { pos = add(lastPos, V(-Math.sin(look.yaw) * 45, 28, -Math.cos(look.yaw) * 45)); dir = norm(sub(add(lastPos, V(0, 3, 0)), pos)); focus = lastPos; }
+    else { if (isOut()) { if (!watchable().includes(watched)) watchNext(); if (watched) lastPos = V(watched.x, watched.y, watched.z); }
+      pos = add(lastPos, V(-Math.sin(look.yaw) * 45, 28, -Math.cos(look.yaw) * 45)); dir = norm(sub(add(lastPos, V(0, 3, 0)), pos)); focus = lastPos; }
   } else if (v.kind === "tank") {
     if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = 18; }
     else pos = add(add(v, V(0, 5.2, 0)), dir, -13);
@@ -375,7 +529,7 @@ function moveCamera(dt) {
 }
 
 // ---------- On-screen display ----------
-function message(text, good) { messages.unshift({ text, good, life: 2.6 }); messages.length = Math.min(messages.length, 4); }
+function message(text, good) { messages.unshift({ text, good, life: 2.6 }); messages.length = Math.min(messages.length, 6); }
 // The X at the crosshair when your shot lands. A bigger result is never covered by a smaller one.
 const HIT = { blocked: { rank: 0, color: "#c3cbce", size: 9, life: 0.3 }, hurt: { rank: 1, color: "#ffd23c", size: 13, life: 0.4 }, destroyed: { rank: 2, color: "#ff4a30", size: 20, life: 0.9 } };
 function markHit(kind) { const k = HIT[kind]; if (!hitMark || k.rank >= hitMark.rank) hitMark = { ...k, max: k.life }; }
@@ -386,7 +540,7 @@ function handle(e) {
   if (e.type === "destroyed") {
     feed.unshift({ text: e.text, team: e.team, life: 7 }); feed.length = Math.min(feed.length, 5); if (e.kind !== "soldier") { noise(1.1, 380, 0.7 * loud); shake = Math.max(shake, 1.2 * loud); }
     if (e.by === me.id) { markHit("destroyed"); message(`${{ soldier: "Soldier down", ship: `Enemy ${e.unit} sunk` }[e.kind] || "Enemy destroyed"}! +${e.points}`, true); tone(440, 880, 0.3, 0.16); }
-    if (e.victim === me.id) setTimeout(() => { if (!me.vehicle && !world.over && mode !== "title" && mode !== "paint") show("menu"); }, 1300);
+    if (e.victim === me.id) setTimeout(() => { if (me && !me.vehicle && !world.over && mode !== "together" && mode !== "maps" && mode !== "title" && mode !== "paint" && mode !== "stats" && !(isOut() && mode === "play")) show("menu"); }, 1300);
   }
   if (e.type === "collapse") { noise(1.6, 260, 0.8 * loud); shake = Math.max(shake, 1.2 * loud); }
   if (e.type === "blast") { noise(0.4 + e.size * 0.15, 500, Math.min(0.6, 0.2 * e.size) * loud); shake = Math.max(shake, e.size * 0.3 * loud); }
@@ -406,7 +560,7 @@ function handle(e) {
   }
   if (e.type === "bounce") tone(1500, 500, 0.25, 0.14 * loud);
   if (e.type === "landed" && e.to === me.id) {
-    markHit(e.hurt ? "hurt" : "blocked"); hitNames.set(e.target, { life: 0.35, color: HIT[e.hurt ? "hurt" : "blocked"].color });
+    markHit(e.hurt ? "hurt" : "blocked");
     if (performance.now() - hitSound > 80) { hitSound = performance.now(); if (e.hurt) tone(1400, 900, 0.07, 0.11); else tone(420, 300, 0.07, 0.07); }
   }
   if (e.type === "rocket") noise(0.7, 1500, 0.35 * loud);
@@ -421,11 +575,17 @@ function handle(e) {
   if (e.type === "roll") noise(0.6, 900, 0.3 * loud);
   if (e.type === "capture") message(`${e.team === me.team ? "Your team" : "The enemy"} captured ${e.name}${e.next ? e.team === me.team ? `! Now take ${e.next}` : `! Fall back to ${e.next}` : ""}`, e.team === me.team);
   if (e.type === "capture" && e.next && e.team === me.team) message(`Your team starts from ${e.name} now`, true);
+  if (e.type === "stand") {
+    message(e.team === me.team ? world.assault && e.team === world.assault.defender ? "LAST STAND! Take C back, or nobody can come back" : world.assault ? "LAST STAND! No more tickets, so nobody can come back" : "LAST STAND! Nobody can come back. Take all 3 points to win" : "The enemy is making a last stand! Destroy them all", e.team !== me.team);
+    tone(e.team === me.team ? 330 : 440, e.team === me.team ? 165 : 660, 1.1, 0.16);
+  }
+  if (e.type === "saved") message(e.team === me.team ? `You took ${e.name} back! Your team can come back again` : `They took ${e.name} back, so they can come back again`, e.team === me.team);
+  if (e.type === "few") message(e.team === me.team ? `Only ${e.n} of you left!` : `Only ${e.n} enem${e.n === 1 ? "y" : "ies"} left! Look at your map`, e.team !== me.team);
   if (e.type === "held") message(e.team === me.team ? `Your team saved ${e.name}!` : `The enemy pushed you back from ${e.name}`, e.team === me.team);
 }
 const COL = View.TEAM;
 function text(s, x, y, size, color, align = "left", bold = true) {
-  ctx.font = `${bold ? "bold " : ""}${size}px ${FONT}`; ctx.textAlign = align; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(15,20,24,.65)"; ctx.lineJoin = "round"; ctx.strokeText(s, x, y); ctx.fillStyle = color; ctx.fillText(s, x, y);
+  ctx.font = `${bold ? "bold " : ""}${size}px ${FONT}`; ctx.textAlign = align; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8,4,5,.65)"; ctx.lineJoin = "round"; ctx.strokeText(s, x, y); ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
 function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
 function drawHud(dt) {
@@ -435,77 +595,86 @@ function drawHud(dt) {
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
   const left = Math.ceil(Math.max(0, A ? A.left : CONFIG.battle.maxTime - world.time)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  panel(W / 2 - 200, 0, 400, 94, "bottom");
   [0, 1].forEach(t => {
-    const x = W / 2 + (t ? 110 : -110), side = t ? "left" : "right", timer = A && t === A.defender;
+    const x = W / 2 + (t ? 110 : -110), side = t ? "left" : "right", stand = world.stand[t], timer = A && t === A.defender && !stand;
+    if (stand) { text(world.left[t], x, 42, 32, "#ffc861", side); text(world.left[t] === 1 ? "fighter left" : "fighters left", x, 60, 14, COL[t], side, false); return; }
     text(timer ? clock : Math.ceil(world.tickets[t]), x, 42, 32, timer && A.left < 30 ? "#ffc861" : COL[t], side);
     if (A) text(timer ? "time left" : "tickets", x, 60, 14, COL[t], side, false);
   });
   if (A) {
-    const attack = A.attacker === me.team, wrong = v && v.kind !== "plane" && attack && A.order.find((q, i) => i > A.now && flat(q, v) < q.r);
-    text(wrong ? `Point ${wrong.name} is locked. Capture ${now.name} first!` : attack ? `Attack! Capture point ${now.name}` : `Defend! Hold point ${now.name}`, W / 2, 80, 18, wrong ? "#ffc861" : "#f3f1e7", "center");
-  } else text(left > 60 ? clock : `${clock}  Most points wins!`, W / 2, 82, 20, left > 60 ? "#f3f1e7" : "#ffc861", "center");
+    const attack = A.attacker === me.team, saving = world.stand[A.defender], wrong = v && v.kind !== "plane" && attack && A.order.find((q, i) => i > A.now && flat(q, v) < q.r);
+    text(wrong ? `Point ${wrong.name} is locked. Capture ${now.name} first!` : saving ? attack ? `Destroy them all, or hold ${now.name}! ${clock}` : `Last stand! Take ${now.name} back! ${clock}` : attack ? `${world.stand[me.team] ? "Last stand" : "Attack"}! Capture point ${now.name}` : `Defend! Hold point ${now.name}`, W / 2, 80, 18, wrong ? "#ffc861" : "#f3f1e7", "center");
+  } else if (world.stand[me.team] || world.stand[1 - me.team]) text(`${clock}  ${world.stand[me.team] ? "Last stand! Take all 3 points" : "Destroy them all!"}`, W / 2, 82, 18, "#ffc861", "center");
+  else text(left > 60 ? clock : `${clock}  Most points wins!`, W / 2, 82, 20, left > 60 ? "#f3f1e7" : "#ffc861", "center");
   (A ? A.order : world.points).forEach((q, i) => {
     const x = W / 2 + (i - 1) * 58, y = 32, c = q.owner < 0 ? "#f3f1e7" : COL[q.owner];
     ctx.globalAlpha = A && q !== now ? 0.45 : 1;
-    ctx.fillStyle = "rgba(20,28,33,.6)"; ctx.beginPath(); ctx.arc(x, y, 21, 0, 7); ctx.fill();
+    ctx.fillStyle = "rgba(10,5,6,.6)"; ctx.beginPath(); ctx.arc(x, y, 21, 0, 7); ctx.fill();
     ctx.strokeStyle = q.prog > 0 ? COL[0] : COL[1]; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.abs(q.prog)); ctx.stroke();
     text(q.name, x, y + 8, 23, c, "center");
     const p = View.project(V(q.x, q.y + 22, q.z));
     if (p.front && v) { text(q.name, p.x, p.y, 20, c, "center"); text(`${Math.round(flat(q, v))} m`, p.x, p.y + 16, 14, c, "center", false); }
     ctx.globalAlpha = 1;
   });
-  // Names over vehicles
+  // Names over your own team. Enemies have none, so you have to look for them.
   if ((spotTimer -= dt) <= 0) {
     spotTimer = 0.25; spotted.clear();
     for (const o of world.vehicles) if (o.team === me.team || (dist(o, eye) < (v && v.spec.radar || 1) * (o.kind === "plane" && Sim.radarSize(o) < 0.8 ? CONFIG.radar.range * Sim.radarSize(o) : o.kind === "ship" || (ship && o.kind !== "soldier") ? 1000 : o.kind === "soldier" ? (o.nest && o.nest.type === "pillbox" ? 0 : ship ? 600 : scoped() ? 500 : 260) : o.kind === "plane" || (v && v.kind === "plane") ? 800 : 480) && Sim.canSee(eye, add(o, V(0, o.kind === "soldier" ? 1.5 : 2.4, 0))))) spotted.add(o.id);
   }
   for (const o of world.vehicles) {
-    if (o === v || !spotted.has(o.id)) continue;
+    if (o === v || o.team !== me.team) continue;
     const foot = o.kind === "soldier", far = dist(o, eye);
     const p = View.project(add(o, V(0, foot ? 2.5 : o.kind === "ship" ? o.spec.tall : o.kind === "tank" ? 5 : 4, 0)));
     if (!p.front) continue;
-    if (foot && (o.team === me.team ? far > 60 : far > 150) && !hitNames.has(o.id)) { // far soldiers just get a small arrow, to keep the screen clear
+    if (foot && far > 60) { // far soldiers just get a small arrow, to keep the screen clear
       if (far < (ship ? 700 : scoped() ? 500 : 400)) { ctx.fillStyle = COL[o.team]; ctx.beginPath(); ctx.moveTo(p.x - 4, p.y - 8); ctx.lineTo(p.x + 4, p.y - 8); ctx.lineTo(p.x, p.y - 2); ctx.fill(); }
       continue;
     }
-    const flash = hitNames.get(o.id); text(o.player.name, p.x, p.y - 7, flash ? 19 : foot ? 13 : 15, flash ? flash.color : COL[o.team], "center"); 
-    if (o.team !== me.team) text(`${Math.round(dist(o, eye))} m`, p.x, p.y + 8, 13, COL[o.team], "center", false);
+    text(o.player.name, p.x, p.y - 7, foot ? 13 : 15, COL[o.team], "center");
   }
   if (v) ({ tank: tankHud, plane: planeHud, soldier: soldierHud, ship: shipHud })[v.kind](v);
   if (v && v.boat) {
     const b = v.boat, n = `${b.riders.length} of ${b.spec.seats.length} in`; text(b.mode === "wait" ? `${b.spec.name}: ${n}, leaving in ${Math.max(1, Math.ceil(b.leave))}` : b.mode === "go" ? `${b.spec.name}: on the way to the beach` : "Ramp down! Get ready", W / 2, H * 0.3, 26, "#ffd98a", "center");
-    ctx.fillStyle = "rgba(20,28,33,.7)"; ctx.fillRect(W / 2 - 90, H * 0.3 + 12, 180, 9); ctx.fillStyle = b.parts.hull > 50 ? "#b9f07c" : "#ff8a3c"; ctx.fillRect(W / 2 - 88, H * 0.3 + 14, 176 * b.parts.hull / 100, 5);
+    ctx.fillStyle = "rgba(10,5,6,.7)"; ctx.fillRect(W / 2 - 90, H * 0.3 + 12, 180, 9); ctx.fillStyle = b.parts.hull > 50 ? "#b9f07c" : "#ff8a3c"; ctx.fillRect(W / 2 - 88, H * 0.3 + 14, 176 * b.parts.hull / 100, 5);
   }
   // Small curved marks near the crosshair point to where a hit came from. Red hurt you, white did not.
   hits = hits.filter(h => (h.life -= dt) > 0);
+  if (!v && mode === "play" && isOut()) {
+    text("You are out. Your team is making its last stand!", W / 2, H - 78, 24, "#ffc861", "center");
+    if (watched) text(`Watching ${watched.player.name}. Click to watch someone else`, W / 2, H - 48, 18, "#f3f1e7", "center");
+  }
   if (v) for (const h of hits) {
     const a = -Math.PI / 2 - (h.angle - look.yaw);
     ctx.globalAlpha = Math.min(1, h.life * 1.6); ctx.lineCap = "round";
-    for (const [color, width] of [["rgba(15,20,24,.55)", 9], [h.hurt ? "#ff4a30" : "#f3f1e7", 5]]) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(W / 2, H / 2, 72, a - 0.3, a + 0.3); ctx.stroke(); }
+    for (const [color, width] of [["rgba(8,4,5,.55)", 9], [h.hurt ? "#ff4a30" : "#f3f1e7", 5]]) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(W / 2, H / 2, 72, a - 0.3, a + 0.3); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.lineCap = "butt";
   }
-  for (const [id, f] of hitNames) if ((f.life -= dt) <= 0) hitNames.delete(id);
   if (hitMark && (hitMark.life -= dt) <= 0) hitMark = null;
   if (hitMark) {
     const pop = 1 + 0.35 * Math.max(0, 1 - (hitMark.max - hitMark.life) / 0.1), r0 = 8 * pop, r1 = (8 + hitMark.size) * pop; // starts big, then snaps in
     ctx.globalAlpha = Math.min(1, hitMark.life * 6); ctx.lineCap = "round";
-    for (const [color, width] of [["rgba(15,20,24,.7)", 7], [hitMark.color, 3.5]]) {
+    for (const [color, width] of [["rgba(8,4,5,.7)", 7], [hitMark.color, 3.5]]) {
       ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(W / 2 + a * r0, H / 2 + b * r0); ctx.lineTo(W / 2 + a * r1, H / 2 + b * r1); } ctx.stroke();
     }
     ctx.globalAlpha = 1; ctx.lineCap = "butt";
   }
-  messages.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life * 2, 0, 1); text(m.text, W / 2, H * 0.15 + i * 27, i ? 19 : 24, m.good ? "#d6f0a4" : "#ffb199", "center"); });
+  messages.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life * 2, 0, 1); text(m.text, W / 2, Math.max(122, H * 0.15) + i * 27, i ? 19 : 24, m.good ? "#d6f0a4" : "#ffb199", "center"); });
   feed.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life, 0, 1); text(m.text, 18, 34 + i * 22, 17, m.team < 0 ? "#f3f1e7" : COL[m.team]); });
   ctx.globalAlpha = 1; messages = messages.filter(m => m.life > 0); feed = feed.filter(m => m.life > 0);
+  if (muted) text("Sound off (M)", W - 18, 28, 16, "#ffc861", "right");
   minimap(v); if (v && v.kind === "plane") radar(v, dt);
 }
+// A black panel with a red edge, behind the battle display
+function panel(x, y, w, h, edge = "left") { ctx.fillStyle = "rgba(10,5,6,.62)"; ctx.fillRect(x, y, w, h); ctx.fillStyle = "#d01822"; if (edge === "left") ctx.fillRect(x, y, 4, h); else ctx.fillRect(x, y + h - 3, w, 3); }
 function parts(v, extra) {
-  const list = [...Object.entries(v.parts), ...(v.fuel === undefined ? [] : [["fuel", v.fuel]])], y = H - 34 - list.length * 21;
+  const list = [...Object.entries(v.parts).map(([k, h]) => [k, k === "health" ? h / v.spec.health * 100 : h]), ...(v.fuel === undefined ? [] : [["fuel", v.fuel]])], y = H - 34 - list.length * 21;
+  ctx.font = `bold 21px ${FONT}`; const top = y - 40 - (extra.length - 1) * 25; panel(8, top, Math.max(250, ...extra.map(s => ctx.measureText([].concat(s)[0]).width + 28)), H - 12 - top);
   extra.forEach((s, i) => { const [label, color] = [].concat(s); text(label, 20, y - 12 - (extra.length - 1 - i) * 25, 21, color || "#f3f1e7"); });
   list.forEach(([k, h], i) => {
     const c = v.broken[k] ? "#ff7657" : h < 50 ? "#ffc861" : "#b9d98a";
-    text(k[0].toUpperCase() + k.slice(1), 20, y + 16 + i * 21, 16, c); ctx.fillStyle = "rgba(20,28,33,.6)"; ctx.fillRect(82, y + 6 + i * 21, 100, 9); ctx.fillStyle = c; ctx.fillRect(82, y + 6 + i * 21, h, 9);
+    text(k[0].toUpperCase() + k.slice(1), 20, y + 16 + i * 21, 16, c); ctx.fillStyle = "rgba(10,5,6,.6)"; ctx.fillRect(82, y + 6 + i * 21, 100, 9); ctx.fillStyle = c; ctx.fillRect(82, y + 6 + i * 21, h, 9);
     if (v.broken[k]) text("Broken", 190, y + 16 + i * 21, 15, c);
     else if (k === "fuel" && Sim.leaking(v)) text("Leaking!", 190, y + 16 + i * 21, 15, "#ffc861");
   });
@@ -524,14 +693,15 @@ function tankHud(v) {
     const planes = world.vehicles.filter(o => isTarget(o, v));
     for (const o of planes) {
       const q = View.project(leadPoint(o, v)); if (!q.front) continue;
-      ring(q.x, q.y, 14, "rgba(15,20,24,.6)", 7); ring(q.x, q.y, 14, "#ff9d2e", 4); text("Aim here", q.x, q.y + 32, 15, "#ff9d2e", "center");
+      ring(q.x, q.y, 14, "rgba(8,4,5,.6)", 7); ring(q.x, q.y, 14, "#ff9d2e", 4); text("Aim here", q.x, q.y + 32, 15, "#ff9d2e", "center");
     }
     if (!planes.length) text("No enemy planes in range", x, y + 62, 16, "#ffc861", "center");
   }
   if (!mg && v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
   parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
     [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
-  if (v.offArc) text(v.broken.tracks || v.broken.engine ? "Can't turn to aim until you repair" : v.speed > 2 || v.speed < -2 ? "No turret: stop or steer to aim there" : "Turning to aim...", x, y + 86, 16, "#ffc861", "center");
+  if (v.offArc) text(v.broken.tracks || v.broken.engine ? "Can't turn to aim until you repair" : v.snowed ? "Can't turn to aim while stuck" : v.speed > 2 || v.speed < -2 ? "No turret: stop or steer to aim there" : "Turning to aim...", x, y + 86, 16, "#ffc861", "center");
+  if (v.snowed) text(`Stuck in the snow! ${Math.ceil(v.snowed)}`, x, H * 0.42, 26, "#cfe8ff", "center");
   if (v.fire) text(v.repairing ? "Putting out the fire..." : "On fire! Stop and hold F", x, H * 0.36, 26, "#ff9d2e", "center");
   if (v.repairing) text("Repairing...", x, H * 0.6, 24, "#ffc861", "center");
   else if (Object.values(v.broken).some(Boolean)) text("Stop and hold F to repair", x, H * 0.6, 22, "#ffc861", "center");
@@ -548,7 +718,7 @@ function shipHud(v) {
   if (wait > 0) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 32, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - wait / g.reload)); ctx.stroke(); }
   parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, ...v.spec.turrets.map(({ name }, n) => v.cools[n] > 0 ? [`${name} guns in ${Math.ceil(v.cools[n])}`, "#ffc861"] : [`${name} guns ready`, "#b9f07c"])]);
   // Put the crosshair on the orange circle to hit a moving ship
-  for (const o of world.vehicles) if (o.kind === "ship" && o.team !== me.team && spotted.has(o.id)) { const p = View.project(shipLead(o, v)); if (p.front) { ring(p.x, p.y, 12, "rgba(15,20,24,.6)", 6); ring(p.x, p.y, 12, "#ff9d2e", 3); } }
+  for (const o of world.vehicles) if (o.kind === "ship" && o.team !== me.team && spotted.has(o.id)) { const p = View.project(shipLead(o, v)); if (p.front) { ring(p.x, p.y, 12, "rgba(8,4,5,.6)", 6); ring(p.x, p.y, 12, "#ff9d2e", 3); } }
   if (v.edge) text("Edge of the deep water: turn around", x, H * 0.3, 24, "#ffb199", "center");
   if (home) text("At your harbor: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
 }
@@ -558,7 +728,7 @@ function nestHud(v) {
   const p = View.project(add(Sim.nestPivot(n), Sim.nestDir(n), aimAt ? Math.max(30, aimAt.range) : 300)); if (p.front) ring(p.x, p.y, 9, busy ? "#ffc861" : "#b9f07c", 3); // where the gun really points
   if (aa) {
     const planes = world.vehicles.filter(o => isTarget(o, v));
-    for (const o of planes) { const q = View.project(leadPoint(o, v)); if (!q.front) continue; ring(q.x, q.y, 14, "rgba(15,20,24,.6)", 7); ring(q.x, q.y, 14, "#ff9d2e", 4); text("Aim here", q.x, q.y + 32, 15, "#ff9d2e", "center"); }
+    for (const o of planes) { const q = View.project(leadPoint(o, v)); if (!q.front) continue; ring(q.x, q.y, 14, "rgba(8,4,5,.6)", 7); ring(q.x, q.y, 14, "#ff9d2e", 4); text("Aim here", q.x, q.y + 32, 15, "#ff9d2e", "center"); }
     if (!planes.length) text("No enemy planes in range", x, y + 62, 16, "#ffc861", "center");
   }
   if (busy) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - n.reload / sp.reload)); ctx.stroke(); }
@@ -599,7 +769,7 @@ function bombCircle(v) {
   const r = v.spec.bomb.blast, hot = world.vehicles.some(o => o.team !== v.team && o.kind !== "plane" && spotted.has(o.id) && flat(o, s) < (o.kind === "ship" ? o.spec.beam + 8 : r)), c = v.bombs <= 0 ? "#9aa5a8" : hot ? "#b9f07c" : "#ffc861";
   const pts = Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2, x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r; return View.project(V(x, Sim.floor(world, x, z) + 0.6, z)); }), m = View.project(s);
   if (!m.front || pts.some(p => !p.front)) return;
-  for (const [w, color] of [[6, "rgba(15,20,24,.55)"], [3, c]]) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
+  for (const [w, color] of [[6, "rgba(8,4,5,.55)"], [3, c]]) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
   ring(m.x, m.y, 3, c, 3);
   if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? "Bombsight: click to drop, right click to go back" : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
 }
@@ -661,14 +831,15 @@ function radar(v, dt) {
 }
 function minimap(v) {
   const s = Math.min(190, W * 0.24), x0 = W - s - 16, y0 = H - s - 16, k = s / (Sim.map.HALF * 2), X = o => x0 + s - (o.x + Sim.map.HALF) * k, Y = o => y0 + s - (o.z + Sim.map.HALF) * k;
+  ctx.fillStyle = "#d01822"; ctx.fillRect(x0 - 3, y0 - 3, s + 6, s + 6); ctx.fillStyle = "#0d090a"; ctx.fillRect(x0 - 1, y0 - 1, s + 2, s + 2);
   ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, s, s); ctx.clip();
-  ctx.globalAlpha = 0.85; ctx.drawImage(mapPicture(world.map), x0, y0, s, s); ctx.fillStyle = "rgba(20,28,33,.38)"; ctx.globalAlpha = 1; ctx.fillRect(x0, y0, s, s);
+  ctx.globalAlpha = 0.85; ctx.drawImage(mapPicture(world.map), x0, y0, s, s); ctx.fillStyle = "rgba(10,5,6,.38)"; ctx.globalAlpha = 1; ctx.fillRect(x0, y0, s, s);
   ctx.fillStyle = "#4b4842"; for (const h of world.rubble) ctx.fillRect(X(h) - h.w * k - 0.5, Y(h) - h.d * k - 0.5, h.w * 2 * k + 1, h.d * 2 * k + 1); // destroyed buildings
   Sim.map.BASES.forEach((b, t) => { ctx.fillStyle = COL[t]; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(X(b), Y(b), b.r * k, 0, 7); ctx.fill(); const f = Sim.map.FIELDS[t]; ctx.fillRect(X(f) - f.w * k, Y(f) - f.l * k, f.w * 2 * k, f.l * 2 * k); ctx.globalAlpha = 1; });
   for (const q of world.points) { const c = q.owner < 0 ? "#f3f1e7" : COL[q.owner]; if (q === Sim.frontPoint(world)) ring(X(q), Y(q), q.r * k + 5, "#fff"); ring(X(q), Y(q), q.r * k + 2, c); text(q.name, X(q), Y(q) + 5, 13, c, "center"); }
   for (const n of world.nests) if (!n.dead) { const q = n.point, far = { x: q.x + (n.x - q.x) * 1.9, z: q.z + (n.z - q.z) * 1.9 }, c = X(far), d = Y(far); ctx.fillStyle = n.point.owner < 0 ? "#f3f1e7" : COL[n.point.owner]; ctx.beginPath(); if (n.type === "pillbox") ctx.rect(c - 2.5, d - 2.5, 5, 5); else { ctx.moveTo(c, d - 4); ctx.lineTo(c + 3.5, d + 2.5); ctx.lineTo(c - 3.5, d + 2.5); } ctx.fill(); } // squares are pillboxes, triangles are anti-air guns. Drawn a bit farther out, so the point's circle doesn't cover them
   for (const o of v && v.boat ? [...world.vehicles, v] : world.vehicles) {
-    if (!spotted.has(o.id) && o !== v) continue;
+    if (!spotted.has(o.id) && o !== v && !(world.stand[o.team] && world.left[o.team] <= 5 && world.players.includes(o.player))) continue; // the last few of a last stand can't hide
     ctx.save(); ctx.translate(clamp(X(o), x0 + 6, x0 + s - 6), Y(o)); ctx.rotate(-o.yaw); ctx.fillStyle = o === v ? "#fff" : COL[o.team]; ctx.beginPath();
     if (o.kind === "soldier") ctx.arc(0, 0, o === v ? 3.5 : 2, 0, 7); else if (o.type === "carrier") ctx.rect(-4, -12, 8, 24); else if (o.kind === "ship") ctx.ellipse(0, 0, o.spec.landing ? 2.5 : o.type === "battleship" ? 5 : 3.5, o.spec.landing ? 5 : o.type === "battleship" ? 13 : 9, 0, 0, 7); else if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
   }
@@ -680,7 +851,10 @@ let last = 0, spare = 0, uiTimer = 0;
 function tick(dt) {
   if (world && !world.over) {
     readInput(); spare = Math.min(spare + dt, 0.1);
-    while (spare >= 1 / 60) { Sim.step(world, 1 / 60); spare -= 1 / 60; }
+    if (mirror) {
+      const { aim, aimDir, ...i } = me.input, at = a => a && { x: a.x, y: a.y, z: a.z }; if (me.vehicle) send({ type: "input", i: { ...i, aim: at(aim), aimDir: at(aimDir) } });
+      mirror.step(dt); if (landing && me.vehicle && me.vehicle.id === landing) { landing = null; me.input.weapon = me.vehicle.kind === "soldier" ? "rifle" : "cannon"; startDriving(); }
+    } else while (spare >= 1 / 60) { Sim.step(world, 1 / 60); spare -= 1 / 60; }
     const list = world.events; world.events = []; list.forEach(handle);
     home = !!me.vehicle && Sim.canChange(me);
     if ((uiTimer -= dt) <= 0) { uiTimer = 0.2; refreshScreens(); }
@@ -689,8 +863,8 @@ function tick(dt) {
       $("endTitle").textContent = world.over.winner < 0 ? "Draw" : won ? "Victory!" : "Defeat";
       const attack = world.assault && world.assault.attacker === me.team, how = world.over.how;
       const [mine, theirs] = world.over.held ? [world.over.held[me.team], world.over.held[1 - me.team]] : [];
-      const why = how === "time" ? mine === theirs ? `Time ran out with ${mine} points each${world.over.winner < 0 ? " and the same tickets" : won ? ", but you had more tickets" : ", but the enemy had more tickets"}. ` : `Time ran out! You held ${mine} point${mine === 1 ? "" : "s"} and the enemy held ${theirs}. ` : !world.assault ? "" : how === "points" ? (attack ? "You captured all three points! " : "The enemy captured all three points. ")
-        : attack ? "Your team ran out of tickets. " : "You held them off until they ran out of tickets! ";
+      const why = how === "time" ? mine === theirs ? `Time ran out with ${mine} points each${world.over.winner < 0 ? " and the same tickets" : won ? ", but you had more tickets" : ", but the enemy had more tickets"}. ` : `Time ran out! You held ${mine} point${mine === 1 ? "" : "s"} and the enemy held ${theirs}. ` : how === "stand" ? world.over.winner < 0 ? "Both teams fell at the same time. " : won ? "You won the enemy's last stand! None of them are left. " : "Your team made a last stand, but nobody is left. "
+        : won ? "Your last stand worked! You captured all three points. " : "The enemy made a last stand and captured all three points. ";
       $("endText").textContent = `${why}You destroyed ${me.kills} and lost ${me.deaths}. Score: ${me.score}.`; tone(won ? 440 : 300, won ? 880 : 90, 0.8, 0.2);
     }
   }

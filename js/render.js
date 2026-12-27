@@ -2,7 +2,7 @@
 // Draws the 3D world. It only reads the game state and never changes the rules.
 (function () {
 const T = THREE, { map, height, vec } = Sim;
-const TEAM = [0x3f7fc4, 0xc8452f];
+const TEAM = [0x3f7fc4, 0xc8452f], TEXT = ["#6fb1f2", "#ff7657"], SHOTS = [0xd8efff, 0xffb884]; let blue = 0; // blue: which team is blue
 let renderer, scene, camera, sun, treeParts = [], flags = [];
 const models = new Map(), shellMeshes = new Map(), missileMeshes = new Map();
 let puffs = [], falling = [], hemi, skyMesh, grass, burns, smoke, mirror, level = "medium", spots = new Set();
@@ -238,6 +238,7 @@ function buildScenery() {
   }));
   for (const q of map.POINTS) {
     const ring = disc(q.x, q.z, q.r - 1.2, q.r, new T.MeshBasicMaterial({ color: 0xf3f1e7 }), q.y + 0.25), pole = tube(land, 0.2, 0.25, 16, q.x, q.y + 8, q.z, M.steel, "y");
+    { const at = ring.geometry.attributes.position; for (let n = 0; n < at.count; n++) at.setZ(n, height(q.x + at.getX(n), q.z - at.getY(n)) - q.y + 0.1); } // the ring follows the ground
     const flag = box(land, 6, 3.6, 0.15, q.x + 3.2, q.y + 14, q.z, mat(0xf3f1e7)); flags.push({ ring, flag, pole });
   }
   map.houses.forEach((h, i) => { const from = land.children.length; buildHouse(h, i); for (const m of land.children.slice(from)) m.house = i; });
@@ -349,6 +350,7 @@ const FLAG_SPOTS = {
   su100: [2.25, 0.55, 0.8], lancaster: [1.2, -3.67, 1.4], j20: [0.5, -4.5, 0.5], rafale: [0.9, -4.15, 0.95], mirage2000: [1.2, -4.2, 0.9], me262: [0.05, -3.2, 0.75],
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], alphajet: [1, -4.35, 1],
+  tiger: [2.2, 0.05, 0.75], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
 };
 const flagPaint = {}, flagShapes = {};
 function flagMaterial(nation) {
@@ -554,7 +556,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     canvas.height = height;
   }
   shop.s.environment = scene.environment;
-  if (!shop.s.background) shop.s.background = new T.Color(0x8fa9b5);
+  if (!shop.s.background) shop.s.background = new T.Color(0x6b6061);
   const viewport = renderer.getViewport(new T.Vector4());
   const scissor = renderer.getScissor(new T.Vector4());
   const enabled = renderer.getScissorTest();
@@ -677,6 +679,10 @@ const READY = {
   challenger1: { up: 2.05, hull: [1.93, 1.1, -0.9], antenna: [-1, 0.6, -1.5], roll: { x: 1.28, wheels: [[2.27, 0.45, 0.38], [1.43, 0.45, 0.38], [0.65, 0.45, 0.38], [-0.29, 0.45, 0.38], [-1.08, 0.45, 0.38], [-2.01, 0.45, 0.38]], ends: [[3.08, 0.69, 0.27], [-2.7, 0.69, 0.32]] } },
   amx30: { up: 2.05, hull: [1.88, 1.38, -1.7], antenna: [-0.7, 0.0, -1.0], roll: { x: 1.5, wheels: [[1.95, 0.5, 0.45], [0.97, 0.5, 0.45], [0.0, 0.5, 0.45], [-0.97, 0.5, 0.45], [-1.95, 0.5, 0.45]], ends: [[2.65, 0.8, 0.3], [-2.7, 0.8, 0.32]] } },
   jagdpanther: { up: 2, hull: [1.94, 1.12, -0.5], roll: { x: 1.5, wheels: [[2.04, 0.5, 0.43], [0.87, 0.5, 0.43], [-0.3, 0.5, 0.43], [-1.47, 0.5, 0.43]], ends: [[2.85, 0.78, 0.34], [-2.75, 0.76, 0.32]] } },
+  tiger: { up: 2.15, hull: [1.9, 1.4, -0.6], antenna: [-0.8, 0.25, -1.0], roll: { x: 1.5, wheels: [[2.04, 0.5, 0.43], [0.87, 0.5, 0.43], [-0.3, 0.5, 0.43], [-1.47, 0.5, 0.43]], ends: [[2.75, 0.76, 0.34], [-2.8, 0.74, 0.32]] } },
+  is2: { up: 2.05, hull: [1.88, 1.1, -0.6], antenna: [-0.7, 0.2, -1.2], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.68, 0.29], [-2.75, 0.7, 0.32]] } },
+  achilles: { up: 2.1, hull: [1.9, 1.18, -0.6], antenna: [-0.75, 0.3, -1.5], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.74, 0.31], [-2.65, 0.7, 0.3]] } },
+  type89: { up: 2.02, hull: [1.92, 1.2, -0.9], antenna: [-0.9, 0.3, -1.8], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.73, 0.3], [-2.65, 0.73, 0.3]] } },
   leopard2: { up: 2.05, hull: [1.92, 1.2, -0.9], antenna: [-0.8, 0.3, -1.9], roll: { x: 1.42, wheels: [[2.27, 0.41, 0.33], [1.54, 0.41, 0.33], [0.76, 0.41, 0.33], [0.02, 0.41, 0.33], [-0.73, 0.41, 0.33], [-1.46, 0.41, 0.33], [-2.24, 0.41, 0.33]], ends: [[3.09, 0.91, 0.28], [-2.78, 0.82, 0.32]] } },
   k1: { up: 2, hull: [1.93, 1.1, -0.9], antenna: [-0.85, 0.2, -1.5], roll: { x: 1.5, wheels: [[1.9, 0.45, 0.39], [1.13, 0.45, 0.39], [0.36, 0.45, 0.39], [-0.41, 0.45, 0.39], [-1.18, 0.45, 0.39], [-1.95, 0.45, 0.39]], ends: [[2.6, 0.73, 0.31], [-2.7, 0.74, 0.32]] } },
   t34: { hull: [1.88, 1.36, -0.9], turret: [0.98, 0, 0], antenna: [-0.45, 0.05, -0.8], tracks: [[-2.1, -1.05, 0, 1.05, 2.1], 0.48, 0.56] },
@@ -704,7 +710,7 @@ const READY = {
   a10: { missiles: [[3.2, -0.6, 0.3], [4.2, -0.45, 0.1]], engines: [[0.88, 1.02, -3.05]], glow: 0.36 },
   mig29: { missiles: [[2.06, -0.46, -1], [2.65, -0.46, -1.5]], engines: [[0.54, -0.32, -4.7]], glow: 0.26 },
   rafale: { missiles: [[2.98, -0.62, -2], [4.05, -0.6, -2.5]], engines: [[0.72, -0.1, -5.5]], glow: 0.32 },
-  f22: { missiles: [[2.2, -0.2, -1.3], [3.05, -0.2, -1.9]], engines: [[0.33, 0.36, -3.9]], glow: 0.15 },
+  f22: { missiles: [[2.2, -0.2, -1.3], [3.05, -0.2, -1.9]], engines: [[0.42, 0, -5.05]], glow: 0.14 },
   // A bomber: spins its own propellers. props: where they are. guns: the automatic ones, on top and underneath.
   leo451: { props: [[1.42, 0.05, 3.42]], guns: [[0.42, 0.1], [-1, -0.8]], tailGun: [-0.85, -4.2], wheels: [[0, -3.3], [-1.42, 1.3], [1.42, 1.3]] },
   haneul: { props: [], jets: [[0.82, 0.3, -2.8]], guns: [[0.7, -0.7], [-0.47, -0.7]], tailGun: [0.07, -4.9], wheels: [[0, 3.1], [-1.6, -0.3], [1.6, -0.3]] },
@@ -1050,6 +1056,7 @@ function syncVehicles(w, dt, hideId, myId) {
     }
     if (v.kind === "tank") {
       m.turret.rotation.y = v.turret; m.gun.rotation.x = -v.gun; m.kick *= Math.exp(-7 * dt); m.gun.position.z = -m.kick; rollTracks(m, v, dt);
+      if (v.snowed && v.player.input.throttle && Math.random() < dt * 20) puff(v.x - v.Z.x * 3 + rnd(1.5), v.y + 0.4, v.z - v.Z.z * 3 + rnd(1.5), 0xf4f8fb, 0.9, 0.9, 1.5); // spinning tracks throw up snow
       if (Math.abs(v.speed) > 5 && Math.random() < dt * 14) puff(v.x - v.Z.x * 3 + rnd(1.5), v.y + 0.4, v.z - v.Z.z * 3 + rnd(1.5), look_.dust || 0xa79a78, 1.2, 1.1, 0.6);
     } else {
       if (m.swivel.length) {
@@ -1085,7 +1092,7 @@ function syncVehicles(w, dt, hideId, myId) {
   fallen = fallen.filter(f => f.time <= (f.m.kind !== "ship" ? 3 : f.m.big ? 13 : 9));
 }
 const shellGeo = new T.BoxGeometry(0.16, 0.16, 1);
-const tracer = [new T.MeshBasicMaterial({ color: 0xd8efff, toneMapped: false }), new T.MeshBasicMaterial({ color: 0xffb884, toneMapped: false })];
+const tracer = SHOTS.map(color => new T.MeshBasicMaterial({ color, toneMapped: false }));
 // ---------- Pillboxes and anti-air guns ----------
 const nestModels = new Map();
 function nestModel(n) {
@@ -1192,6 +1199,11 @@ function project(p) {
   const v = new T.Vector3(p.x, p.y, p.z).project(camera);
   return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1 && v.z > -1 };
 }
+// Your own team is always blue and the enemy red, also when you are on the second team
+function setBlue(team) {
+  if (team === blue) return; blue = team; for (const list of [TEAM, TEXT, SHOTS]) list.reverse();
+  M.teams.forEach((m, t) => m.color.set(TEAM[t])); tracer.forEach((m, t) => m.color.set(SHOTS[t]));
+}
 function newWorld() {
   for (const m of [...models.values(), ...nestModels.values()]) dropModel(m); models.clear(); nestModels.clear(); // vehicle numbers start over in a new battle
   buildLand(); rubbleMesh.count = rubbleNext = 0; map.trees.forEach((t, i) => placeTree(i, 0, 0)); falling = []; puffs = []; fallen.forEach(f => dropModel(f.m)); fallen = []; lost.clear(); }
@@ -1205,5 +1217,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { LOOKS, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: ["#6fb1f2", "#ff7657"] };
+globalThis.View = { LOOKS, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

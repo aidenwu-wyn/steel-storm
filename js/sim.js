@@ -32,7 +32,7 @@ const srand = () => { seed = (seed * 16807) % 2147483647; return seed / 21474836
 // ground(x, z) names the kind of ground, for its color. shape(x, z, hills) changes the height of the land.
 // attack: on attack and defend maps, how far over (x) the attackers start. The points are in a line behind each other from there, and the defenders' last base is behind them all.
 function newPlan(points = [270, 0, -270], attack = null) {
-  const P = { points: points.map((x, i) => ({ name: "ABC"[i], x, z: 0, r: 38 })), houses: [], rocks: [], trees: [], west: -HALF, hills: 1, ground: () => "", shape: (x, z, h) => h };
+  const P = { points: points.map((x, i) => ({ name: "ABC"[i], x, z: 0, r: CFG.battle.pointSize })), houses: [], rocks: [], trees: [], west: -HALF, hills: 1, ground: () => "", shape: (x, z, h) => h };
   // Soldiers start at camps closer to the front, one facing each point, so they don't have to run all the way from base.
   P.bases = attack === null ? TWO_SIDES : [{ x: attack, z: 0, yaw: Math.PI / 2, r: 48 }, { x: 530, z: 0, yaw: -Math.PI / 2, r: 48 }]; // the attackers' one first
   P.camps = [0, 1].map(t => attack === null ? P.points.map(p => ({ x: p.x, z: t ? 230 : -230, r: 20 })) : []);
@@ -464,12 +464,17 @@ function hitHouse(w, h, by) {
   say(w, by, `${name} destroyed!`, true);
 }
 
+// Makes exactly these buildings be gone. Used when another computer runs the battle. gone and rubble: building numbers
+function setDown(w, gone, rubble) {
+  const out = new Set(gone), all = map.plan.houses; houses.splice(0, houses.length, ...all.filter(h => !out.has(h.n))); sortHouses(); w.rubble = rubble.map(n => all[n]);
+}
+
 // ---------------- World, players and the vehicle menu ----------------
 // attacker: the team that attacks on "assault" maps
 function createWorld(mapId = "hills", attacker = 0) {
   loadMap(mapId); rebuildHouses();
   const w = { map: mapId, time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [],
-    tickets: [teams().tickets, teams().tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0], flares: [], shipWait: [{}, {}], carriers: [null, null], carrierBack: [0, 0], boats: [{}, {}], boatBack: [{}, {}] };
+    tickets: [teams().tickets, teams().tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0], flares: [], shipWait: [{}, {}], carriers: [null, null], carrierBack: [0, 0], boats: [{}, {}], boatBack: [{}, {}], stand: [false, false], left: [0, 0] }; // stand: which teams are making a last stand, and left: how many fighters those have
   if (CFG.maps[mapId].assault) {
     const defender = 1 - attacker, rules = { ...CFG.assault, ...(NESTED.includes(mapId) && CFG.assault.forts), ...CFG.maps[mapId].assault };
     w.assault = { attacker, defender, rules, left: rules.time, order: [...w.points].sort((a, b) => a.name < b.name ? -1 : 1), now: 0 }; // now: which point they are fighting for
@@ -487,7 +492,7 @@ function targets(w, team) {
 }
 const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, flares: false, repair: false, reload: false, weapon: "cannon" });
 function addPlayer(w, { name, team, bot = null }) {
-  const p = { id: w.nextId++, name, team, bot, vehicle: null, wait: 0, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} };
+  const p = { id: w.nextId++, name, team, bot, vehicle: null, wait: 0, kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, input: emptyInput(), brain: {} };
   w.players.push(p);
   return p;
 }
@@ -548,7 +553,7 @@ function stepCarriers(w) {
   for (const team of [0, 1]) {
     if (w.carriers[team] || w.time < w.carrierBack[team] || !hasShips(w, team)) continue;
     const spec = CFG.carrier, fw = team ? -1 : 1; // it sails by itself, so its crew is not one of the players
-    const crew = { id: w.nextId++, name: spec.names[team], team, bot: true, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} };
+    const crew = { id: w.nextId++, name: spec.names[team], team, bot: true, kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, input: emptyInput(), brain: {} };
     const v = { id: w.nextId++, type: "carrier", spec, kind: "ship", player: crew, team, x: -890, y: map.sea, z: -fw * (w.carrierBack[team] ? 660 : 530), yaw: TWO_SIDES[team].yaw, speed: 0, way: 1, move: V(0, 0, 0), parts: { hull: 100 }, turrets: spec.guns.spots.map(() => 0), cools: spec.guns.spots.map((_, i) => i * 1.2), up: 0.1, broken: {}, hitBy: null, hitTime: -99, born: w.time };
     axes(v); crew.vehicle = v; w.carriers[team] = v; w.vehicles.push(v);
     if (w.carrierBack[team]) tellTeam(w, team, "A new carrier has arrived!", true);
@@ -595,7 +600,7 @@ function newBoats(w) {
   if (!hasSea()) return;
   for (const team of [0, 1]) if (hasShips(w, team)) for (const [type, spec] of Object.entries(CFG.landing)) {
     if (w.boats[team][type] || w.time < (w.boatBack[team][type] || 0)) continue;
-    const crew = { id: w.nextId++, name: spec.name, team, bot: true, kills: 0, deaths: 0, score: 0, input: emptyInput(), brain: {} }, at = dock(spec, team);
+    const crew = { id: w.nextId++, name: spec.name, team, bot: true, kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, input: emptyInput(), brain: {} }, at = dock(spec, team);
     const v = { id: w.nextId++, type, spec, kind: "ship", player: crew, team, x: at.x, y: map.sea, z: at.z, yaw: TWO_SIDES[team].yaw, speed: 0, parts: { hull: 100 }, turrets: [], cools: [], up: 0, ramp: 0, mode: "wait", leave: 0, riders: [], broken: {}, hitBy: null, hitTime: -99, born: w.time };
     axes(v); crew.vehicle = v; w.boats[team][type] = v; w.vehicles.push(v);
   }
@@ -689,13 +694,49 @@ function stepOnDeck(w, v, dt, wantPitch) {
   if (l.z > DECK.z) { v.deck = null; v.launch = false; v.ground = false; v.y += 0.3; v.pitch = clamp(wantPitch, 0.06, 0.15); }
   return true;
 }
+// ---------------- Upgrades ----------------
+// Makes a better copy of a vehicle's settings. levels: { speed, armor, damage, reload }, each from 0 to the number of prices in the settings.
+const UPGRADES = ["speed", "armor", "damage", "reload"];
+const upgradeLevel = (levels, stat) => clamp(Math.floor(+(levels || {})[stat]) || 0, 0, CFG.upgrades.costs.length);
+function upgraded(spec, levels) {
+  if (!UPGRADES.some(u => upgradeLevel(levels, u))) return spec;
+  const [speed, armor, damage, reload] = UPGRADES.map(u => 1 + CFG.upgrades.step * upgradeLevel(levels, u)), s = { ...spec, gun: { ...spec.gun } };
+  const more = (o, keys, k) => { for (const key of keys) if (typeof o[key] === "number") o[key] *= k; }, copy = key => { if (s[key]) s[key] = { ...s[key] }; return s[key] || {}; };
+  // quick guns can only fire on a tick of the game clock, so start from the time they really take. "carry" keeps the part of a tick left over.
+  const quick = o => { if (o.delay) o.delay = Math.ceil(o.delay * 60 - 1e-6) / 60 / reload; }, mg = copy("mg"), missile = copy("missile"), rocket = copy("rocket"), bomb = copy("bomb"), guard = copy("guard");
+  more(s, ["speed", "reverse", "accel", "thrust", "walk", "sprint"], speed); more(copy("boost"), ["top"], speed);
+  if (s.kind === "tank") { s.armor = { ...s.armor }; more(s.armor, Object.keys(s.armor), armor); }
+  if (s.kind === "ship") s.armor = (s.armor ?? 1) / armor; else if (s.kind === "soldier") s.health *= armor; else s.sturdy = armor; // sturdy: parts take less damage
+  more(s.gun, ["pen", "punch", "damage", "hurt", "head", "ship", "blast"], damage); more(mg, ["damage", "hurt", "trackDamage"], damage); more(rocket, ["pen", "blast"], damage);
+  more(bomb, ["kill", "blast", "ship"], damage); more(guard, ["damage"], damage); if (s.missile) missile.ship = (missile.ship || 15) * damage;
+  if (s.kind === "tank") s.gun.extraHit = Math.min(1, (s.gun.extraHit || 0) + damage - 1);
+  if (reload > 1) { more(s.gun, ["reload"], 1 / reload); more(rocket, ["reload"], 1 / reload); more(missile, ["wait"], 1 / reload); more(bomb, ["wait"], 1 / reload); for (const o of [s.gun, mg, guard]) quick(o); s.carry = true; }
+  return s;
+}
+const nextShot = (spec, cool, delay) => delay + (spec.carry ? clamp(cool, -1 / 60, 0) : 0);
 // Seconds until a player can have this vehicle. A sunk ship takes longer to replace.
+// ---------------- Last stand ----------------
+// A team in a last stand can't come back after being destroyed. Anyone who was already waiting when it started gets one last go.
+const canReturn = (w, p) => !w.stand[p.team] || !!p.vehicle || w.time < (p.lastGo || 0);
+const fighters = (w, t) => w.players.filter(p => p.team === t && (p.vehicle || w.time < (p.lastGo || 0))).length;
+function startStand(w, t) {
+  w.stand[t] = true; for (const p of w.players) if (p.team === t) p.lastGo = p.vehicle ? 0 : w.time + CFG.battle.lastGo;
+  w.left[t] = fighters(w, t); w.events.push({ type: "stand", team: t });
+}
+// Counts who is left. Returns true for each team that has nobody.
+const stepStand = w => [0, 1].map(t => {
+  if (!w.stand[t]) return false;
+  const before = w.left[t], n = w.left[t] = fighters(w, t);
+  if (before > 5 && n <= 5 && n) w.events.push({ type: "few", team: t, n });
+  return !n;
+});
 const deployWait = (w, p, type) => Math.max(p.wait, p.shipReady && p.shipReady[type] ? p.shipReady[type] - w.time : 0);
 function deploy(w, p, type, from = "airfield") { // from: planes can also start on the "carrier", and soldiers and tanks in a landing "boat"
-  const spec = CFG.vehicles[type];
+  const spec = CFG.vehicles[type] && upgraded(CFG.vehicles[type], p.upgrades && p.upgrades[type]);
   if (w.over) return { ok: false, reason: "The battle is over" };
   if (!spec) return { ok: false, reason: "Unknown vehicle" };
   if (spec.bombs) from = "airfield"; // too big for the carrier
+  if (!canReturn(w, p)) return { ok: false, reason: "Your team is making its last stand, so nobody can come back" };
   if (!canChange(p)) return { ok: false, reason: "Return to base to change vehicle" };
   if (spec.kind === "ship" && !hasShips(w, p.team)) return { ok: false, reason: hasSea() ? "Only the attackers have ships on this map" : "This map has no sea" };
   if (deployWait(w, p, type) > 0) return { ok: false, reason: "Not ready yet" };
@@ -703,6 +744,7 @@ function deploy(w, p, type, from = "airfield") { // from: planes can also start 
   if (from === "boat" && !canBoard(boat) && !(boat && p.vehicle && p.vehicle.boat === boat)) return { ok: false, reason: "That boat can't take anyone right now" };
   const deck = spec.kind === "plane" && from === "carrier" ? w.carriers[p.team] : null;
   if (spec.kind === "plane" && from === "carrier" && !deck) return { ok: false, reason: "Your team has no carrier right now" };
+  p.lastGo = 0;
   if (p.vehicle) { w.vehicles = w.vehicles.filter(v => v !== p.vehicle); if (p.vehicle.boat) { const b = p.vehicle.boat; b.riders = b.riders.filter(r => r !== p.vehicle); seat(b); } }
   if (boat) { deploy(w, Object.assign(p, { vehicle: null }), type); board(w, p, boat); return { ok: true }; }
   if (spec.kind === "soldier") return deploySoldier(w, p, type, spec);
@@ -718,7 +760,7 @@ function deploy(w, p, type, from = "airfield") { // from: planes can also start 
   const room = s => Math.min(99, ...w.vehicles.filter(v => v !== deck).map(v => flat(v, s)));
   const s = slots.reduce((a, b) => room(b) > room(a) + 0.1 ? b : a);
   const v = { id: w.nextId++, type, spec, kind: spec.kind, player: p, team: p.team, x: s.x, y: height(s.x, s.z) + (tank ? 0 : 1.6), z: s.z,
-    yaw: home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
+    yaw: deck ? deck.yaw : home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
   if (tank) Object.assign(v, { turret: 0, gun: 0, weapon: "cannon", mgAmmo: spec.mg.ammo, mgCool: 0, crew: spec.crew, fuel: 100, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
   else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, fuel: 100, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
   return enter(w, p, v);
@@ -764,11 +806,25 @@ function feelHit(w, v, shot, hurt) {
   if (!v.player.bot) w.events.push({ type: "hurt", to: v.player.id, angle: Math.atan2(-shot.v.x, -shot.v.z), hurt });
   if (shot.by && !shot.by.bot && shot.by !== v.player) w.events.push({ type: "landed", to: shot.by.id, target: v.id, hurt }); // tells the shooter
 }
+// How healthy a vehicle is, from 0 to 100
+function condition(v) {
+  if (v.kind === "ship") return v.parts.hull;
+  if (v.kind === "soldier") return 100 * v.parts.health / v.spec.health;
+  const all = Object.values(v.parts), parts = all.reduce((a, b) => a + b, 0) / all.length;
+  return v.kind === "tank" ? Math.max(0, 70 * (v.crew - 1) / (v.spec.crew - 1)) + 0.3 * parts : parts; // a tank is lost when one crew member is left
+}
+// Counts damage for the stats. Destroying a healthy vehicle is worth its points, so big targets count for more.
+function credit(w, v, by, lost) {
+  if (!by || by.team === v.team || v.dead || lost <= 0) return;
+  by.damage += lost / 100 * (v.spec.points || 100);
+  (v.helpers = v.helpers || new Map()).set(by, w.time); // remembered for assists
+}
 function destroy(w, v, by, how, free = false) { // free: costs the team no tickets
   if (v.dead) return;
-  v.dead = true;
   const p = v.player;
   if (!by && w.time - v.hitTime < 15) by = v.hitBy;
+  credit(w, v, by, condition(v)); v.dead = true; // whoever destroys it gets the rest of its damage
+  if (by && by.team !== v.team && v.helpers) for (const [o, time] of v.helpers) if (o !== by && w.time - time < CFG.battle.assistTime) { o.assists++; say(w, o, "Assist!", true); }
   p.vehicle = null; p.wait = p.bot && w.assault && p.team === w.assault.defender ? w.assault.rules.defendWait : CFG.battle.respawn; p.deaths++;
   if (!free) w.tickets[v.team] = Math.max(0, w.tickets[v.team] - (v.spec.lossCost ?? CFG.battle.lossCost));
   if (v.spec.carrier) { w.carriers[v.team] = null; w.carrierBack[v.team] = w.time + v.spec.wait; tellTeam(w, v.team, "Your carrier was sunk! A new one is on its way", false); }
@@ -793,7 +849,7 @@ function abandon(w, p) {
 const LABEL = { engine: "Engine", tracks: "Track", gun: "Gun", wings: "Wings", tail: "Tail" };
 function hurtPart(w, v, part, amount, by) {
   if (v.broken[part]) return;
-  const after = v.parts[part] - amount;
+  const after = v.parts[part] - amount / (v.spec.sturdy || 1);
   if (part === "engine" && (v.kind === "tank" || (v.kind === "plane" && !v.ground)) && !v.fire && after < CFG.fire.below && w.time >= (v.fireSafe || 0)) {
     v.fire = { by, dive: 0, time: 0 };
     say(w, v.player, v.kind === "plane" ? "You're on fire! Dive to put it out" : "You're on fire! Stop and hold F", false);
@@ -803,31 +859,32 @@ function hurtPart(w, v, part, amount, by) {
     say(w, v.player, v.kind === "plane" ? "Engine hit! Leaking fuel: land to fix it" : "Engine hit! Leaking fuel: stop and hold F", false);
     say(w, by, "Enemy is leaking fuel!", true);
   }
-  v.parts[part] = Math.max(0, after);
+  const was = condition(v); v.parts[part] = Math.max(0, after); credit(w, v, by, was - condition(v));
   if (v.parts[part] > 0) return;
   v.broken[part] = true;
   say(w, v.player, `${LABEL[part]} broken!`, false);
   say(w, by, `Enemy ${LABEL[part].toLowerCase()} broken`, true);
 }
 function loseCrew(w, v, n, by) {
-  v.crew -= n;
+  const was = condition(v); v.crew -= n; credit(w, v, by, was - condition(v));
   say(w, v.player, "Crew member knocked out", false);
   if (v.crew <= 1) destroy(w, v, by);
 }
-// What happens inside a tank when a shell gets through the armor.
+// What happens inside a tank when a shell gets through the armor. Returns how many things it hit.
 function penetrate(w, v, side, by, extraHit = 0) {
   const table = { front: ["crew", "crew", "gun", "engine"], side: ["crew", "crew", "ammo", "engine", "gun"], rear: ["engine", "engine", "crew", "ammo"],
     top: ["engine", "crew", "gun"], turret: ["crew", "crew", "gun", "ammo"] }[side];
-  const hits = Math.random() < extraHit ? 3 : 2;
-  for (let i = 0; i < hits && !v.dead; i++) {
+  const hits = Math.random() < extraHit ? 3 : 2; let done = 0;
+  for (; done < hits && !v.dead; done++) {
     const what = pick(table);
     if (what === "crew") loseCrew(w, v, Math.random() < 0.3 ? 2 : 1, by);
     else if (what === "ammo") { if (Math.random() < 0.4) { say(w, by, "Ammo rack hit!", true); destroy(w, v, by); } else hurtPart(w, v, "gun", 50, by); }
     else hurtPart(w, v, what, rand(60, 120), by);
   }
+  return done;
 }
 // Works out the armor a shell must get through. Steeper hits face thicker armor, and very steep ones bounce.
-function armorCheck(v, hit, pen) {
+function armorCheck(v, hit, pen, steep = 70) {
   const a = v.spec.armor, n = hit.n;
   let side, mm, normal = n;
   if (n.y > 0) { side = "top"; mm = a.top; }
@@ -839,12 +896,12 @@ function armorCheck(v, hit, pen) {
   else { side = hit.turret ? "turret" : "side"; mm = hit.turret ? a.turretSide : a.side; }
   const cos = Math.max(0.01, -dot(norm(hit.ld), normal)), angle = Math.acos(Math.min(1, cos)) * 180 / Math.PI;
   const effective = mm / cos;
-  return { side, angle, effective, result: angle > 70 ? "bounce" : effective > pen ? "stopped" : "through" };
+  return { side, angle, effective, result: angle > steep ? "bounce" : effective > pen ? "stopped" : "through" };
 }
 function hurtSoldier(w, v, amount, by, how) {
   if (v.dead) return;
   if (by) { v.hitBy = by; v.hitTime = w.time; }
-  v.hurtTime = w.time; v.parts.health = Math.max(0, v.parts.health - amount);
+  const was = condition(v); v.hurtTime = w.time; v.parts.health = Math.max(0, v.parts.health - amount); credit(w, v, by, was - condition(v));
   if (v.parts.health <= 0) destroy(w, v, by, how);
 }
 // Explosions hurt enemy soldiers nearby: a lot in the middle, less toward the edge. Walls and hills give cover.
@@ -870,7 +927,7 @@ function shake(w, at, radius, by, team, skip) {
 const reach = v => v.spec.reach || 8; // how far parts of it can be from its middle
 function hurtShip(w, v, amount, by) {
   const before = v.parts.hull;
-  v.parts.hull = Math.max(0, before - amount * (v.spec.armor ?? 1));
+  v.parts.hull = Math.max(0, before - amount * (v.spec.armor ?? 1)); credit(w, v, by, before - v.parts.hull);
   if (v.spec.carrier) { if (before >= 50 && v.parts.hull < 50) tellTeam(w, v.team, "Your carrier is badly damaged! Protect it!", false); }
   else
   if (before >= 50 && v.parts.hull < 50) say(w, v.player, "Your ship is badly damaged!", false);
@@ -908,7 +965,7 @@ function strike(w, s, v, hit, at) {
     return true;
   }
   if (s.bomb) { feelHit(w, v, s, true); w.events.push({ type: "blast", ...at, size: 2.2 * s.boom }); say(w, by, "Direct hit!", true); destroy(w, v, by); return true; }
-  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen), trackHit = (s.kind !== "bullet" || (s.trackDamage > 0 && !v.broken.tracks)) && r.side === "side" && !hit.turret && hit.local.y < 1.05;
+  const pen = s.pen - s.penLoss * s.travel, r = armorCheck(v, hit, pen, s.steep), trackHit = (s.kind !== "bullet" || (s.trackDamage > 0 && !v.broken.tracks)) && r.side === "side" && !hit.turret && hit.local.y < 1.05;
   feelHit(w, v, s, r.result === "through" || trackHit);
   if (s.kind === "bullet") {
     w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: r.result === "through" || trackHit });
@@ -920,15 +977,18 @@ function strike(w, s, v, hit, at) {
     if (r.result !== "through" && by && by.vehicle && by.vehicle.kind === "soldier" && w.time >= (by.mgHint || 0)) {
       by.mgHint = w.time + 6; say(w, by, by.vehicle.spec.rocket.ammo ? "Rifles can't hurt tanks. Press 2 for rockets" : "Your rifle can't hurt tanks. Hide!", false);
     }
-    if (r.result === "through") hurtPart(w, v, r.side === "rear" || Math.random() < 0.5 ? "engine" : pick(["gun", "tracks"]), 5, by);
+    if (r.result === "through" && s.punch) { // the A-10's big gun
+      hurtPart(w, v, pick(["engine", "gun", "tracks"]), s.punch, by); if (Math.random() < s.crew) loseCrew(w, v, 1, by);
+    } else if (r.result === "through") hurtPart(w, v, r.side === "rear" || Math.random() < 0.5 ? "engine" : pick(["gun", "tracks"]), 5, by);
     return true;
   }
   if (trackHit) hurtPart(w, v, "tracks", 110, by);
   if (r.result === "through") {
     w.events.push({ type: "blast", ...at, size: 1.2 });
-    say(w, by, "Hit!", true);
+    const first = w.events.length; say(w, by, "Hit!", true);
     if (by) by.score += 20;
-    penetrate(w, v, r.side, by, s.extraHit);
+    // New messages go on top, so this one goes in before the others to show up under them.
+    if (penetrate(w, v, r.side, by, s.extraHit) === 3 && by && !by.bot) w.events.splice(first, 0, { type: "message", to: by.id, text: "Triple hit!", good: true });
     return true;
   }
   w.events.push({ type: "bounce", ...at });
@@ -969,9 +1029,20 @@ function repair(v, amount) {
     v.parts[k] = Math.min(100, v.parts[k] + amount);
     if (v.parts[k] >= 50) v.broken[k] = false;
   }
+  if (v.helpers && condition(v) > 99.9) v.helpers = null; // good as new, so old hits don't count as assists
+}
+// Driving through snow can get a tank stuck for a few seconds. It can still aim, shoot, and repair.
+function stepSnow(w, v, dt) {
+  const s = CFG.snow;
+  if (v.snowed > 0) { if ((v.snowed -= dt) <= 0) { v.snowed = 0; say(w, v.player, "You're free!", true); } return; }
+  if (!s.maps[map.id] || atHome(v) || !s.maps[map.id].includes(map.plan.ground(v.x, v.z))) return;
+  if ((v.inSnow = (v.inSnow || 0) + Math.abs(v.speed) * dt) < s.every) return;
+  v.inSnow = 0;
+  if (Math.random() < s.chance) { v.snowed = s.time; v.speed = 0; say(w, v.player, "Stuck in the snow!", false); }
 }
 function stepTank(w, v, dt) {
-  const sp = v.spec, i = v.player.input, stuck = v.broken.engine || v.broken.tracks;
+  stepSnow(w, v, dt);
+  const sp = v.spec, i = v.player.input, stuck = v.broken.engine || v.broken.tracks || v.snowed > 0;
   v.repairing = i.repair && Math.abs(v.speed) < 0.6 && (v.fuel < 100 || Object.values(v.parts).some(h => h < 100));
   stepLeak(v, dt); stepFire(w, v, dt); if (v.dead) return;
   if (v.repairing) repair(v, 11 * dt);
@@ -1041,7 +1112,7 @@ function fireTankMg(w, v) {
   const from = add(add(v, toWorld(v, V(0, 2.6, 0))), side, -0.42);
   const aim = norm(V(dir.x + rand(-mg.spread, mg.spread), dir.y + rand(-mg.spread, mg.spread), dir.z + rand(-mg.spread, mg.spread)));
   fireBullet(w, v.player, v.team, add(from, dir, 1.7), aim, mg.speed, mg);
-  v.mgAmmo--; v.mgCool = mg.delay;
+  v.mgAmmo--; v.mgCool = nextShot(v.spec, v.mgCool, mg.delay);
   w.events.push({ type: "mg", ...add(from, dir, 3), id: v.id, flash: true });
 }
 const gunDir = v => toWorld(v, V(Math.sin(v.turret) * Math.cos(v.gun), Math.sin(v.gun), Math.cos(v.turret) * Math.cos(v.gun)));
@@ -1127,7 +1198,7 @@ function leaveNest(w, v) {
 // A soldier using a gun can only look, shoot, and get off.
 function stepGunner(w, v, dt) {
   const n = v.nest, i = v.player.input, sp = v.spec, back = n.type === "aagun" ? 0.95 : 0;
-  if (w.time - v.hurtTime > sp.healWait) v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt);
+  if (w.time - v.hurtTime > sp.healWait) { v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt); if (v.parts.health >= sp.health) v.helpers = null; }
   if ((i.flares && !v.useKey) || n.point.owner !== v.team) { v.useKey = i.flares; if (n.point.owner !== v.team) say(w, v.player, `Your team lost point ${n.point.name}`, false); return leaveNest(w, v); }
   v.useKey = i.flares;
   v.x = n.x - Math.sin(n.yaw) * back; v.z = n.z - Math.cos(n.yaw) * back; v.y = n.y + (back ? 0.35 : 0); v.yaw = n.yaw; v.pitch = n.pitch; v.speed = 0; v.weapon = "rifle"; axes(v);
@@ -1214,7 +1285,7 @@ function stepSoldier(w, v, dt) {
   if (v.air) { v.vy -= G * 1.3 * dt; v.y += v.vy * dt; if (v.y <= floor) { v.air = false; v.y = floor; } } else v.y = floor;
   v.speed = Math.hypot(v.vx, v.vz); axes(v);
 
-  if (w.time - v.hurtTime > sp.healWait) v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt);
+  if (w.time - v.hurtTime > sp.healWait) { v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt); if (v.parts.health >= sp.health) v.helpers = null; }
   const home = atHome(v) || w.points.some(q => q.owner === v.team && flat(q, v) < q.r);
   if (home && v.rockets < sp.rocket.ammo) { if ((v.refill += dt) > sp.rocket.refill) { v.refill = 0; v.rockets++; say(w, v.player, "Rocket picked up", true); } } else v.refill = 0;
 
@@ -1235,7 +1306,7 @@ function stepSoldier(w, v, dt) {
     w.shells.push({ id: w.nextId++, kind: "rocket", ...add(from, dir, 0.6), v: V(dir.x * gun.speed, dir.y * gun.speed, dir.z * gun.speed), by: v.player, team: v.team, pen: gun.pen, penLoss: gun.penLoss, drop: gun.drop, blast: gun.blast, travel: 0, life: 4 });
     w.events.push({ type: "rocket", ...add(from, dir, -1), id: v.id });
   } else if (v.cool <= 0 && v.ammo > 0 && v.reloading <= 0 && !(gun.single && v.pulled)) {
-    v.cool = gun.delay; v.ammo--; v.pulled = true;
+    v.cool = nextShot(sp, v.cool, gun.delay); v.ammo--; v.pulled = true;
     const m = gun.spread * (v.speed > 2 || v.air ? gun.moving : 1);
     fireBullet(w, v.player, v.team, add(from, dir, 0.6), norm(add(dir, V(rand(-m, m), rand(-m, m), rand(-m, m)))), gun.speed, gun);
     w.events.push({ type: "mg", ...add(from, dir, 0.9), id: v.id, flash: true, gun: v.type });
@@ -1323,7 +1394,7 @@ function stepPlane(w, v, dt) {
   if (sp.bombs) { stepBombs(w, v, dt); stepGuard(w, v, dt); stepDodge(w, v, dt); return; }
   v.cool -= dt;
   if (i.fire && v.cool <= 0 && v.ammo > 0) {
-    v.cool = sp.gun.delay; v.ammo--; v.wing = -(v.wing || 1);
+    v.cool = nextShot(sp, v.cool, sp.gun.delay); v.ammo--; v.wing = -(v.wing || 1);
     const spread = add(add(v.Z, v.X, rand(-0.006, 0.006)), v.Y, rand(-0.006, 0.006));
     fireBullet(w, v.player, v.team, add(add(v, v.X, v.wing * 2.2), v.Z, 2), spread, v.speed + sp.gun.speed, sp.gun);
     w.events.push({ type: "mg", x: v.x, y: v.y, z: v.z, id: v.id });
@@ -1430,7 +1501,7 @@ function stepGuard(w, v, dt) {
   if (!foe) return;
   v.guarding = true;
   if (v.guardWait > 0) return;
-  v.guardWait = g.delay;
+  v.guardWait = nextShot(v.spec, v.guardWait, g.delay);
   const from = add(v, v.Y, dot(sub(foe, v), v.Y) > 0 ? 3.5 : -1.5), t = near / g.speed, aim = norm(sub(add(foe, foe.Z, foe.speed * t), from));
   let dir = aim;
   if (Math.random() >= g.chance) { const side = norm(cross(aim, norm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))))); dir = norm(add(aim, side, rand(12, 18) * (foe.spec.scale || 1) / Math.max(near, 12))); } // a miss
@@ -1528,7 +1599,7 @@ function stepMissiles(w, dt) {
 }
 function fireBullet(w, by, team, from, dir, speed, gun) {
   w.shells.push({ id: w.nextId++, kind: "bullet", ...from, v: V(dir.x * speed, dir.y * speed, dir.z * speed), by, team,
-    pen: gun.pen, penLoss: 0.01, damage: gun.damage, hurt: gun.hurt ?? gun.damage, head: gun.head || 0, trackDamage: gun.trackDamage || 0, auto: !!gun.auto, travel: 0, life: 1.7 });
+    pen: gun.pen, penLoss: 0.01, damage: gun.damage, hurt: gun.hurt ?? gun.damage, head: gun.head || 0, trackDamage: gun.trackDamage || 0, punch: gun.punch || 0, crew: gun.crew || 0, steep: gun.steep, auto: !!gun.auto, travel: 0, life: 1.7 });
 }
 function stepShells(w, dt) {
   for (const s of w.shells) {
@@ -1584,12 +1655,20 @@ function blocked(w, v, yaw, reach) {
   }
   return false;
 }
+// A spot inside a point's circle for a bot, spread over the whole circle, on dry land and not in a building or rock
+function spotIn(q, gap) {
+  let at;
+  for (let n = 0; n < 10; n++) {
+    const a = rand(0, 7), r = 4 + (q.r - 12) * Math.sqrt(Math.random()); at = V(q.x + Math.sin(a) * r, 0, q.z + Math.cos(a) * r);
+    if (height(at.x, at.z) > map.sea + 0.3 && !housesNear(at).some(h => Math.abs(at.x - h.x) < h.w + gap && Math.abs(at.z - h.z) < h.d + gap) && !rocks.some(o => flat(o, at) < o.r + gap)) break;
+  }
+  return at;
+}
 function botTank(w, p, v, dt) {
   const b = p.brain, i = p.input;
   Object.assign(i, { throttle: 0, steer: 0, fire: false, repair: false });
   if (!b.goal || (b.goalTime -= dt) < 0) {
-    const q = pick(targets(w, p.team)), a = rand(0, 7), r = rand(5, 26);
-    b.goal = V(q.x + Math.sin(a) * r, 0, q.z + Math.cos(a) * r); b.goalTime = rand(35, 60);
+    b.goal = spotIn(pick(targets(w, p.team)), 3.5); b.goalTime = rand(35, 60);
   }
   if ((b.look = (b.look || rand(0, 0.5)) - dt) <= 0) {
     b.look = 0.5;
@@ -1653,7 +1732,7 @@ function botTank(w, p, v, dt) {
   const turn = wrap(b.course - v.yaw);
   i.steer = clamp(-turn * 2.5, -1, 1);
   i.throttle = Math.abs(turn) > 1 ? 0.15 : e && dist(e, v) < 220 ? 0.35 : 1;
-  b.still = Math.abs(v.speed) < 1 && i.throttle > 0.3 ? (b.still || 0) + dt : 0;
+  b.still = Math.abs(v.speed) < 1 && i.throttle > 0.3 && !v.snowed ? (b.still || 0) + dt : 0;
   if (b.still > 2) { b.still = 0; b.back = 1.8; b.turn = pick([-1, 1]); }
 }
 function botShip(w, p, v, dt) {
@@ -1706,7 +1785,7 @@ function botSoldier(w, p, v, dt) {
     if (plane && !(b.target && b.target.kind !== "plane")) { b.gun = n; b.gunTime = 18; b.goal = V(n.x, 0, n.z); b.goalTime = 20; b.point = n.point; b.stay = 1; }
   }
   Object.assign(i, { throttle: 0, steer: 0, fire: false, boost: false, dodge: false });
-  const spot = q => { const a = rand(0, 7), r = rand(4, 28); b.point = q; b.goal = V(q.x + Math.sin(a) * r, 0, q.z + Math.cos(a) * r); b.goalTime = rand(40, 60); b.stay = rand(3, 9); };
+  const spot = q => { b.point = q; b.goal = spotIn(q, 1.2); b.goalTime = rand(40, 60); b.stay = rand(3, 9); };
   if (!b.goal || (b.goalTime -= dt) < 0) {
     const list = targets(w, p.team).map(q => [flat(q, v) + rand(0, 260), q]);
     spot(list.sort((a, c) => a[0] - c[0])[0][1]);
@@ -1776,7 +1855,7 @@ function botBomber(w, p, v, dt) {
 function botPlane(w, p, v, dt) {
   const b = p.brain, i = p.input;
   Object.assign(i, { throttle: 1, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false });
-  if (v.ground) { i.aimDir = norm(V(Math.sin(FIELDS[p.team].yaw), v.speed > 38 ? 0.25 : 0, Math.cos(FIELDS[p.team].yaw))); return; }
+  if (v.ground) { const way = (v.deck || FIELDS[p.team]).yaw; i.aimDir = norm(V(Math.sin(way), v.speed > 38 ? 0.25 : 0, Math.cos(way))); return; }
   // About half of the bot pilots remember to dive when they are on fire, if they are high enough.
   if (v.fire && (v.fire.smart ??= Math.random() < 0.5) && v.y - floor(w, v.x, v.z) > (v.spec.bombs ? 170 : 120)) { i.aimDir = norm(V(v.Z.x, -0.6 * Math.hypot(v.Z.x, v.Z.z), v.Z.z)); return; }
   if (v.spec.bombs) return botBomber(w, p, v, dt);
@@ -1828,19 +1907,26 @@ function stepAssault(w, dt) {
   const A = w.assault, q = frontPoint(w), n = onPoint(w, q), more = n[A.attacker] - n[A.defender], full = A.defender ? -1 : 1; // full: "prog" when the defenders hold all of it
   const reward = team => { for (const v of w.vehicles) if (v.kind !== "plane" && v.team === team && flat(v, q) < q.r) v.player.score += 50; };
   // With nobody there, it slowly goes back to the defenders.
-  const speed = more ? clamp(more, -2, 2) : n[0] ? 0 : -0.5;
+  const last = w.stand[A.defender], speed = more ? clamp(more, -2, 2) : n[0] ? 0 : last ? 0.5 : -0.5; // last: the defenders lost every point, and are trying to take this one back
   q.prog = clamp(q.prog - full * speed * dt / A.rules.captureTime, -1, 1);
   const taken = (1 - q.prog * full) / 2; q.danger = Math.max(q.danger, taken); // both 0 to 1
-  if (taken <= 0) { if (q.danger > 0.4) { w.events.push({ type: "held", name: q.name, team: A.defender }); reward(A.defender); } q.danger = 0; }
+  if (last) {
+    if (taken <= 0) { // saved! They can come back again
+      q.owner = A.defender; q.danger = 0; w.stand[A.defender] = false; reward(A.defender);
+      w.events.push({ type: "capture", name: q.name, team: A.defender }, { type: "saved", team: A.defender, name: q.name });
+    }
+  } else if (taken <= 0) { if (q.danger > 0.4) { w.events.push({ type: "held", name: q.name, team: A.defender }); reward(A.defender); } q.danger = 0; }
   A.left -= dt;
-  if (taken >= 1) { // captured for good, so everyone moves on to the next one
-    q.owner = A.attacker; A.now++; reward(A.attacker); if (A.now < 3) setBases(w);
+  if (taken >= 1 && !last) { // captured for good, so everyone moves on to the next one
+    q.owner = A.attacker; reward(A.attacker); if (++A.now < 3) setBases(w);
     const next = A.order[A.now]; if (next) A.left += A.rules.more;
     w.events.push({ type: "capture", name: q.name, team: A.attacker, next: next && next.name });
     for (const p of w.players) if (p.bot && !p.brain.gun) p.brain.goal = null;
-    if (!next) w.over = { winner: A.attacker, how: "points" };
+    if (!next) { A.now = 2; if (w.stand[A.attacker]) w.over = { winner: A.attacker, how: "points" }; else startStand(w, A.defender); }
   }
-  if (!w.over && w.tickets[A.attacker] <= 0) w.over = { winner: A.defender, how: "tickets" };
+  if (!w.over && w.tickets[A.attacker] <= 0 && !w.stand[A.attacker]) startStand(w, A.attacker);
+  const out = stepStand(w);
+  if (!w.over && (out[0] || out[1])) w.over = { winner: out[A.attacker] ? A.defender : A.attacker, how: "stand" };
   if (!w.over && A.left <= 0) { const h = pointsHeld(w); w.over = { winner: h[0] > h[1] ? 0 : 1, how: "time", held: h }; } // three points, all owned, so never a tie
 }
 
@@ -1852,6 +1938,7 @@ function step(w, dt) {
     if (p.wait > 0) p.wait = Math.max(0, p.wait - dt);
     if (!p.bot) continue;
     if (!p.vehicle) {
+      if (!canReturn(w, p)) continue;
       p.next = p.next || botPick(w, p);
       if (p.wait <= 0 && !(kindOf(p.next) === "ship" && w.time < (w.shipWait[p.team][p.next] || 0))) { 
         const b = hasShips(w, p.team) && boatFor(w, p.team, kindOf(p.next)), room = canBoard(b) ? b.spec.seats.length - b.riders.length : 0; // bots leave one seat free for you
@@ -1880,11 +1967,14 @@ function step(w, dt) {
   const held = pointsHeld(w), diff = held[0] - held[1];
   if (diff) { const loser = diff > 0 ? 1 : 0; w.tickets[loser] = Math.max(0, w.tickets[loser] - Math.abs(diff) * CFG.battle.drain * dt); }
   const most = ([a, b]) => a === b ? -1 : a > b ? 0 : 1;
-  if (w.tickets[0] <= 0 || w.tickets[1] <= 0) w.over = { winner: most(w.tickets), how: "tickets" };
+  for (const t of [0, 1]) if (w.tickets[t] <= 0 && !w.stand[t]) startStand(w, t);
+  const out = stepStand(w), all = [0, 1].findIndex(t => w.stand[t] && held[t] === w.points.length);
+  if (out[0] || out[1]) w.over = { winner: out[0] && out[1] ? most(held) : out[0] ? 1 : 0, how: "stand" };
+  else if (all >= 0) w.over = { winner: all, how: "points" }; // a team in a last stand still wins by taking every point
   else if (w.time >= CFG.battle.maxTime) w.over = { winner: diff ? most(held) : most(w.tickets), how: "time", held }; // same number of points: more tickets wins
 }
 
-globalThis.Sim = { pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+globalThis.Sim = { canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map, makePlan, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 if (typeof module !== "undefined") module.exports = globalThis.Sim;
 })();

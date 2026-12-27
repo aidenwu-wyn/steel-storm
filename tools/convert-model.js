@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), T = require("../lib/three.min.
 const LIGHT = "assets/models/light/vehicles/", SKETCHFAB = (name, page, by) => `"${name}" https://sketchfab.com/3d-models/${page} by ${by}, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed`;
 const MODELS = {
   // made: comes from tools/make-planes.py in parts that are already the right size. skin: a picture with the colors it came with, for "Original" in the paint shop
-  sherman: { file: LIGHT + "tank-sherman.glb", made: true, from: SKETCHFAB("M4 sherman tank (low poly)", "m4-sherman-tank-low-poly-b6077e73ab0049e9aa2e14696c5e6784", "idk63230") },
+  sherman: { file: LIGHT + "tank-sherman-own.glb", skin: LIGHT + "tank-sherman-own.jpg", made: true, from: SKETCHFAB("M4 sherman tank (low poly)", "m4-sherman-tank-low-poly-b6077e73ab0049e9aa2e14696c5e6784", "idk63230") },
   t90: { file: LIGHT + "tank-t90.glb", skin: LIGHT + "tank-t90.jpg", made: true, from: SKETCHFAB("T90 (low poly)", "t90-low-poly-408ef69bd74042c08d4d1923ff57ad75", "lm9241221") },
   abrams: { file: LIGHT + "tank-abrams.glb", skin: LIGHT + "tank-abrams.jpg", made: true, from: SKETCHFAB("Low Poly Abrams Free Model", "low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd", "Lasha-Georgy Bajadze") },
   battleship: { file: LIGHT + "ship-dunkerque.glb", skin: LIGHT + "ship-dunkerque.jpg", made: true, unit: 500, from: SKETCHFAB("Dunkerque Fast Battleship", "dunkerque-fast-battleship-aa5630f12ffc493bbb6fe29024b30e06", "adrielcz") },
@@ -44,6 +44,10 @@ const MODELS = {
   type96: { file: LIGHT + "tank-type96.glb", skin: LIGHT + "tank-type96.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   challenger1: { file: LIGHT + "tank-challenger1.glb", skin: LIGHT + "tank-challenger1.jpg", made: true, unit: 5000, from: SKETCHFAB("Challenger 1 Main Battle Tank", "challenger-1-main-battle-tank-a2270041fd6348a1a394d562e62ae9da", "Muhamad Mirza Arrafi") },
   amx30: { file: LIGHT + "tank-amx30.glb", skin: LIGHT + "tank-amx30.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  tiger: { file: LIGHT + "tank-tiger.glb", skin: LIGHT + "tank-tiger.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  is2: { file: LIGHT + "tank-is2.glb", skin: LIGHT + "tank-is2.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  achilles: { file: LIGHT + "tank-achilles.glb", skin: LIGHT + "tank-achilles.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  type89: { file: LIGHT + "tank-type89.glb", skin: LIGHT + "tank-type89.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   jagdpanther: { file: LIGHT + "tank-jagdpanther.glb", skin: LIGHT + "tank-jagdpanther.jpg", made: true, unit: 4000, from: "made for this game with tools/make-planes.py" },
   kf21: { file: LIGHT + "jet-kf21.glb", skin: LIGHT + "jet-kf21.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   zero: { file: LIGHT + "jet-zero.glb", skin: LIGHT + "jet-zero.jpg", made: true, unit: 5000, from: SKETCHFAB("Mitsubishi Zero", "mitsubishi-zero-a91b661d3bd1416480492787a5597514", "Blue3D") },
@@ -69,9 +73,12 @@ const MODELS = {
   mig29: { file: LIGHT + "jet-mig29-own.glb", skin: LIGHT + "jet-mig29-own.png", made: true, from: SKETCHFAB("Low poly Mig 29", "low-poly-mig-29-c0f08d656dae4214b82b8647614f3ec4", "SIpriv") },
   // skin: a picture with the colors it came with, for "Original" in the paint shop
   rafale: { file: "assets/models/light/vehicles/jet-rafale.glb", skin: "assets/models/light/vehicles/jet-rafale.png", from: "\"Low poly Dassault Rafale\" https://sketchfab.com/3d-models/low-poly-dassault-rafale-1a4be5c0ebaa4e99b1ba2d7ea213818b by SIpriv, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), changed with tools/make-planes.py: resized, recolored, and some parts removed", plane: 1, paint: { body: "body", glass: "glass", steel: "steel", track: "track", mark: "mark", decal: "decal" } },
-  f22: { file: "assets/models/light/vehicles/jet-f22.glb", skin: "assets/models/light/vehicles/jet-f22.png", from: "\"Low poly F22 Raptor\" https://sketchfab.com/3d-models/low-poly-f22-raptor-6a6014b7c88745fb94e7dfa1c015cc55 by SIpriv, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), changed with tools/make-planes.py: resized, recolored, and some parts removed", plane: 1, paint: { body: "body", glass: "glass", steel: "steel", track: "track", mark: "mark", decal: "decal" } },
+  // The downloaded F-22 is still here: change f22 back to file jet-f22.glb and skin jet-f22.png to use it. It is "Low poly F22 Raptor" by SIpriv, CC BY 4.0, https://sketchfab.com/3d-models/low-poly-f22-raptor-6a6014b7c88745fb94e7dfa1c015cc55
+  f22: { file: LIGHT + "jet-f22-own.glb", skin: LIGHT + "jet-f22-own.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   b17: { file: "assets/models/light/vehicles/bomber-b17.glb", from: "https://mint.gg/free-3d-models/vintage-four-engine-bomber, CC0 1.0, slimmed down with tools/make-planes.py", plane: 1, paint: { body: "body", glass: "glass", steel: "steel", track: "track", mark: "mark" } },
 };
+// These came without a picture, so repainted() in tools/make-planes.py painted one on the finished model. To start over from the downloaded file, take out that line here, convert, and paint again.
+for (const [id, name] of [["t34", "tank-t34-own"], ["b17", "bomber-b17-own"], ["fighter", "jet-kestrel-own"]]) MODELS[id] = { file: LIGHT + name + ".glb", skin: LIGHT + name + ".jpg", made: true, from: MODELS[id].from + ", painted with tools/make-planes.py" };
 const UNIT = 5000; // positions are saved as whole numbers, this many to a meter (big ships need a smaller number to fit)
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, KIND = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 

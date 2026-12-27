@@ -67,7 +67,7 @@ const SHIP = {
   view: { high: 30, back: 62, zoom: 17, skip: 98 }, // where the camera is
 };
 globalThis.CONFIG = {
-  battle: { tickets: 800, drain: 0.6, lossCost: 10, respawn: 5, captureTime: 9, maxTime: 600, // maxTime: seconds on the clock. When it runs out, the team with the most points wins
+  battle: { tickets: 800, drain: 0.6, lossCost: 10, respawn: 5, pointSize: 50, lastGo: 25, assistTime: 60, captureTime: 9, maxTime: 600, // maxTime: seconds on the clock. When it runs out, the team with the most points wins
     // Fighters on each team. You take one of the spots.
     team: { soldier: 10, plane: 5, tank: 5 }, bombers: 1, // bombers: how many of the planes are bombers
     soldiers: { soldier: 0.5, marksman: 0.3, sniper: 0.2 }, // how the bot soldiers on each team are split up
@@ -111,6 +111,9 @@ globalThis.CONFIG = {
   // Diving at least this steeply (dive, 1 is straight down) for this many seconds (time) puts it out, and so does landing. safe: seconds before it can catch fire again.
   fire: { below: 25, burn: 5, dive: 0.35, time: 1.5, safe: 6, crew: 6, hold: 2 },
   leak: { below: 75, slow: 1.2, fast: 4, plane: 0.4, tank: 0.45, refill: 1.5 },
+  // Tanks can get stuck in the snow. chance: rolled each time a tank has driven this many meters (every) in snow. time: seconds stuck.
+  // maps: which ground counts as snow ("" is open ground). Roads and ice are always safe.
+  snow: { chance: 0.1, every: 100, time: 4, maps: { bulge: [""], leningrad: ["", "street"] } },
   gravity: 9.8,
   // A tank at least this many meters from the middle of its base can be abandoned.
   abandonDistance: 100,
@@ -147,11 +150,13 @@ globalThis.CONFIG = {
     haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
   // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
   coins: { finish: 5, win: 5, kill: 1, killMax: 10, point: 5 },
+  // Upgrades you buy for one vehicle at a time. costs: coins for level 1, 2, 3, and so on. step: how much better each level makes that stat (0.05 is 5%).
+  upgrades: { costs: [5, 10, 15, 20, 25], step: 0.05 },
   // What each vehicle costs to unlock. 0 means you start with it. Vehicles that are not listed (soldiers and ships) are free.
   // You start with one tank and one plane from each nation.
   prices: {
     sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0,
-    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130,
+    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130,
     a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
     fighter: 50, zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
     b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
@@ -175,9 +180,9 @@ globalThis.CONFIG = {
     abrams: { ...TANK, nation: "us", name: "M1 Abrams", role: "Modern tank", about: "A tough turret, but it loads a little slower.", paint: { body: "#a8946a", second: "#6f5f40", pattern: "plain" },
       stats: { Turret: "100 mm front", Reload: "4.8 seconds" },
       armor: { front: 80, side: 45, rear: 35, top: 20, turretFront: 100, turretSide: 60, turretRear: 40 }, gun: { ...TANK.gun, reload: 4.8 } },
-    t90: { ...TANK, nation: "russia", name: "T-90", role: "Modern tank", about: "Shells do a bit more damage, but it loads a little slower.", paint: { body: "#4d5c3c", second: "#a08a5c", pattern: "camo" },
-      stats: { Damage: "A bit more", Reload: "4.8 seconds" },
-      gun: { ...TANK.gun, extraHit: 0.3, reload: 4.8 } },
+    t90: { ...TANK, nation: "russia", name: "T-90", role: "Modern tank", about: "Shells do more damage, but it loads a little slower.", paint: { body: "#4d5c3c", second: "#a08a5c", pattern: "camo" },
+      stats: { Damage: "More", Reload: "4.8 seconds" },
+      gun: { ...TANK.gun, extraHit: 0.5, reload: 4.8 } },
     leopard2: { ...TANK, nation: "germany", name: "Leopard 2", role: "Modern tank", about: "Quick on its tracks, but its sides are a little thinner.", paint: { body: "#5a6650", second: "#2b3228", pattern: "camo" },
       stats: { Speed: "68 km/h", Armor: "80 mm front, 40 mm side" },
       speed: 19, accel: 7, armor: { front: 80, side: 40, rear: 35, top: 20, turretFront: 90, turretSide: 50, turretRear: 40 } },
@@ -211,6 +216,12 @@ globalThis.CONFIG = {
     type96: { ...TANK, nation: "china", name: "Type 96", role: "Modern tank", about: "Shells do a bit more damage, but its sides are a little thinner.", paint: { body: "#5f6f45", second: "#8c8455", pattern: "camo" },
       stats: { Damage: "A bit more", Armor: "80 mm front, 40 mm side" },
       gun: { ...TANK.gun, extraHit: 0.25 }, armor: { front: 80, side: 40, rear: 35, top: 20, turretFront: 90, turretSide: 50, turretRear: 40 } },
+    tiger: { ...TANK, nation: "germany", name: "Tiger I", role: "Heavy tank", about: "Thick armor and a famous 88 mm cannon, but slow to drive and slow to turn its turret.", paint: { body: "#8f7d55", second: "#5a5a3a", pattern: "camo" },
+      stats: { Speed: "43 km/h", Armor: "95 mm front, 75 mm side", Cannon: "Gets through 140 mm" },
+      speed: 12, accel: 4.5, turn: 0.8, turretTurn: 0.65, armor: { front: 95, side: 75, rear: 60, top: 20, turretFront: 102, turretSide: 75, turretRear: 60 }, gun: { ...TANK.gun, speed: 380, pen: 140, reload: 4.9 } },
+    is2: { ...TANK, nation: "russia", name: "IS-2", role: "Heavy tank", about: "A huge gun that hits hard, but it is slow, loads slowly, and carries few shells.", paint: { body: "#4a5632", second: "#39402a", pattern: "plain" },
+      stats: { Speed: "47 km/h", Cannon: "Gets through 145 mm", Reload: "6.5 seconds, carries 28" },
+      speed: 13, accel: 5, turn: 0.85, turretTurn: 0.8, armor: { front: 90, side: 55, rear: 45, top: 20, turretFront: 98, turretSide: 60, turretRear: 45 }, gun: { ...TANK.gun, pen: 145, reload: 6.5, ammo: 28, extraHit: 0.5 } },
     // Anti-tank vehicles work like tanks, but are built to destroy other tanks. page: which page of the menu they are on.
     // traverse: these have no turret, so the gun only swings this far to each side (0.2 is about 11 degrees). The whole vehicle turns to aim farther.
     hellcat: { ...TANK, nation: "us", page: "antitank", name: "Hellcat", role: "Fast tank hunter", about: "The fastest thing on tracks, but its armor is paper thin.", paint: { body: "#6d7048", second: "#40452c", pattern: "plain" },
@@ -218,16 +229,26 @@ globalThis.CONFIG = {
       speed: 24, reverse: 9, accel: 9, turn: 1.1, turretTurn: 1.2,
       armor: { front: 30, side: 20, rear: 20, top: 16, turretFront: 35, turretSide: 20, turretRear: 20 },
       gun: { ...TANK.gun, speed: 380, pen: 165, reload: 3.8 } },
-    jagdpanther: { ...TANK, nation: "germany", page: "antitank", name: "Jagdpanther", role: "Armored tank hunter", about: "Normal tanks can't get through its front. No turret, so watch your sides!", paint: { body: "#a08c5c", second: "#5e5a3a", pattern: "plain" },
-      stats: { Speed: "50 km/h", Armor: "130 mm front, 50 mm side", Cannon: "Very strong, no turret" },
+    jagdpanther: { ...TANK, nation: "germany", page: "antitank", name: "Jagdpanther", role: "Armored tank hunter", about: "Its sloped lower front stops normal tank shells, but strong cannons and higher shots get through. No turret, so watch your sides!", paint: { body: "#a08c5c", second: "#5e5a3a", pattern: "plain" },
+      stats: { Speed: "50 km/h", Armor: "80 mm front, 50 mm side", Cannon: "Very strong, no turret" },
       speed: 14, turn: 0.8, turretTurn: 0.6, traverse: 0.2,
-      armor: { front: 130, side: 50, rear: 40, top: 20, turretFront: 130, turretSide: 50, turretRear: 40 },
+      armor: { front: 80, side: 50, rear: 40, top: 20, turretFront: 105, turretSide: 50, turretRear: 40 },
       gun: { ...TANK.gun, speed: 400, pen: 185, reload: 5.5, extraHit: 0.4 } },
     su100: { ...TANK, nation: "russia", page: "antitank", name: "SU-100", role: "Heavy tank hunter", about: "The biggest gun, but slow to reload. No turret.", paint: { body: "#4d6142", second: "#31402b", pattern: "plain" },
       stats: { Speed: "54 km/h", Armor: "90 mm front, 45 mm side", Cannon: "Strongest, slow reload, no turret" },
       speed: 15, turn: 0.85, turretTurn: 0.6, traverse: 0.2,
       armor: { front: 90, side: 45, rear: 40, top: 20, turretFront: 90, turretSide: 45, turretRear: 40 },
       gun: { ...TANK.gun, speed: 380, pen: 220, reload: 7, ammo: 30, extraHit: 1 } },
+    achilles: { ...TANK, nation: "uk", page: "antitank", name: "Achilles", role: "Tank hunter with a turret", about: "A strong gun on a turret that turns all the way around, but slowly. Its armor is thin.", paint: { body: "#565a38", second: "#2c2e22", pattern: "plain" },
+      stats: { Speed: "50 km/h", Armor: "50 mm front, 30 mm side", Cannon: "Very strong, slow turret" },
+      speed: 14, turn: 0.9, turretTurn: 0.6,
+      armor: { front: 50, side: 30, rear: 25, top: 16, turretFront: 55, turretSide: 30, turretRear: 25 },
+      gun: { ...TANK.gun, speed: 390, pen: 175, reload: 4.5 } },
+    type89: { ...TANK, nation: "china", page: "antitank", name: "Type 89", role: "Modern tank hunter", about: "Its shells fly very fast and hit hard. Thin armor and few shells, so shoot and move.", paint: { body: "#5a6840", second: "#8a7a4c", pattern: "camo" },
+      stats: { Speed: "61 km/h", Armor: "35 mm front, 22 mm side", Cannon: "Very strong, carries 25" },
+      speed: 17, accel: 7,
+      armor: { front: 35, side: 22, rear: 20, top: 16, turretFront: 40, turretSide: 22, turretRear: 20 },
+      gun: { ...TANK.gun, speed: 430, pen: 195, reload: 5.5, ammo: 25 } },
     soldier: { ...SOLDIER, name: "Rifleman", role: "Automatic rifle", about: "Good at everything. Best up close.",
       stats: { Speed: "Sprints at 40 km/h", Rifle: "30 bullets, hold to fire", Hits: "5 to stop a soldier", Rockets: "3, for the sides of tanks" } },
     marksman: { ...SOLDIER, name: "Marksman", role: "Semi-auto rifle", about: "Strong and accurate. Best at medium range.", paint: { body: "#5d6650", second: "#3a4236", pattern: "plain" },
@@ -280,7 +301,8 @@ globalThis.CONFIG = {
     a10: { ...PLANE, nation: "us", name: "A-10", role: "Tank hunter", about: "Slow but very tough.", paint: { body: "#59655a", second: "#39423b", pattern: "plain" },
       stats: { Speed: "215 km/h", Turning: "OK", Missiles: "4" }, speed: 60, thrust: 14, stall: 23, turn: 0.85, boost: { ...PLANE.boost, top: 95 },
       tough: 0.45, // takes only this much of the usual damage, and survives one missile
-      gun: { ...PLANE.gun, pen: 34, damage: 17 }, bonus: "Its bullets hit tanks harder, and it survives one missile" },
+      gun: { ...PLANE.gun, pen: 150, damage: 17, punch: 35, crew: 0.2, steep: 86 }, // against tanks: damage inside, chance to knock out a crew member, and the steepest angle that doesn't bounce
+      bonus: "Its big gun goes through tank armor, and it survives one missile" },
     f22: { ...PLANE, nation: "us", name: "F-22", role: "Dogfighter", about: "Built to beat other planes.", paint: { body: "#6e777d", second: "#4b545a", pattern: "plain" },
       stats: { Speed: "325 km/h", Turning: "Very good", Missiles: "4" }, speed: 90, thrust: 18, turn: 1.12, gun: { ...PLANE.gun, delay: 0.058 }, climb: 0.9, boost: { ...PLANE.boost, top: 135 },
       bonus: "Shoots 20% faster and turns sharper" },
