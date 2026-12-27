@@ -1432,7 +1432,6 @@ function stepPlane(w, v, dt) {
 function stepFlares(w, v, dt) {
   const f = v.spec.flares, i = v.player.input;
   v.flareWait = Math.max(0, v.flareWait - dt);
-  if (v.spec.mend && !v.ground) repair(v, v.spec.mend * dt);
   if (i.flares && !v.flareKey) {
     if (v.ground) say(w, v.player, "Take off first", false);
     else if (v.flareWait > 0) say(w, v.player, `Flares ready in ${Math.ceil(v.flareWait)}`, false);

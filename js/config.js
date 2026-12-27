@@ -94,7 +94,7 @@ globalThis.CONFIG = {
   // Where the glass over the pilot is on each plane: [back, front, bottom, top], measured from the middle of the plane. It matches the 3D models. A bullet in there takes the plane down at once.
   // width: from the middle to each side. deep: how many meters of plane a bullet can go through and still reach the pilot.
   cockpit: { width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
-    fighter: [3.2, 5.5, 0.3, 1], a10: [2.2, 4.5, 0.4, 1.3], f22: [1.6, 4.4, 0.15, 0.8], f35: [2.2, 4.4, 0.15, 0.8], f15j: [1.4, 3.7, 0.1, 0.65], f2: [0.6, 3.8, 0.1, 0.7], fa50: [0.2, 3.9, 0.15, 0.9],
+    a10: [2.2, 4.5, 0.4, 1.3], f22: [1.6, 4.4, 0.15, 0.8], f35: [2.2, 4.4, 0.15, 0.8], f15j: [1.4, 3.7, 0.1, 0.65], f2: [0.6, 3.8, 0.1, 0.7], fa50: [0.2, 3.9, 0.15, 0.9],
     mig29: [1.3, 3.5, 0.1, 0.8], rafale: [0.9, 4.2, 0.15, 0.9], su57: [2.1, 4.2, 0.1, 0.8], typhoon: [1, 3.7, 0.15, 1], j20: [2.4, 4.2, 0.2, 0.95], me262: [-0.1, 1.9, 0.2, 1.05], zero: [-0.1, 1.95, 0.5, 1], j35: [2.4, 4.3, 0.15, 0.82], kf16: [1.4, 3.3, 0.2, 0.78], alphajet: [1, 4, 0.25, 1], harrier: [2, 4.7, 0.2, 1.05], mirage2000: [1.5, 3.7, 0.2, 1], g4m: [0.9, 3.8, 0.2, 0.85], lancaster: [2.5, 4, 0.2, 0.85], he111: [2, 4.5, 0.1, 0.8], tu95: [3.5, 4.6, -0.1, 0.45], b17: [2.8, 4.5, -0.3, 0.7], j10: [1.9, 3.5, 0.3, 0.85], leo451: [2.4, 4.1, 0.1, 0.8], h6: [4.2, 6.1, -0.3, 0.35] },
   // An engine under this many percent (below) leaks fuel. slow and fast: percent of the tank lost each second when it just starts and with a wrecked engine.
   // plane and tank: how much engine power is left when the fuel is gone. refill: fuel gained for each percent repaired.
@@ -149,7 +149,7 @@ globalThis.CONFIG = {
   // size: how big each plane looks on radar. Below 1 it is stealthier, and also shows up later: 0.4 means a small dot, from 400 m instead of 1000.
   radar: { range: 1000, sweep: 1.5, size: {
     j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9, j35: 0.45, zero: 0.8, kf16: 0.9, alphajet: 0.9,
-    fighter: 1, harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
+    harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
     haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
   // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
   coins: { finish: 5, win: 5, kill: 1, killMax: 10, point: 5 },
@@ -158,19 +158,18 @@ globalThis.CONFIG = {
   // What each vehicle costs to unlock. 0 means you start with it. Vehicles that are not listed (soldiers and ships) are free.
   // You start with one tank and one plane from each nation.
   prices: {
-    sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0,
-    medium: 50, hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130, challenger3: 130,
+    sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0, centurion: 0,
+    hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leopardc1: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130, challenger3: 130,
     a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
-    fighter: 50, zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
+    zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
     b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
   },
   // These used to cost coins. Anyone who bought one gets the coins back.
-  refunds: { t34: 50, panzer: 50, challenger1: 80, amx30: 70, type90: 90, k1: 80, type96: 80, mig29: 100, me262: 60, typhoon: 90, mirage2000: 80, f2: 80, fa50: 60, j10: 90 },
-  nations: { us: "USA", russia: "Russia", germany: "Germany", uk: "UK", france: "France", japan: "Japan", korea: "South Korea", china: "China" },
+  // The Badger (medium) and the Kestrel (fighter) were taken out of the game, and coins spent on their upgrades come back too.
+  refunds: { medium: 50, fighter: 50, t34: 50, panzer: 50, challenger1: 80, amx30: 70, type90: 90, k1: 80, type96: 80, mig29: 100, me262: 60, typhoon: 90, mirage2000: 80, f2: 80, fa50: 60, j10: 90 },
+  nations: { us: "USA", russia: "Russia", germany: "Germany", uk: "UK", france: "France", japan: "Japan", korea: "South Korea", china: "China", canada: "Canada" },
   vehicles: {
     // Tanks copy everything from TANK above, then change what makes them special.
-    medium: { ...TANK, name: "Badger", role: "Medium tank", about: "A solid all-round tank.",
-      stats: { Armor: "80 mm front, 45 mm side", Damage: "Normal" } },
     panzer: { ...TANK, nation: "germany", name: "Panzer IV", role: "Armored tank", about: "The thickest armor.", paint: { body: "#77766a", second: "#4b4a40", pattern: "plain" },
       stats: { Armor: "100 mm front, 60 mm side", Damage: "Normal" },
       armor: { front: 100, side: 60, rear: 45, top: 20, turretFront: 105, turretSide: 70, turretRear: 50 } },
@@ -228,6 +227,12 @@ globalThis.CONFIG = {
     is2: { ...TANK, nation: "russia", name: "IS-2", role: "Heavy tank", about: "A huge gun that hits hard, but it is slow, loads slowly, and carries few shells.", paint: { body: "#4a5632", second: "#39402a", pattern: "plain" },
       stats: { Speed: "47 km/h", Cannon: "Gets through 145 mm", Reload: "6.5 seconds, carries 28" },
       speed: 13, accel: 5, turn: 0.85, turretTurn: 0.8, armor: { front: 90, side: 55, rear: 45, top: 20, turretFront: 98, turretSide: 60, turretRear: 45 }, gun: { ...TANK.gun, pen: 145, reload: 6.5, ammo: 28, extraHit: 0.5 } },
+    centurion: { ...TANK, nation: "canada", name: "Centurion", role: "Classic tank", about: "Thick front armor and a tough turret, but slow to drive.", paint: { body: "#4d5634", second: "#33391f", pattern: "plain" },
+      stats: { Speed: "47 km/h", Armor: "92 mm front, 50 mm side", Turret: "100 mm front" },
+      speed: 13, accel: 5, armor: { front: 92, side: 50, rear: 38, top: 20, turretFront: 100, turretSide: 60, turretRear: 42 } },
+    leopardc1: { ...TANK, nation: "canada", name: "Leopard C1", role: "Modern tank", about: "Fast, with shells that fly fast too. Its armor is a little thinner.", paint: { body: "#4f5a3a", second: "#262822", pattern: "camo" },
+      stats: { Speed: "65 km/h", Shells: "15% faster", Armor: "74 mm front, 42 mm side" },
+      speed: 18, accel: 7.5, armor: { front: 74, side: 42, rear: 35, top: 20, turretFront: 84, turretSide: 52, turretRear: 40 }, gun: { ...TANK.gun, speed: 380 } },
     // Anti-tank vehicles work like tanks, but are built to destroy other tanks. page: which page of the menu they are on.
     // traverse: these have no turret, so the gun only swings this far to each side (0.2 is about 11 degrees). The whole vehicle turns to aim farther.
     hellcat: { ...TANK, nation: "us", page: "antitank", name: "Hellcat", role: "Fast tank hunter", about: "The fastest thing on tracks, but its armor is paper thin.", paint: { body: "#6d7048", second: "#40452c", pattern: "plain" },
@@ -292,9 +297,6 @@ globalThis.CONFIG = {
     tu95: { ...BOMBER, nation: "russia", name: "Tu-95", role: "Giant bomber", about: "Four engines with huge propellers.", paint: { body: "#9aa3a6", second: "#6d777b", pattern: "plain" },
       stats: { Speed: "252 km/h", Turning: "Slow", Bombs: "12" }, bombs: 12, speed: 70, bonus: "Carries the most bombs" },
     // Planes copy everything from PLANE above, then change what makes them special. bonus: the text on the card for its always-on bonus.
-    fighter: { ...PLANE, name: "Kestrel", role: "All-rounder", about: "Good at everything.",
-      stats: { Speed: "290 km/h", Turning: "Good", Missiles: "4" },
-      mend: 1.5, bonus: "Slowly repairs itself while flying" }, // mend: percent of each part per second
     su57: { ...PLANE, nation: "russia", name: "Su-57", role: "Maneuver fighter", about: "The best at turning.", paint: { body: "#5d7f99", second: "#c9d3d8", pattern: "plain" },
       stats: { Speed: "300 km/h", Turning: "Amazing", Missiles: "4" }, speed: 83, turn: 1.35, climb: 1.05,
       bonus: "Turns even sharper than before" },

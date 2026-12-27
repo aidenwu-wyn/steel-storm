@@ -99,14 +99,6 @@ globalThis.CREDITS = {
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
   {
-   "id": "fighter",
-   "title": "Jet",
-   "by": "jeremy",
-   "page": "https://poly.pizza/m/6fyLMORhgGK",
-   "license": "CC BY 3.0",
-   "terms": "https://creativecommons.org/licenses/by/3.0/"
-  },
-  {
    "id": "g4m",
    "title": "Mitsubishi G4M",
    "by": "Jec",
@@ -215,14 +207,6 @@ globalThis.CREDITS = {
    "title": "Me262",
    "by": "manilov.ap",
    "page": "https://sketchfab.com/3d-models/me262-8bb0a00e65b741fe83aefe12cfe733f3",
-   "license": "CC BY 4.0",
-   "terms": "http://creativecommons.org/licenses/by/4.0/"
-  },
-  {
-   "id": "medium",
-   "title": "Low Poly Vickers MBT Mk7",
-   "by": "SIpriv",
-   "page": "https://sketchfab.com/3d-models/low-poly-vickers-mbt-mk7-33f5f1007942434daef78f973a5eb5f6",
    "license": "CC BY 4.0",
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
@@ -423,6 +407,7 @@ globalThis.CREDITS = {
  "ours": [
   "achilles",
   "amx30",
+  "centurion",
   "challenger3",
   "f22",
   "haneul",
@@ -431,6 +416,7 @@ globalThis.CREDITS = {
   "k1",
   "k2",
   "kf21",
+  "leopardc1",
   "type89",
   "type96"
  ]

@@ -46,8 +46,8 @@ const purse = { coins: 0, owned: [] }, priceOf = id => CONFIG.prices[id] || 0, i
 function loadCoins() { // read again before every change, in case the game is open in two tabs
   let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyCoins")); } catch (e) {}
   if (!s) return;
-  purse.coins = Number.isFinite(s.coins) ? Math.max(0, Math.floor(s.coins)) : 0; purse.owned = Array.isArray(s.owned) ? [...new Set(s.owned)].filter(id => Object.hasOwn(CONFIG.vehicles, id)) : [];
-  purse.owned = purse.owned.filter(id => { if (priceOf(id)) return true; purse.coins += CONFIG.refunds[id] || 0; return false; }); // now free, so give the coins back
+  purse.coins = Number.isFinite(s.coins) ? Math.max(0, Math.floor(s.coins)) : 0; purse.owned = Array.isArray(s.owned) ? [...new Set(s.owned)].filter(id => Object.hasOwn(CONFIG.vehicles, id) || Object.hasOwn(CONFIG.refunds, id)) : [];
+  purse.owned = purse.owned.filter(id => { if (priceOf(id)) return true; purse.coins += CONFIG.refunds[id] || 0; return false; }); // now free or gone, so give the coins back
 }
 function saveCoins() { try { localStorage.setItem("steelAndSkyCoins", JSON.stringify(purse)); } catch (e) {} drawCoins(); }
 function drawCoins() {
@@ -112,7 +112,15 @@ const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" 
 const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
 $("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${flag(v.nation)}${v.name}</h2>${v.role}<br>${v.about}
   <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="ups"></span><span class="price"></span></button>`).join("");
-loadUpgrades(); loadCoins(); saveCoins();
+// Gives back the coins spent on upgrades for vehicles that are no longer in the game
+function refundUpgrades() {
+  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyUpgrades")); } catch (e) {}
+  if (!s || typeof s !== "object") return;
+  const gone = Object.keys(s).filter(id => !Object.hasOwn(CONFIG.vehicles, id) && Object.hasOwn(CONFIG.refunds, id)); if (!gone.length) return;
+  let back = 0; for (const id of gone) { for (const u of Sim.UPGRADES) for (let n = Sim.upgradeLevel(s[id], u); n--;) back += CONFIG.upgrades.costs[n]; delete s[id]; }
+  try { localStorage.setItem("steelAndSkyUpgrades", JSON.stringify(s)); purse.coins += back; } catch (e) {}
+}
+loadUpgrades(); loadCoins(); refundUpgrades(); saveCoins();
 // ---------- Stats ----------
 // Kills, deaths, assists, and damage of everyone in this battle. Hold Tab to peek while you play, or open it with a button.
 let peek = false, statsFrom = "title", lastBattle = null; // the last battle stays here, so you can still look at it on the main menu

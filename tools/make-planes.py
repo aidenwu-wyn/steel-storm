@@ -979,6 +979,48 @@ def type89():
     barrel([(1.85, .14), (3.0, .135), (3.03, .2), (3.7, .2), (3.74, .125), (5.35, .11), (5.37, .13), (5.55, .13)], 5.6, .075)
     dress(K, 3.35, -3.3, skirt=False, cans=-.75, tools=-.3); done(P, "tank-type89", dict(base="5a6840", spots=("8a7a4c", "2b3324"), seed=95))
 
+def leopardc1():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(5); modern(3.5, -3.4, 1.55, 1.55, skirt=False)
+    grille(-1.5, -2.1, 1.0, 1.51, 6); grille(-2.3, -3.15, 1.0, 1.51, 8)
+    for s in (1, -1):
+        for i in range(5): box("hull", (.04, .34, 1.13), (s * 1.87, 1.2, 2.3 - i * 1.16), bevel=.012) # thin rubber skirts, high up so the wheels show
+        box("hull", (.06, .26, 1.15), (s * 1.8, 1.42, -2.55), "track", 0) # the exhaust slats on both sides of the engine
+        for i in range(8): box("hull", (.1, .24, .05), (s * 1.8, 1.42, -2.04 - i * .146), "body", 0)
+        box("hull", (.34, .17, .8), (s * 1.62, 1.58, .5), bevel=.03); box("hull", (.34, .17, .7), (s * 1.62, 1.58, -.6), bevel=.03)
+        for i in range(4): tube("hull", [(-.06, .1), (.06, .1)], (s * 1.3, .98, 1.75 - i * 1.15), "x", "steel", 12) # small wheels that carry the track
+    # The flat-sided turret, with a wedge around the gun and a long box at the back
+    stack("turret", [(-.52, [(.45, 1.0), (1.05, .6), (1.22, .0), (1.2, -1.1), (.95, -1.6)]), (-.16, [(.5, 1.5), (1.22, .85), (1.42, .05), (1.4, -1.35), (1.12, -2.05)]), (.08, [(.5, 1.4), (1.17, .78), (1.36, .02), (1.34, -1.35), (1.08, -2.05)]), (.4, [(.42, .7), (.88, .42), (1.04, -.1), (1.04, -1.2), (.86, -1.85)])], bevel=.035)
+    box("turret", (1.75, .36, .42), (0, -.06, -2.2), bevel=.05)
+    for s in (1, -1): smoke("turret", s * 1.38, -.12, -.1, s, 4); box("turret", (.2, .3, .8), (s * 1.38, -.06, -.95), bevel=.03)
+    hatch("turret", -.45, .4, -.75, .29); smg("turret", -.45, .47, -.5)
+    tube("turret", [(.38, .36), (.5, .36), (.56, .29)], (.45, 0, -.55), "y", n=20)
+    for i in range(8): a = i * math.pi / 4; box("turret", (.13, .08, .04), (.45 + math.sin(a) * .35, .47, -.55 + math.cos(a) * .35), "glass", 0, (0, a, 0))
+    tube("turret", [(.38, .13), (.66, .13), (.7, .17), (.9, .17), (.94, .11)], (.45, 0, .02), "y"); box("turret", (.18, .12, .02), (.45, .79, .175), "glass", 0) # commander's sight
+    box("turret", (.36, .18, .34), (-.5, .42, .15), bevel=.03); box("turret", (.25, .1, .02), (-.5, .44, .325), "glass", 0) # gunner's sight
+    side("gun", -.5, .5, [(1.15, -.28), (1.15, .3), (1.5, .27), (2.0, .13), (2.0, -.13), (1.5, -.26)], bevel=.04) # the wedge
+    box("gun", (.6, .44, .3), (0, .5, 1.3), bevel=.05); box("gun", (.48, .32, .02), (0, .5, 1.46), "glass", 0); box("gun", (.12, .2, .16), (0, .28, 1.3), "steel", 0) # searchlight
+    barrel([(1.9, .125), (3.45, .115), (3.5, .175), (4.15, .175), (4.2, .11), (5.3, .1)], 5.5, .07); dress(K, 3.5, -3.4, skirt=False, cans=-1.15, tools=-1.0); done(P, "tank-leopardc1", dict(base="4f5a3a", spots=("262822", "5c4630"), seed=139))
+def centurion():
+    K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6); modern(3.45, -3.45, 1.55, 1.35)
+    grille(-1.5, -2.2, .95, 1.51, 7); grille(-2.4, -3.2, .95, 1.51, 8)
+    for s in (1, -1):
+        for z, l in ((1.35, .95), (.3, .95), (-.75, .95)): box("hull", (.44, .26, l), (s * 1.6, 1.62, z), bevel=.035); box("hull", (.06, .05, .1), (s * 1.83, 1.66, z), "steel", 0) # long rows of tool boxes over the tracks
+        tube("hull", [(-3.35, .11), (-3.3, .13), (-2.0, .13), (-1.95, .09)], (s * 1.7, 1.64, 0), kind="steel", n=14) # exhausts
+    for i in range(5): box("hull", (.3, .07, .24), (-.72 + i * .36, 1.03, 3.42), "track", .015, (.6, 0, 0)) # spare track pieces on the nose
+    box("hull", (.4, .14, .4), (-.6, 1.55, 1.72), bevel=.03); box("hull", (.28, .07, .02), (-.6, 1.57, 1.93), "glass", 0) # driver's window
+    # A tall, rounded steel turret with a wide, flat front, and boxes hung on its sides
+    add("turret", [egg(*q) for q in ((-.52, 1.12, 1.05, 1.35), (-.36, 1.28, 1.28, 1.6), (-.05, 1.3, 1.32, 1.66), (.25, 1.2, 1.18, 1.56), (.42, 1.05, .98, 1.4), (.5, .85, .75, 1.15), (.52, .6, .5, .85))])
+    for s in (1, -1):
+        side("turret", s * 1.12, s * 1.52, [(.42, -.28), (.42, .24), (.36, .3), (-.52, .3), (-.52, -.28)], bevel=.035); side("turret", s * 1.05, s * 1.5, [(-.56, -.28), (-.56, .3), (-1.4, .3), (-1.4, -.28)], bevel=.035) # boxes
+        for z in (.0, -.95): box("turret", (.03, .08, .1), (s * 1.53, .16, z), "steel", 0)
+        smoke("turret", s * 1.18, .02, .72, -s, 4)
+    box("turret", (1.6, .44, .5), (0, .02, -1.78), bevel=.06)
+    tube("turret", [(.46, .42), (.64, .41), (.76, .34), (.8, .25)], (.42, 0, -.4), "y", n=22); smg("turret", .42, .78, -.2) # commander's cupola
+    for i in range(7): a = -1.35 + i * .45; box("turret", (.14, .09, .04), (.42 + math.sin(a) * .4, .64, -.4 + math.cos(a) * .4), "glass", 0, (0, a, 0))
+    hatch("turret", -.45, .5, -.5, .3); box("turret", (.24, .16, .24), (-.45, .52, .25), bevel=.03); box("turret", (.16, .08, .02), (-.45, .54, .38), "glass", 0)
+    box("gun", (1.3, .74, .36), (0, 0, 1.3), bevel=.09); box("gun", (1.1, .6, .12), (0, 0, 1.52), "wood", .04) # the canvas cover over the front of the turret
+    tube("gun", [(1.5, .27), (1.8, .22), (1.95, .15)], n=20); tube("gun", [(1.5, .05), (1.8, .04)], (.42, .08, 0), kind="steel", n=8)
+    barrel([(1.9, .14), (3.5, .125), (3.55, .185), (4.15, .185), (4.2, .115), (5.25, .105)], 5.5, .07); dress(K, 3.45, -3.45, cans=-9, tools=-2.6); done(P, "tank-centurion", dict(base="4d5634", spots=("414a2d",), seed=151))
 def kf21():
     b, hull, wing = drawing()
     hull([(5.75, .02, -.06, -.02, 2), (5.4, .13, -.2, .08, 2.1), (4.7, .29, -.33, .24, 2.2), (3.8, .43, -.42, .38, 2.2), (2.7, .56, -.46, .48, 2.3), (1.4, .78, -.5, .54, 2.6), (0, 1.02, -.5, .56, 3), (-1.6, 1.12, -.46, .52, 3.2), (-3.2, 1.06, -.42, .46, 3), (-4.4, .92, -.34, .38, 2.6)])
@@ -1211,8 +1253,7 @@ def repainted(id, name, look, sharp=35, swap={}, turned=()): # takes the model t
 def sherman2(): repainted("sherman", "tank-sherman-own", dict(base="5c5a38", spots=("34362a",), seed=103), swap={"wheel": "track"})
 def t34b(): repainted("t34", "tank-t34-own", dict(base="4c5c36", spots=("6e5d3c", "2d3425"), seed=117), swap={"gun": "steel"}, turned=("gun",))
 def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d35",), seed=125, plane=True, under="868c8e"), 38)
-def kestrel(): repainted("fighter", "jet-kestrel-own", dict(base="66737c", spots=("48545e",), seed=131, plane=True, under="929ba1"), 30)
 
-MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, kestrel=kestrel, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89)
+MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
+MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, centurion=centurion)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

@@ -20,11 +20,6 @@ const MODELS = {
     paint: { "Circle.015": "steel", "Circle.017": "steel", other: "body" }, // exhaust pipes
   },
   // plane: the whole model is one piece, and is only made this much bigger
-  fighter: {
-    file: "assets/models/light/vehicles/jet-stealth-grey.glb", from: "\"Jet\" https://poly.pizza/m/6fyLMORhgGK by jeremy, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), changed: resized and recolored",
-    plane: 1.07, paint: { "455A64": "body", "78909C": "body", "80DEEA": "glass", "1A1A1A": "steel" },
-    drop: v => Math.abs(v.x) > 1.94 && Math.abs(v.x) < 3.46 && v.y < 0.07, // its own missiles, because the game adds ones that disappear when fired
-  },
   // These come from tools/make-planes.py, already the right size
   typhoon: { file: LIGHT + "jet-typhoon-own.glb", skin: LIGHT + "jet-typhoon-own.jpg", made: true, from: SKETCHFAB("Lowpoly Eurofighter Typhoon F2", "lowpoly-eurofighter-typhoon-f2-e870911a25f84f67a65201ae5de9cea1", "SIpriv") },
   f35: { file: LIGHT + "jet-f35.glb", skin: LIGHT + "jet-f35.png", made: true, from: SKETCHFAB("Low poly F-35 Lightning II", "low-poly-f-35-lightning-ii-561b5c56fbf94636a465f998e9af1224", "SIpriv") },
@@ -37,7 +32,6 @@ const MODELS = {
   challenger2: { file: LIGHT + "tank-challenger2.glb", skin: LIGHT + "tank-challenger2.png", made: true, from: SKETCHFAB("Challenger 2 (low-poly)", "challenger-2-low-poly-34dc550c4e024649bdf96b8a6a8f4810", "ScurvyWoof") },
   hellcat: { file: LIGHT + "tank-hellcat.glb", skin: LIGHT + "tank-hellcat.png", made: true, from: SKETCHFAB("Low Poly M18 Hellcat", "low-poly-m18-hellcat-a5c663f8130d4eb094a043ad50497d1e", "SIpriv") },
   type90: { file: LIGHT + "tank-type90.glb", skin: LIGHT + "tank-type90.jpg", made: true, from: SKETCHFAB("Low Poly Type-90 Kyū-maru", "low-poly-type-90-kyu-maru-5cb92778364e4a4296a9ae4af17aa84a", "PolyDucky") },
-  medium: { file: LIGHT + "tank-vickers.glb", skin: LIGHT + "tank-vickers.png", made: true, from: SKETCHFAB("Low Poly Vickers MBT Mk7", "low-poly-vickers-mbt-mk7-33f5f1007942434daef78f973a5eb5f6", "SIpriv") },
   su100: { file: LIGHT + "tank-su100.glb", skin: LIGHT + "tank-su100.jpg", made: true, unit: 2000, from: SKETCHFAB("SU-100", "su-100-29fd624d0cfe42779dc4a0a5880ea905", "XxRxX") },
   type99: { file: LIGHT + "tank-type99.glb", skin: LIGHT + "tank-type99.jpg", made: true, from: SKETCHFAB("Type 99 MBT", "type-99-mbt-7075c92c5ef1408497f1530703ff2942", "philano") },
   k2: { file: LIGHT + "tank-k2.glb", skin: LIGHT + "tank-k2.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
@@ -49,6 +43,8 @@ const MODELS = {
   challenger3: { file: LIGHT + "tank-challenger3.glb", skin: LIGHT + "tank-challenger3.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   achilles: { file: LIGHT + "tank-achilles.glb", skin: LIGHT + "tank-achilles.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   type89: { file: LIGHT + "tank-type89.glb", skin: LIGHT + "tank-type89.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  leopardc1: { file: LIGHT + "tank-leopardc1.glb", skin: LIGHT + "tank-leopardc1.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
+  centurion: { file: LIGHT + "tank-centurion.glb", skin: LIGHT + "tank-centurion.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   jagdpanther: { file: LIGHT + "tank-jagdpanther.glb", skin: LIGHT + "tank-jagdpanther.jpg", made: true, unit: 4000, from: "made for this game with tools/make-planes.py" },
   kf21: { file: LIGHT + "jet-kf21.glb", skin: LIGHT + "jet-kf21.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   zero: { file: LIGHT + "jet-zero.glb", skin: LIGHT + "jet-zero.jpg", made: true, unit: 5000, from: SKETCHFAB("Mitsubishi Zero", "mitsubishi-zero-a91b661d3bd1416480492787a5597514", "Blue3D") },
@@ -79,7 +75,7 @@ const MODELS = {
   b17: { file: "assets/models/light/vehicles/bomber-b17.glb", from: "https://mint.gg/free-3d-models/vintage-four-engine-bomber, CC0 1.0, slimmed down with tools/make-planes.py", plane: 1, paint: { body: "body", glass: "glass", steel: "steel", track: "track", mark: "mark" } },
 };
 // These came without a picture, so repainted() in tools/make-planes.py painted one on the finished model. To start over from the downloaded file, take out that line here, convert, and paint again.
-for (const [id, name] of [["t34", "tank-t34-own"], ["b17", "bomber-b17-own"], ["fighter", "jet-kestrel-own"]]) MODELS[id] = { file: LIGHT + name + ".glb", skin: LIGHT + name + ".jpg", made: true, from: MODELS[id].from + ", painted with tools/make-planes.py" };
+for (const [id, name] of [["t34", "tank-t34-own"], ["b17", "bomber-b17-own"]]) MODELS[id] = { file: LIGHT + name + ".glb", skin: LIGHT + name + ".jpg", made: true, from: MODELS[id].from + ", painted with tools/make-planes.py" };
 const UNIT = 5000; // positions are saved as whole numbers, this many to a meter (big ships need a smaller number to fit)
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, KIND = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 
