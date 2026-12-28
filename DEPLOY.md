@@ -13,7 +13,11 @@ Push to `main`. GitHub Actions puts the game online in about a minute. **Every p
 - Deploy again without a change: the repo's **Actions** tab > **Deploy to Firebase** > **Run workflow**
 - Undo a bad deploy: Firebase console > **Hosting** > the `steelstorm` site > release history > **Roll back**. Then fix `main` too, or the next push brings the problem back.
 
-There is no build step. The files in the repo are the files on the website.
+There is no build step. The files in the repo are the files on the website, except for the version.
+
+## The version
+
+The corner of the title screen shows the version and the day it was deployed (UTC), like "Version 5, 2026-12-28". The number is GitHub's run number, so it goes up by itself on each deploy and matches the number in the repo's **Actions** tab. Running an old deploy again keeps its number. A copy that was not deployed says "Test copy". Do not type a number in `index.html`: the deploy fills it in.
 
 ## The files
 
