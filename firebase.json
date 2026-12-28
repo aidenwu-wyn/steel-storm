@@ -1,0 +1,22 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/.*/**",
+      "**/node_modules/**",
+      "assets/**",
+      "tools/**",
+      "share/**",
+      "server.js",
+      "soldier-game.html",
+      "**/*.md",
+      "**/*.command",
+      "**/*.log"
+    ],
+    "headers": [
+      { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ]
+  }
+}

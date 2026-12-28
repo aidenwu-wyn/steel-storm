@@ -1,4 +1,4 @@
-# Steel and Sky: game spec
+# Steelstorm: game spec
 
 A 3D battle game with tanks, planes, and infantry for the web browser, inspired by War Thunder, with simple blocky graphics.
 
