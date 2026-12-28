@@ -1,8 +1,9 @@
-# Puts the game on Firebase Hosting each time main changes.
+# Puts the game on Firebase Hosting each time main changes, unless only notes (.md files) changed.
 name: Deploy to Firebase
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
 permissions:
   contents: read
