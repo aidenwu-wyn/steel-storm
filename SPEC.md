@@ -248,13 +248,13 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 | IS-2 (Russia) | Cannon gets through 145 mm, 50% chance to damage a third thing inside. 47 km/h, reload 6.5 s, 28 shells | 90 / 55 / 45 mm |
 | Centurion Mk 5/2 (Canada) | 105 mm cannon gets through 135 mm, a little less than the Tiger I's. 47 km/h, speeds up slower, reload 4.7 s | 85 / 50 / 40 mm |
 
-Modern tanks are as strong as the older ones, by choice. In one-on-one bot duels against a tank with the normal numbers, each wins about half the time (47 to 55%).
+Modern tanks are as strong as the older ones, by choice. In one-on-one bot duels against a tank with the normal numbers, each wins about half the time (47 to 55%). The M1 Abrams and Leopard 2 are at the top of that.
 
 | Modern tank | Better at | Worse at |
 |---|---|---|
-| M1 Abrams (USA) | Turret armor, 100 mm front and 60 mm side | Reload 4.8 s instead of 4.5 |
+| M1 Abrams (USA) | Armor 86 mm front, turret 106 mm front and 62 mm side. Cannon gets through 136 mm. 65 km/h, speeds up faster | Nothing, but it costs 130 coins |
 | T-90 (Russia) | 50% chance to damage a third thing inside | Reload 4.8 s |
-| Leopard 2 (Germany) | 68 km/h, speeds up faster | Sides 40 mm |
+| Leopard 2 (Germany) | 68 km/h, speeds up faster. Cannon gets through 138 mm, shells fly 6% faster, armor 84 mm front, turret 95 mm front | Nothing, but it costs 110 coins |
 | Challenger 2 (UK) | Armor 90 / 50 mm | 50 km/h |
 | Leclerc (France) | Reload 4 s | Armor 74 / 42 mm |
 | Type 10 (Japan) | Turns, speeds up, and reverses faster | Armor 76 / 42 mm |
