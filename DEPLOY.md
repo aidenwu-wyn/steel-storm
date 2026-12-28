@@ -10,10 +10,21 @@
 Push to `main`. GitHub Actions puts the game online in about a minute. **Every push to `main` changes the public website**, so test first. The one exception: a push that only changes `.md` files does not deploy.
 
 - Watch it: `gh run list -R aidenwu-wyn/steel-storm`
+- Check it: reload https://steelstorm.web.app. The version in the corner should be the number of the newest run.
 - Deploy again without a change: the repo's **Actions** tab > **Deploy to Firebase** > **Run workflow**
 - Undo a bad deploy: Firebase console > **Hosting** > the `steelstorm` site > release history > **Roll back**. Then fix `main` too, or the next push brings the problem back.
 
 There is no build step. The files in the repo are the files on the website, except for the version.
+
+## Getting new work online
+
+Only what is committed and on GitHub's `main` goes online. Edits in a folder or on another branch do not.
+
+1. Commit the work on its own branch.
+2. Get the newest `main` into it: `git fetch origin`, then `git merge origin/main`. Fix any conflicts. Keep GitHub's `firebase.json` and `.github/workflows/deploy.yml` unless you mean to change how deploys work.
+3. Play the game to test it.
+4. Push it: `git push origin HEAD:main`. Never force-push `main`.
+5. Check that the version went up.
 
 ## The version
 
