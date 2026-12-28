@@ -3,12 +3,14 @@
 (function () {
 const { V, add, sub, dot, norm, dist, flat, clamp } = Sim.vec, $ = id => document.getElementById(id);
 const hud = $("hud"), ctx = hud.getContext("2d"), FONT = '"Avenir Next Condensed", "Arial Narrow", Arial, sans-serif';
-let world, me, mode = "title", choice = "sherman", keys = {}, buttons = {}, W = 0, H = 0;
+let frozen = false, listening = null, fps = 0; // frozen: the battle is paused. listening: the action that is waiting for a new key
+let world, me, mode = "title", choice = "sherman", keys = {}, W = 0, H = 0;
 let look = { yaw: 0, pitch: -0.12 }, zoom = false, cam = V(0, 60, -200), camDir = V(0, 0, 1), aimAt = null, shake = 0, lastPos = V(0, 0, 0);
 let messages = [], feed = [], hitMark = null, hitSound = 0, planeFov = 68, hits = [], spotted = new Set(), spotTimer = 0, home = false;
 
 // ---------- Sound (made with code) ----------
-let audio = null, noiseBuffer, engine, muted = false;
+let audio = null, noiseBuffer, engine, mix, muted = false;
+function setVolumes() { if (mix) for (const k in mix) mix[k].gain.value = Settings.loud(k); }
 function startAudio() {
   try {
     if (!audio) {
@@ -16,31 +18,67 @@ function startAudio() {
       noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
       const d = noiseBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain();
-      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 220; g.gain.value = 0; o.connect(f).connect(g).connect(audio.destination); o.start();
+      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 220; g.gain.value = 0;
+      const main = audio.createGain(); main.connect(audio.destination); mix = { main }; for (const k of ["guns", "engines", "beeps"]) (mix[k] = audio.createGain()).connect(main); setVolumes(); // one volume for each kind of sound
+      o.connect(f).connect(g).connect(mix.engines); o.start();
       const jet = audio.createBufferSource(), jf = audio.createBiquadFilter(), jg = audio.createGain(); // the jet's rushing sound
-      jet.buffer = noiseBuffer; jet.loop = true; jf.type = "bandpass"; jf.frequency.value = 700; jf.Q.value = 0.6; jg.gain.value = 0; jet.connect(jf).connect(jg).connect(audio.destination); jet.start();
-      engine = { o, g, jf, jg };
+      jet.buffer = noiseBuffer; jet.loop = true; jf.type = "bandpass"; jf.frequency.value = 700; jf.Q.value = 0.6; jg.gain.value = 0; jet.connect(jf).connect(jg).connect(mix.engines); jet.start();
+      const ships = audio.createGain(), squeeze = audio.createDynamicsCompressor(); ships.connect(squeeze).connect(mix.guns); // keeps many big guns at once from crackling
+      engine = { o, g, jf, jg, ships };
+      for (const k of Object.keys(SHIP_GUNS)) setTimeout(() => { const s = shipShot(audio.sampleRate, ...SHIP_GUNS[k]); shipSounds[k] = audio.createBuffer(1, s.length, audio.sampleRate); shipSounds[k].getChannelData(0).set(s); }, 50);
     }
     audio.resume();
   } catch (e) { audio = null; }
 }
-function noise(length, freq, volume) {
+function noise(length, freq, volume, kind = "guns") {
   if (!audio || muted || volume < 0.008) return;
   const t = audio.currentTime, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
   s.buffer = noiseBuffer; f.type = "lowpass"; f.frequency.value = freq; g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + length);
-  s.connect(f).connect(g).connect(audio.destination); s.start(t, Math.random() * 0.2, length);
+  s.connect(f).connect(g).connect(mix[kind]); s.start(t, Math.random() * 0.2, length);
 }
-function tone(from, to, length, volume) {
+// Big naval guns. size: bigger is deeper and longer. guns: how many fire, a moment apart.
+const SHIP_GUNS = { small: [0.6, 1], big: [1, 2], huge: [1.7, 3] }, shipSounds = {};
+function shipShot(rate, size, guns) {
+  const deep = Math.sqrt(size), out = new Float32Array(Math.round(rate * (1.6 + 2.2 * deep))), n = out.length, pass = hz => 1 - Math.exp(-6.283 * hz / rate);
+  for (let k = 0; k < guns; k++) {
+    let low = 0, lower = 0, turn = 0;
+    for (let i = Math.round(k * rate * (0.03 + Math.random() * 0.02)), t = 0; i < n && t < 2.5 * deep; i++, t += 1 / rate) {
+      const hiss = Math.random() * 2 - 1, p = pass((95 + 3200 * Math.exp(-t / 0.055)) / deep); low += (hiss - low) * p; lower += (low - lower) * p; turn += 6.283 * (42 + 95 * Math.exp(-t / 0.05)) / deep / rate;
+      out[i] += (hiss * Math.exp(-t / 0.009) * 0.8 // the crack
+        + lower / Math.sqrt(p) * Math.exp(-t / (0.26 * deep)) * 1.9 // the blast, which gets duller as it fades
+        + Math.sin(turn) * Math.exp(-t / (0.24 * deep)) * 1.1) / Math.sqrt(guns); // the thump you feel
+    }
+  }
+  let low = 0, lower = 0, roll = 0; const p = pass(130 / deep), slow = pass(3); // the long rumble that rolls away
+  for (let i = 0, t = 0; i < n; i++, t += 1 / rate) {
+    const hiss = Math.random() * 2 - 1; low += (hiss - low) * p; lower += (low - lower) * p; roll += (Math.random() * 2 - 1 - roll) * slow;
+    out[i] += lower / Math.sqrt(p) * (1 - Math.exp(-t / 0.12)) * Math.exp(-t / (0.75 * deep)) * Math.max(0.2, 1 + roll * 40);
+  }
+  const dry = out.slice(); // echoes off the water and the land
+  for (const [wait, loud] of [[0.34, 0.26], [0.61, 0.17], [1.02, 0.12], [1.55, 0.07]]) { let soft = 0; const q = pass(420), from = Math.round(wait * deep * rate); for (let i = from; i < n; i++) { soft += (dry[i - from] - soft) * q; out[i] += soft * loud; } }
+  let top = 0; for (let i = 0; i < n; i++) { out[i] = Math.tanh(out[i] * 1.3) * Math.min(1, (n - i) / rate / 0.4); top = Math.max(top, Math.abs(out[i])); }
+  for (let i = 0; i < n; i++) out[i] *= 0.95 / top; return out;
+}
+// Far away, a gun sounds duller, and you hear it after you see the flash
+function shipGun(kind, volume, far) {
+  if (!audio || muted || volume < 0.008 || !shipSounds[kind]) return;
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = shipSounds[kind]; s.playbackRate.value = 0.93 + Math.random() * 0.14;
+  f.type = "lowpass"; f.frequency.value = Math.max(260, 12000 / (1 + (far / 110) ** 1.5)); g.gain.value = volume; s.connect(f).connect(g).connect(engine.ships); s.start(audio.currentTime + Math.min(2.5, Math.max(0, far - 90) / 340));
+}
+function tone(from, to, length, volume, kind = "beeps") {
   if (!audio || muted) return;
   const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
   o.type = "triangle"; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
-  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + length); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + length);
+  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + length); o.connect(g).connect(mix[kind]); o.start(t); o.stop(t + length);
 }
 
 // ---------- Screens and the vehicle menu ----------
-const HELP = [["W A S D", "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], ["Left click", "Fire, or drop a bomb (bomber)"], ["1 / 2", "Cannon / machine gun (tank)"], ["1 / 2", "Rifle / rockets (soldier)"], ["Right click", "Zoom in or out (tank, ship, bomber)"], ["Right click (hold)", "Aim, or use the scope (soldier)"], ["Shift / Space", "Sprint / jump (soldier)"], ["R", "Reload (soldier)"], ["F (hold)", "Repair while stopped (tank)"],
-  ["W / S", "Plane speed up / down"], ["Space", "Roll to dodge missiles (plane)"], ["Left Shift", "Hold to boost (plane)"], ["E", "Drop flares to fool missiles (plane)"], ["F", "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], ["Tab (hold)", "See everyone's stats"], ["M", "Mute"]];
-$("help").innerHTML = $("help2").innerHTML = HELP.map(([k, t]) => `<div><b>${k}</b><span>${t}</span></div>`).join("");
+function drawHelp() {
+  const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, or drop a bomb (bomber)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [k("flares"), "Drop flares to fool missiles (plane)"], [k("missile"), "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+  $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
+}
+drawHelp();
 // ---------- Coins and unlocking ----------
 const purse = { coins: 0, owned: [] }, priceOf = id => CONFIG.prices[id] || 0, isLocked = id => priceOf(id) > 0 && !purse.owned.includes(id);
 function loadCoins() { // read again before every change, in case the game is open in two tabs
@@ -140,13 +178,16 @@ function peekStats(on) {
 for (const b of document.querySelectorAll(".openStats")) b.onclick = () => { statsFrom = mode; show("stats"); $("statsBack").focus(); };
 $("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "menu" : statsFrom);
 function show(m) {
-  mode = m; peek = false; askAbandon = false; keys = {}; buttons = {}; zoom = false;
-  for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "quit", "end"]) $(s).hidden = s !== m;
+  frozen = !mirror && (m === "paused" || (frozen && ["settings", "stats", "quit"].includes(m))); // against bots, the Esc screen and the pages you open from it stop the battle
+  mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
+  for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
   $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
   if (m === "maps") $("mapsTitle").textContent = lobbyMaps ? "Choose a map" : "Fight bots";
   if (m === "quit") $("quitNote").textContent = mirror ? "The battle goes on, and a bot drives for you. You can come back with \"Play together\" while it lasts. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (m === "menu") pickCard(choice);
+  if (m === "paused") { $("pausedTitle").textContent = mirror ? "Mouse released" : "Paused"; $("pausedNote").textContent = mirror ? "The battle is still going!" : "The battle waits for you."; }
+  if (m === "settings") drawSettings();
   if (m === "menu" || m === "paused") refreshScreens();
 }
 // Tanks and planes each have their own page in the menu. lastPick remembers your choice on each page.
@@ -413,7 +454,7 @@ $("sides").onclick = e => { if (e.target.dataset.on) send({ type: "together", on
 $("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); };
 $("myName").oninput = () => { myName = $("myName").value; try { localStorage.setItem("steelAndSkyName", myName); } catch (e) {} send({ type: "name", name: myName }); };
 // Nothing is read from the keys while the page is hidden, so let go of everything
-document.addEventListener("visibilitychange", () => { if (document.hidden && mirror) { keys = {}; buttons = {}; send({ type: "input", i: { weapon: me.input.weapon } }); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden && mirror) { keys = {}; send({ type: "input", i: { weapon: me.input.weapon } }); } });
 let quitFrom = "paused"; for (const b of document.querySelectorAll(".quit")) b.onclick = () => { quitFrom = mode; show("quit"); $("quitNo").focus(); };
 $("quitNo").onclick = () => show(quitFrom); $("quitYes").onclick = $("endMenu").onclick = () => { mainMenu(); closeTogether(); };
 $("resume").onclick = () => me.vehicle ? play() : show("menu");
@@ -447,29 +488,36 @@ document.addEventListener("pointerlockchange", () => {
 });
 
 // ---------- Input ----------
+const kindNow = () => me && me.vehicle ? me.vehicle.kind : "none", isKey = (code, action) => Settings.does(code, action, kindNow());
 addEventListener("keydown", e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === "INPUT") return; // typing a name is not playing
-  if (mode === "play" && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  if (e.code === "Tab" && mode === "play") { e.preventDefault(); peekStats(true); }
-  if (e.code === "KeyM" && !e.repeat) { muted = !muted; if (world) message(muted ? "Sound off. Press M to turn it on" : "Sound on", !muted); }
+  if (e.metaKey || e.ctrlKey || e.altKey || (e.target.tagName === "INPUT" && e.target.type !== "range")) return; // typing a name is not playing
+  if (mode === "play" && (/^(Arrow|Space)/.test(e.code) || Settings.taken(e.code, kindNow()))) e.preventDefault();
   if (e.code === "Escape" && mode === "play") show("paused");
-  if (mode === "play" && !e.repeat) {
-    if (e.code === "Digit1" || e.code === "Numpad1") pickWeapon(0);
-    if (e.code === "Digit2" || e.code === "Numpad2") pickWeapon(1);
-  }
-  if (mode === "play") keys[e.code] = true;
+  if (!e.repeat) press(e.code);
 });
-addEventListener("keyup", e => { keys[e.code] = false; if (e.code === "Tab") peekStats(false); });
-addEventListener("blur", () => { peekStats(false); keys = {}; buttons = {}; });
-addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); else if (isOut() && e.button === 0) watchNext(); buttons[e.button] = true; if (e.button === 2 && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom; } });
-addEventListener("mouseup", e => { buttons[e.button] = false; });
+addEventListener("keyup", e => release(e.code));
+// Keys and mouse buttons work the same way. Mouse buttons are called Mouse0 (left), Mouse1 (middle), and Mouse2 (right).
+function press(code) {
+  if (isKey(code, "mute")) { muted = !muted; if (world) message(muted ? "Sound off. Press M to turn it on" : "Sound on", !muted); if (mode === "settings") drawSettings(); }
+  if (mode !== "play") return;
+  if (isKey(code, "stats")) peekStats(true);
+  if (isKey(code, "cannon") || isKey(code, "rifle")) pickWeapon(0);
+  if (isKey(code, "mg") || isKey(code, "rocket")) pickWeapon(1);
+  if (isKey(code, "aim") && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom;
+  keys[code] = true;
+}
+function release(code) { keys[code] = false; if (isKey(code, "stats")) peekStats(false); }
+addEventListener("blur", () => { peekStats(false); keys = {}; });
+addEventListener("mousedown", e => { if (mode === "play") { if (!document.pointerLockElement) grabMouse(); else if (isOut() && e.button === 0) watchNext(); press("Mouse" + e.button); if (e.button > 2) e.preventDefault(); } }); // side buttons would leave the page
+addEventListener("mouseup", e => { release("Mouse" + e.button); if (e.button > 2 && (mode === "play" || mode === "settings")) e.preventDefault(); });
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("mousemove", e => {
   if (mode !== "play") return;
   const foot = me.vehicle && me.vehicle.kind === "soldier", s = zoom && !(me.vehicle && me.vehicle.kind === "plane") ? (foot ? 0.000035 * me.vehicle.spec.gun.zoom : 0.0006) : me.vehicle && me.vehicle.kind === "ship" ? 0.0014 : 0.0022;
-  look.yaw -= clamp(e.movementX, -200, 200) * s;
+  const turn = s * (zoom && !(me.vehicle && me.vehicle.kind === "plane") ? Settings.now.aimMouse : Settings.now.mouse) / 100;
+  look.yaw -= clamp(e.movementX, -200, 200) * turn;
   const plane = me.vehicle && me.vehicle.kind !== "tank";
-  look.pitch = clamp(look.pitch - clamp(e.movementY, -200, 200) * s, plane ? -1.2 : -0.7, plane ? 1.2 : 0.4);
+  look.pitch = clamp(look.pitch - clamp(e.movementY, -200, 200) * turn, plane ? -1.2 : -0.7, plane ? 1.2 : 0.4);
 });
 function pickWeapon(n) {
   const v = me.vehicle, weapon = v && { tank: ["cannon", "mg"], soldier: ["rifle", "rocket"], plane: [], ship: [] }[v.kind][n];
@@ -478,11 +526,11 @@ function pickWeapon(n) {
 }
 const lookDir = () => V(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch));
 function readInput() {
-  const v = me.vehicle, i = me.input, on = mode === "play", k = (a, b) => on && (keys[a] || keys[b]) ? 1 : 0;
+  const v = me.vehicle, i = me.input, on = mode === "play", k = a => on && Settings.down(keys, a, v.kind) ? 1 : 0;
   if (!v) return;
-  if (v.kind === "soldier") zoom = on && !!buttons[2]; // soldiers aim while the button is held, tanks click to switch
-  i.throttle = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown"); i.steer = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
-  i.fire = on && !!buttons[0]; i.repair = !!k("KeyF"); i.missile = !!k("KeyF"); i.dodge = !!k("Space"); i.boost = !!k("ShiftLeft"); i.flares = !!k("KeyE"); i.reload = !!k("KeyR");
+  if (v.kind === "soldier") zoom = !!k("aim"); // soldiers aim while the button is held, tanks click to switch
+  i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!k("reload");
+  i.dodge = !!(k("roll") || k("jump")); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
   i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" ? aimAt : null;
 }
 
@@ -560,25 +608,25 @@ function handle(e) {
   if (e.type === "destroyed") {
     feed.unshift({ text: e.text, team: e.team, life: 7 }); feed.length = Math.min(feed.length, 5); if (e.kind !== "soldier") { noise(1.1, 380, 0.7 * loud); shake = Math.max(shake, 1.2 * loud); }
     if (e.by === me.id) { markHit("destroyed"); message(`${{ soldier: "Soldier down", ship: `Enemy ${e.unit} sunk` }[e.kind] || "Enemy destroyed"}! +${e.points}`, true); tone(440, 880, 0.3, 0.16); }
-    if (e.victim === me.id) setTimeout(() => { if (me && !me.vehicle && !world.over && mode !== "together" && mode !== "maps" && mode !== "title" && mode !== "paint" && mode !== "stats" && !(isOut() && mode === "play")) show("menu"); }, 1300);
+    if (e.victim === me.id) setTimeout(() => { if (me && !me.vehicle && !world.over && mode !== "together" && mode !== "maps" && mode !== "title" && mode !== "paint" && mode !== "stats" && mode !== "settings" && !(isOut() && mode === "play")) show("menu"); }, 1300);
   }
   if (e.type === "collapse") { noise(1.6, 260, 0.8 * loud); shake = Math.max(shake, 1.2 * loud); }
   if (e.type === "blast") { noise(0.4 + e.size * 0.15, 500, Math.min(0.6, 0.2 * e.size) * loud); shake = Math.max(shake, e.size * 0.3 * loud); }
   if (e.type === "splash" && e.size > 0.5) noise(0.8, 900, 0.25 * loud);
-  if (e.type === "catapult") { noise(1.1, 1600, 0.5 * loud); tone(160, 520, 0.7, 0.08 * loud); }
-  if (e.type === "land" && e.cable) tone(700, 240, 0.35, 0.12 * loud);
-  if (e.type === "bomb") { noise(0.25, 700, 0.3 * loud); tone(320, 180, 0.2, 0.06 * loud); }
-  if (e.type === "whistle") tone(1900, 420, 1.8, 0.16 * loud);
-  if (e.type === "cannon" && e.big) noise(1.3 * e.boom, 320 / e.boom, Math.min(1, 0.8 * e.boom) / (1 + (d / (160 * e.boom)) ** 2));
-  if (e.type === "cannon") { noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
-  if (e.type === "ramp") { noise(0.4, 500, 0.4 * loud); tone(180, 90, 0.35, 0.12 * loud); }
-  if (e.type === "flares") { noise(0.35, 2600, 0.45 * loud); tone(900, 300, 0.4, 0.08 * loud); }
+  if (e.type === "catapult") { noise(1.1, 1600, 0.5 * loud, "engines"); tone(160, 520, 0.7, 0.08 * loud, "engines"); }
+  if (e.type === "land" && e.cable) tone(700, 240, 0.35, 0.12 * loud, "engines");
+  if (e.type === "bomb") { noise(0.25, 700, 0.3 * loud); tone(320, 180, 0.2, 0.06 * loud, "guns"); }
+  if (e.type === "whistle") tone(1900, 420, 1.8, 0.16 * loud, "guns");
+  if (e.type === "cannon" && e.turret !== undefined) shipGun(e.big ? e.boom > 1.2 ? "huge" : "big" : "small", e.big ? Math.min(0.6, 0.45 * e.boom) / (1 + (d / (170 * e.boom)) ** 2) : 0.25 / (1 + (d / 110) ** 2), d); // only ships have numbered turrets
+  if (e.type === "cannon") { if (e.turret === undefined) noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
+  if (e.type === "ramp") { noise(0.4, 500, 0.4 * loud, "engines"); tone(180, 90, 0.35, 0.12 * loud, "engines"); }
+  if (e.type === "flares") { noise(0.35, 2600, 0.45 * loud); tone(900, 300, 0.4, 0.08 * loud, "guns"); }
   if (e.type === "mg" && e.heavy) noise(0.07, 1300, 0.24 * loud);
   else if (e.type === "mg") {
     const gun = e.gun && CONFIG.vehicles[e.gun].gun; if (gun && gun.scope) { noise(0.45, 900, 0.5 * loud); noise(0.06, 3000, 0.3 * loud); } else if (gun && gun.single) noise(0.13, 1500, 0.28 * loud); else noise(0.05, 2200, 0.13 * loud);
     if (gun && gun.kick && me.vehicle && e.id === me.vehicle.id) look.pitch = Math.min(1.2, look.pitch + gun.kick * (scoped() ? 0.4 : 1));
   }
-  if (e.type === "bounce") tone(1500, 500, 0.25, 0.14 * loud);
+  if (e.type === "bounce") tone(1500, 500, 0.25, 0.14 * loud, "guns");
   if (e.type === "landed" && e.to === me.id) {
     markHit(e.hurt ? "hurt" : "blocked");
     if (performance.now() - hitSound > 80) { hitSound = performance.now(); if (e.hurt) tone(1400, 900, 0.07, 0.11); else tone(420, 300, 0.07, 0.07); }
@@ -591,8 +639,8 @@ function handle(e) {
     if (same) { same.angle = e.angle; same.life = 1.1; } else hits.push({ angle: e.angle, hurt: e.hurt, life: 1.1 });
     noise(0.08, e.hurt ? 450 : 1800, e.hurt ? 0.3 : 0.1);
   }
-  if (e.type === "boost") noise(1.2, 1000, 0.4 * loud);
-  if (e.type === "roll") noise(0.6, 900, 0.3 * loud);
+  if (e.type === "boost") noise(1.2, 1000, 0.4 * loud, "engines");
+  if (e.type === "roll") noise(0.6, 900, 0.3 * loud, "engines");
   if (e.type === "capture") message(`${e.team === me.team ? "Your team" : "The enemy"} captured ${e.name}${e.next ? e.team === me.team ? `! Now take ${e.next}` : `! Fall back to ${e.next}` : ""}`, e.team === me.team);
   if (e.type === "capture" && e.next && e.team === me.team) message(`Your team starts from ${e.name} now`, true);
   if (e.type === "stand") {
@@ -605,6 +653,7 @@ function handle(e) {
 }
 const COL = View.TEAM;
 function text(s, x, y, size, color, align = "left", bold = true) {
+  if (typeof s === "string") s = Settings.reword(s, kindNow());
   ctx.font = `${bold ? "bold " : ""}${size}px ${FONT}`; ctx.textAlign = align; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8,4,5,.65)"; ctx.lineJoin = "round"; ctx.strokeText(s, x, y); ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
 function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
@@ -683,7 +732,8 @@ function drawHud(dt) {
   messages.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life * 2, 0, 1); text(m.text, W / 2, Math.max(122, H * 0.15) + i * 27, i ? 19 : 24, m.good ? "#d6f0a4" : "#ffb199", "center"); });
   feed.forEach((m, i) => { m.life -= dt; ctx.globalAlpha = clamp(m.life, 0, 1); text(m.text, 18, 34 + i * 22, 17, m.team < 0 ? "#f3f1e7" : COL[m.team]); });
   ctx.globalAlpha = 1; messages = messages.filter(m => m.life > 0); feed = feed.filter(m => m.life > 0);
-  if (muted) text("Sound off (M)", W - 18, 28, 16, "#ffc861", "right");
+  if (muted) text(`Sound off (${Settings.key("mute")})`, W - 18, 28, 16, "#ffc861", "right");
+  if (Settings.now.fps && fps) text(`${fps} FPS`, W - 18, muted ? 50 : 28, 16, fps < 25 ? "#ff7657" : fps < 45 ? "#ffc861" : "#b9f07c", "right");
   minimap(v); if (v && v.kind === "plane") radar(v, dt);
 }
 // A black panel with a red edge, behind the battle display
@@ -699,10 +749,13 @@ function parts(v, extra) {
     else if (k === "fuel" && Sim.leaking(v)) text("Leaking!", 190, y + 16 + i * 21, 15, "#ffc861");
   });
 }
+// Crosshairs, in the color and size from the settings. cross: lines from r0 to r1. dotRing: a dot with a circle around it.
+function crossPen(g) { const z = Settings.SIZES[Settings.now.size]; g.strokeStyle = g.fillStyle = Settings.COLORS[Settings.now.color]; g.lineWidth = 2 * Math.max(1, z); g.beginPath(); return z; }
+function cross(g, x, y, r0, r1, top) { const z = crossPen(g); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], ...(top ? [[0, -1]] : [])]) { g.moveTo(x + a * r0 * z, y + b * r0 * z); g.lineTo(x + a * r1 * z, y + b * r1 * z); } g.stroke(); }
+function dotRing(g, x, y, r) { const z = crossPen(g), d = 1.5 * z; if (r) { g.arc(x, y, r * z, 0, 7); g.stroke(); } g.fillRect(x - d, y - d, d * 2, d * 2); }
 function tankHud(v) {
   const x = W / 2, y = H / 2, mg = v.weapon === "mg", ready = mg ? v.mgAmmo > 0 : v.cool <= 0;
-  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
-  for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { ctx.moveTo(x + a * 6, y + b * 6); ctx.lineTo(x + a * (zoom ? 60 : 16), y + b * (zoom ? 60 : 16)); } ctx.stroke();
+  cross(ctx, x, y, 6, zoom ? 60 : 16);
   if (aimAt && !aimAt.sky) text(`${Math.round(aimAt.range)} m`, x + 24, y + 30, 15, "#f3f1e7", "left", false);
   // Circle: where the gun is really pointing
   const from = add(v, Sim.toWorld(v, V(0, 2.5, 0))), d = aimAt ? Math.max(20, dist(aimAt, from)) : 300, g = Sim.gunDir(v), hit = add(from, g, d);
@@ -719,7 +772,7 @@ function tankHud(v) {
   }
   if (!mg && v.cool > 0 && v.reload) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - v.cool / v.reload)); ctx.stroke(); }
   parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h`, `Crew ${v.crew} / ${v.spec.crew}`,
-    [`1  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`2  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
+    [`${Settings.key("cannon")}  Cannon ${v.ammo}${mg && v.cool > 0 ? "  (reloading)" : ""}`, mg ? "#9aa5a8" : "#b9f07c"], [`${Settings.key("mg")}  Machine gun ${v.mgAmmo}`, mg ? "#b9f07c" : "#9aa5a8"]]);
   if (v.offArc) text(v.broken.tracks || v.broken.engine ? "Can't turn to aim until you repair" : v.snowed ? "Can't turn to aim while stuck" : v.speed > 2 || v.speed < -2 ? "No turret: stop or steer to aim there" : "Turning to aim...", x, y + 86, 16, "#ffc861", "center");
   if (v.snowed) text(`Stuck in the snow! ${Math.ceil(v.snowed)}`, x, H * 0.42, 26, "#cfe8ff", "center");
   if (v.fire) text(v.repairing ? "Putting out the fire..." : "On fire! Stop and hold F", x, H * 0.36, 26, "#ff9d2e", "center");
@@ -730,8 +783,7 @@ function tankHud(v) {
 }
 function shipHud(v) {
   const x = W / 2, y = H / 2, g = v.spec.gun, wait = Math.min(...v.cools), aimed = v.ready > 0;
-  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
-  for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { ctx.moveTo(x + a * 7, y + b * 7); ctx.lineTo(x + a * (zoom ? 60 : 20), y + b * (zoom ? 60 : 20)); } ctx.stroke();
+  cross(ctx, x, y, 7, zoom ? 60 : 20);
   ring(x, y, 24, aimed ? (wait <= 0 ? "#b9f07c" : "#ffc861") : "#9aa5a8", 2);
   if (aimAt && !aimAt.sky) { const d = flat(aimAt, v); text(`${Math.round(d)} m, lands in ${(d / (g.speed * Math.cos(v.up))).toFixed(1)} s`, x + 34, y + 34, 15, "#f3f1e7", "left", false); }
   else text("Aim at the land, the water, or a ship", x, y + 56, 16, "#ffc861", "center");
@@ -744,7 +796,7 @@ function shipHud(v) {
 }
 function nestHud(v) {
   const n = v.nest, sp = n.spec, x = W / 2, y = H / 2, aa = n.type === "aagun", busy = n.reload > 0;
-  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * 7, y + b * 7); ctx.lineTo(x + a * 20, y + b * 20); } ctx.stroke();
+  cross(ctx, x, y, 7, 20, true);
   const p = View.project(add(Sim.nestPivot(n), Sim.nestDir(n), aimAt ? Math.max(30, aimAt.range) : 300)); if (p.front) ring(p.x, p.y, 9, busy ? "#ffc861" : "#b9f07c", 3); // where the gun really points
   if (aa) {
     const planes = world.vehicles.filter(o => isTarget(o, v));
@@ -765,12 +817,10 @@ function soldierHud(v) {
     ctx.strokeStyle = v.speed > 2 || v.air ? "#ff8a3c" : "#101314"; ctx.lineWidth = 1.5; ctx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * 7, y + b * 7); ctx.lineTo(x + a * r, y + b * r); } ctx.stroke();
     ctx.lineWidth = 5; ctx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { ctx.moveTo(x + a * r * 0.5, y + b * r * 0.5); ctx.lineTo(x + a * r, y + b * r); } ctx.stroke(); ctx.fillStyle = "#e0312b"; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   }
-  ctx.strokeStyle = "#f3f1e7"; ctx.lineWidth = 2; ctx.beginPath();
-  if (rocket) ctx.arc(x, y, 15, 0, 7); else if (!scope) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * gap, y + b * gap); ctx.lineTo(x + a * (gap + 9), y + b * (gap + 9)); }
-  ctx.stroke(); if (!scope) { ctx.fillStyle = "#f3f1e7"; ctx.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  if (rocket) dotRing(ctx, x, y, 15); else if (!scope) { cross(ctx, x, y, gap, gap + 9, true); dotRing(ctx, x, y, 0); }
   const wait = rocket ? (v.rockets > 0 ? v.rocketCool / sp.rocket.reload : 0) : v.reloading > 0 ? v.reloading / sp.gun.reload : sp.gun.delay > 1 ? v.cool / sp.gun.delay : 0; // the circle also shows the bolt of a sniper
   if (wait > 0) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - wait)); ctx.stroke(); }
-  parts(v, [[`${sp.rocket.ammo ? "1  " : ""}${sp.gun.name} ${v.reloading > 0 ? "(reloading)" : `${v.ammo} / ${sp.gun.clip}`}`, rocket ? "#9aa5a8" : "#b9f07c"], ...(sp.rocket.ammo ? [[`2  Rockets ${v.rockets}`, rocket ? "#b9f07c" : "#9aa5a8"]] : [])]);
+  parts(v, [[`${sp.rocket.ammo ? `${Settings.key("rifle")}  ` : ""}${sp.gun.name} ${v.reloading > 0 ? "(reloading)" : `${v.ammo} / ${sp.gun.clip}`}`, rocket ? "#9aa5a8" : "#b9f07c"], ...(sp.rocket.ammo ? [[`${Settings.key("rocket")}  Rockets ${v.rockets}`, rocket ? "#b9f07c" : "#9aa5a8"]] : [])]);
   if (home) text(`At ${world.assault ? "base" : "camp"}: press Esc to change vehicle`, x, H - 26, 20, "#f3f1e7", "center");
 }
 // When you fly toward the back of your own carrier, show where to touch down and what to change.
@@ -791,12 +841,12 @@ function bombCircle(v) {
   if (!m.front || pts.some(p => !p.front)) return;
   for (const [w, color] of [[6, "rgba(8,4,5,.55)"], [3, c]]) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
   ring(m.x, m.y, 3, c, 3);
-  if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? "Bombsight: click to drop, right click to go back" : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
+  if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? `Bombsight: ${Settings.key("fire").toLowerCase()} to drop, ${Settings.key("aim").toLowerCase()} to go back` : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
 }
 function planeHud(v) {
   const bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
   if (bomber) bombCircle(v);
-  if (!sight) { ring(W / 2, H / 2, 13, "#f3f1e7"); ctx.fillStyle = "#f3f1e7"; ctx.fillRect(W / 2 - 1.5, H / 2 - 1.5, 3, 3); }
+  if (!sight) dotRing(ctx, W / 2, H / 2, 13);
   const nose = View.project(add(v, v.Z, 350));
   if (nose.front && !sight) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
   // Aim the green cross at the orange circle to hit a moving plane
@@ -815,7 +865,7 @@ function planeHud(v) {
   const alt = Math.max(0, v.y - 1.6 - Sim.floor(world, v.x, v.z));
   parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, bomber ? `Bombs ${v.bombs} of ${v.spec.bombs}` : `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, bomber ? (v.guarding ? ["Automatic guns: firing!", "#ffc861"] : "Automatic guns ready") : v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
     v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : v.boostLeft < v.spec.boost.time ? `Boost refilling: ${v.boostLeft.toFixed(1)}` : "Boost ready",
-    v.flareWait > 0 ? [`Flares ready in ${Math.ceil(v.flareWait)}`, "#9aa5a8"] : ["E: Flares ready", "#b9f07c"]]);
+    v.flareWait > 0 ? [`Flares ready in ${Math.ceil(v.flareWait)}`, "#9aa5a8"] : [`${Settings.key("flares")}: Flares ready`, "#b9f07c"]]);
   const threat = Math.min(...world.missiles.filter(m => m.target === v).map(m => dist(m, v))); // no missiles gives Infinity
   if (threat < Infinity) text(v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1] ? "Press E for flares!" : threat < v.spec.dodge.shake[1] ? (bomber || v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
   if (v.fire) text(v.fire.dive ? "Keep diving!" : "On fire! Dive to put it out", W / 2, H * 0.36, 26, "#ff9d2e", "center");
@@ -870,8 +920,8 @@ function minimap(v) {
 let last = 0, spare = 0, uiTimer = 0;
 function tick(dt) {
   if (world && !world.over) {
-    readInput(); spare = Math.min(spare + dt, 0.1);
-    if (mirror) {
+    if (!frozen) { readInput(); spare = Math.min(spare + dt, 0.1); }
+    if (frozen) { /* paused */ } else if (mirror) {
       const { aim, aimDir, ...i } = me.input, at = a => a && { x: a.x, y: a.y, z: a.z }; if (me.vehicle) send({ type: "input", i: { ...i, aim: at(aim), aimDir: at(aimDir) } });
       mirror.step(dt); if (landing && me.vehicle && me.vehicle.id === landing) { landing = null; me.input.weapon = me.vehicle.kind === "soldier" ? "rifle" : "cannon"; startDriving(); }
     } else while (spare >= 1 / 60) { Sim.step(world, 1 / 60); spare -= 1 / 60; }
@@ -889,22 +939,76 @@ function tick(dt) {
     }
   }
   if (engine) {
-    const v = me && me.vehicle, on = v && !muted && !world.over; engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
+    engine.ships.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.03);
+    const v = me && me.vehicle, on = v && !muted && !world.over && !frozen; engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
     const jet = on && v.kind === "plane" && !v.broken.engine; engine.jg.gain.setTargetAtTime(jet ? 0.03 + v.throttle * 0.05 + (v.boosting ? 0.06 : 0) : 0, audio.currentTime, 0.15);
     if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
     if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
   moveCamera(dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
-  View.draw(world || idle, dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
-  drawHud(dt);
+  View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
+  drawHud(frozen ? 0 : dt);
 }
 const idle = Sim.createWorld();
-function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.1); last = now; tick(dt); requestAnimationFrame(frame); }
+let frames = 0, countFrom = 0;
+function frame(now) { frames++; if (now - countFrom >= 500) { fps = Math.round(frames * 1000 / (now - countFrom)); frames = 0; countFrom = now; } const dt = clamp((now - last) / 1000, 0, 0.1); last = now; tick(dt); requestAnimationFrame(frame); }
 function resize() {
   W = innerWidth; H = innerHeight; const r = Math.min(2, devicePixelRatio || 1); hud.width = W * r; hud.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0); View.resize();
 }
-// Graphics choice, on the first screen and the Esc screen
+// ---------- Settings menu ----------
+let settingsFrom = "title", settingsTab = "sound";
+for (const b of document.querySelectorAll(".openSettings")) b.onclick = () => { settingsFrom = mode; show("settings"); $("settingsBack").focus(); };
+$("settingsBack").onclick = () => show(settingsFrom === "paused" && !me.vehicle ? "menu" : settingsFrom);
+$("settingsTabs").onclick = e => { const t = e.target.dataset.tab; if (t) { settingsTab = t; stopListening(); drawSettings(); } };
+$("settingsReset").onclick = () => { Settings.resetPart(settingsTab); if (settingsTab === "screen") setGraphics("medium"); if (settingsTab === "sound") muted = false; stopListening(); changedSettings(); };
+function changedSettings() { Settings.save(); setVolumes(); drawHelp(); drawSettings(); }
+$("keyRows").innerHTML = Object.entries(Settings.GROUPS).map(([g, title]) => `<section><h2>${title}</h2>${Object.entries(Settings.ACTIONS).filter(([, a]) => a[0] === g).map(([id, a]) => `<div><span>${a[1]}</span><button data-action="${id}" aria-label="${a[1]}"></button></div>`).join("")}</section>`).join("");
+$("crossColors").innerHTML = Object.entries(Settings.COLORS).map(([name, c]) => `<button class="swatch" data-color="${name}" style="background:${c}" aria-label="${name}" title="${name}"></button>`).join("");
+$("crossSizes").innerHTML = Object.keys(Settings.SIZES).map(s => `<button data-size="${s}">${s}</button>`).join("");
+function drawSettings() {
+  const S = Settings.now;
+  for (const b of $("settingsTabs").children) { const on = b.dataset.tab === settingsTab; b.setAttribute("aria-pressed", on); $(`set-${b.dataset.tab}`).hidden = !on; }
+  for (const r of document.querySelectorAll("#settings input[type=range]")) { r.value = S[r.dataset.set]; r.nextElementSibling.textContent = `${S[r.dataset.set]}%`; }
+  $("mutedNote").textContent = muted ? `The sound is off. Press ${Settings.key("mute")} or move a slider to turn it on.` : "";
+  for (const b of $("keyRows").querySelectorAll("button")) { const on = b.dataset.action === listening; b.textContent = on ? "Press a key..." : Settings.key(b.dataset.action); b.classList.toggle("listening", on); }
+  for (const b of $("crossColors").children) b.setAttribute("aria-pressed", b.dataset.color === S.color);
+  for (const b of $("crossSizes").children) b.setAttribute("aria-pressed", b.dataset.size === S.size);
+  for (const b of $("fpsChoice").querySelectorAll("button")) b.setAttribute("aria-pressed", (b.dataset.fps === "on") === S.fps);
+  const c = $("crossPreview"), g = c.getContext("2d"), r = 2; c.width = 320 * r; c.height = 120 * r; g.scale(r, r);
+  const back = g.createLinearGradient(0, 0, 0, 120); back.addColorStop(0, "#7fa6c4"); back.addColorStop(0.5, "#b9c6c4"); back.addColorStop(0.52, "#6d7a4a"); back.addColorStop(1, "#4c5a35"); g.fillStyle = back; g.fillRect(0, 0, 320, 120);
+  cross(g, 65, 60, 6, 16); cross(g, 160, 60, 5, 14, true); dotRing(g, 160, 60, 0); dotRing(g, 255, 60, 13);
+}
+// Moving a slider works right away. Letting go plays a sound, so you can hear how loud it is.
+const TRY = { main: () => tone(520, 760, 0.25, 0.16), beeps: () => tone(520, 760, 0.25, 0.16), guns: () => noise(1.1, 500, 0.6), engines: () => { noise(1.4, 700, 0.16, "engines"); tone(70, 95, 1.4, 0.14, "engines"); } };
+for (const r of document.querySelectorAll("#settings input[type=range]")) {
+  const k = r.dataset.set; [r.min, r.max] = Settings.SLIDERS[k]; r.step = 5;
+  r.oninput = () => { Settings.now[k] = +r.value; if (TRY[k]) muted = false; changedSettings(); };
+  if (TRY[k]) r.onchange = () => { startAudio(); if (audio) TRY[k](); };
+}
+$("crossColors").onclick = e => { if (e.target.dataset.color) { Settings.now.color = e.target.dataset.color; changedSettings(); } };
+$("crossSizes").onclick = e => { if (e.target.dataset.size) { Settings.now.size = e.target.dataset.size; changedSettings(); } };
+$("fpsChoice").onclick = e => { if (e.target.dataset.fps) { Settings.now.fps = e.target.dataset.fps === "on"; changedSettings(); } };
+// Changing a key: click its button, then press the new key or mouse button
+const KEY_NOTE = "Click a key to change it, then press the new key or mouse button. Esc cancels."; $("keyNote").textContent = KEY_NOTE;
+let skipClick = false; // the click that picked a mouse button must not press the button under it
+$("keyRows").onclick = e => { if (e.target.dataset.action) { listening = e.target.dataset.action; $("keyNote").textContent = KEY_NOTE; drawSettings(); } };
+function stopListening() { listening = null; $("keyNote").textContent = KEY_NOTE; }
+function newKey(code) {
+  const a = listening, title = x => Settings.ACTIONS[x][1].replace(" (hold)", "");
+  if (code === "Escape") { stopListening(); return drawSettings(); }
+  if (!Settings.allowed(code)) { $("keyNote").textContent = "That key can't be used. Press a different one."; return; }
+  const moved = Settings.setKey(a, code); listening = null; keys = {};
+  $("keyNote").textContent = `${title(a)} is now ${Settings.key(a)}.` + (moved.length ? ` That key was taken, so they swapped: ${moved.map(x => `${title(x)} is now ${Settings.key(x)}`).join(", ")}.` : ""); changedSettings();
+}
+addEventListener("keydown", e => { skipClick = false; if (!listening) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { skipClick = e.code === "Space" || e.code === "Enter"; newKey(e.code); } }, true);
+addEventListener("mousedown", e => {
+  skipClick = false; if (!listening) return;
+  const b = e.target.closest("button"); if (e.button === 0 && b && b.dataset.action !== listening) { stopListening(); return drawSettings(); } // clicked some other button instead
+  e.preventDefault(); e.stopImmediatePropagation(); skipClick = e.button === 0; newKey("Mouse" + e.button);
+}, true);
+addEventListener("click", e => { if (skipClick) { skipClick = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// Graphics choice, in the settings
 function setGraphics(level) {
   View.setLevel(level); try { localStorage.setItem("steelAndSkyGraphics", View.level); } catch (e) {}
   for (const b of document.querySelectorAll(".graphics button")) b.setAttribute("aria-pressed", b.dataset.level === View.level);
