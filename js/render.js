@@ -350,7 +350,7 @@ const FLAG_SPOTS = {
   su100: [2.25, 0.55, 0.8], lancaster: [1.2, -3.67, 1.4], j20: [0.5, -4.5, 0.5], rafale: [0.9, -4.15, 0.95], mirage2000: [1.2, -4.2, 0.9], me262: [0.05, -3.2, 0.75],
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], p51: [0.7, -4.15, 0.65], cf188: [0.85, -2.75, 0.65], alphajet: [1, -4.35, 1],
-  challenger3: [2, -0.81, 0.48], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
+  challenger3: [2.3, -0.35, 0.5], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
   leopardc1: [2.3, -1.4, 0.5], centurion: [1.1, 0.35, 0.6],
 };
 const flagPaint = {}, flagShapes = {};
@@ -675,7 +675,7 @@ const READY = {
   su100: { up: 2.05, hull: [1.88, 1.35, 1.2], roll: { x: 1.43, wheels: [[2.07, 0.58, 0.48], [1.07, 0.58, 0.48], [0.06, 0.58, 0.48], [-0.96, 0.58, 0.48], [-1.95, 0.58, 0.48]], ends: [[2.93, 0.8, 0.28], [-2.84, 0.75, 0.37]] } },
   type99: { up: 1.75, hull: [1.88, 1.25, -0.9], antenna: [-0.6, 0.4, -1.2], roll: { x: 1.58, wheels: [[2.46, 0.39, 0.35], [1.7, 0.39, 0.35], [0.66, 0.39, 0.35], [-0.39, 0.39, 0.35], [-1.44, 0.39, 0.35], [-2.25, 0.39, 0.35]], ends: [[3.12, 0.66, 0.25], [-3.12, 0.66, 0.29]] } },
   k2: { up: 2.05, hull: [1.93, 1.1, -0.9], antenna: [-0.95, 0.24, -1.7], roll: { x: 1.5, wheels: [[2.0, 0.46, 0.4], [1.2, 0.46, 0.4], [0.4, 0.46, 0.4], [-0.4, 0.46, 0.4], [-1.2, 0.46, 0.4], [-2.0, 0.46, 0.4]], ends: [[2.8, 0.74, 0.32], [-2.85, 0.74, 0.33]] } },
-  challenger3: { up: 2.05, hull: [1.9, 1.1, -2.75], antenna: [-0.95, 0.3, -2.2], roll: { x: 1.5, wheels: [[2.0, 0.46, 0.4], [1.2, 0.46, 0.4], [0.4, 0.46, 0.4], [-0.4, 0.46, 0.4], [-1.2, 0.46, 0.4], [-2.0, 0.46, 0.4]], ends: [[2.8, 0.74, 0.32], [-2.85, 0.74, 0.33]] } },
+  challenger3: { up: 1.92, hull: [1.89, 1.05, -0.9], antenna: [-0.95, 0.5, -2.2], roll: { x: 1.49, wheels: [[2.02, 0.42, 0.35], [1.21, 0.42, 0.35], [0.42, 0.42, 0.35], [-0.45, 0.42, 0.35], [-1.26, 0.42, 0.35], [-2.15, 0.42, 0.35]], ends: [[2.85, 0.72, 0.27], [-2.85, 0.68, 0.32]] } },
   type96: { up: 2, hull: [1.93, 1.1, -0.9], antenna: [-0.7, 0.1, -1.0], roll: { x: 1.5, wheels: [[1.9, 0.44, 0.38], [1.14, 0.44, 0.38], [0.38, 0.44, 0.38], [-0.38, 0.44, 0.38], [-1.14, 0.44, 0.38], [-1.9, 0.44, 0.38]], ends: [[2.6, 0.72, 0.3], [-2.6, 0.74, 0.32]] } },
   challenger1: { up: 2.05, hull: [1.93, 1.1, -0.9], antenna: [-1, 0.6, -1.5], roll: { x: 1.28, wheels: [[2.27, 0.45, 0.38], [1.43, 0.45, 0.38], [0.65, 0.45, 0.38], [-0.29, 0.45, 0.38], [-1.08, 0.45, 0.38], [-2.01, 0.45, 0.38]], ends: [[3.08, 0.69, 0.27], [-2.7, 0.69, 0.32]] } },
   leopardc1: { up: 2.05, hull: [1.87, 1.1, -0.5], antenna: [-0.7, 0.4, -1.1], roll: { x: 1.52, wheels: [[2.25, 0.42, 0.35], [1.51, 0.42, 0.35], [0.76, 0.42, 0.35], [0.02, 0.42, 0.35], [-0.73, 0.42, 0.35], [-1.48, 0.42, 0.35], [-2.22, 0.42, 0.35]], ends: [[3.12, 0.9, 0.31], [-3.13, 0.86, 0.32]] } },
@@ -1024,7 +1024,7 @@ function setGlow(m, power) {
 const lost = new Set(); let fallen = [];
 // Burnt-out tanks: they stay where they were destroyed, all rusted, burn the whole time, and sink into the ground at the end.
 const burnt = new Map(), rusted = new T.MeshLambertMaterial(); let wrecks = [];
-rusted.onBeforeCompile = s => { // patches of brown and orange rust with some soot, made from the shape itself, so every model can use it
+rusted.onBeforeCompile = s => { // patches of dark brown rust and black soot, made from the shape itself, so every model can use it
   s.vertexShader = "varying vec3 vRust;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRust = position;");
   s.fragmentShader = `varying vec3 vRust;
     float rustDot(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -1032,8 +1032,8 @@ rusted.onBeforeCompile = s => { // patches of brown and orange rust with some so
       return mix(mix(mix(rustDot(i), rustDot(i + o.yxx), f.x), mix(rustDot(i + o.xyx), rustDot(i + o.yyx), f.x), f.y), mix(mix(rustDot(i + o.xxy), rustDot(i + o.yxy), f.x), mix(rustDot(i + o.xyy), rustDot(i + o.yyy), f.x), f.y), f.z); }
     ` + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
     float big = rustSpot(vRust * 1.7 + 20.0), small = rustSpot(vRust * 7.0 + 50.0), fine = rustSpot(vRust * 23.0 + 90.0);
-    vec3 rust = mix(vec3(0.13, 0.045, 0.018), vec3(0.36, 0.125, 0.035), smoothstep(0.25, 0.75, big * 0.6 + small * 0.4));
-    rust = mix(rust, vec3(0.03, 0.022, 0.018), smoothstep(0.49, 0.66, small * 0.55 + (1.0 - big) * 0.45));
+    vec3 rust = mix(vec3(0.05, 0.024, 0.013), vec3(0.15, 0.066, 0.03), smoothstep(0.25, 0.75, big * 0.6 + small * 0.4));
+    rust = mix(rust, vec3(0.012, 0.01, 0.009), smoothstep(0.44, 0.6, small * 0.55 + (1.0 - big) * 0.45));
     diffuseColor.rgb = rust * (0.7 + 0.6 * fine);`);
 };
 function burnTank(m, until, w) {

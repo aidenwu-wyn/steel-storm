@@ -67,6 +67,14 @@ globalThis.CREDITS = {
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
   {
+   "id": "challenger3",
+   "title": "Challenger 3 MBT – British Army (WARNO mod)",
+   "by": "rran81",
+   "page": "https://sketchfab.com/3d-models/challenger-3-mbt-british-army-warno-mod-bcd3676f9e874df4b6aeae85d564db23",
+   "license": "Sketchfab Free Standard",
+   "terms": "https://sketchfab.com/licenses"
+  },
+  {
    "id": "destroyer",
    "title": "Fletcher",
    "by": "JZHU",
@@ -424,7 +432,6 @@ globalThis.CREDITS = {
   "achilles",
   "amx30",
   "cf188",
-  "challenger3",
   "f22",
   "haneul",
   "is2",

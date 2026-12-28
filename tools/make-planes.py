@@ -859,6 +859,23 @@ def egg(y, w, front, back, z=0, n=28): # a smooth shape seen from above
     for i in range(n):
         a = 2 * math.pi * (i + .5) / n; c, s = math.sin(a), math.cos(a); r.append((w * math.copysign(abs(c) ** .9, c), y, z + math.copysign(abs(s) ** .9, s) * (front if s > 0 else back)))
     return r
+def challenger3b(): # the downloaded Challenger 3. challenger3() is the one that was made for this game
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "challenger_3_mbt__british_army_warno_mod.glb"); W, H = 1024, 1536; sheet = array("f", bytes(W * H * 16)); spots = {}
+    for m in bpy.data.materials:
+        for start, at, size in (("Chally_Hull", (0, 0), (768, 768)), ("CR31", (0, 768), (768, 768)), ("SideSkirts", (768, 0), (256, 256)), ("CR32", (768, 256), (256, 512)), ("Chally_Wheels", (768, 768), (256, 256)), ("Chally_Lights", (768, 1024), (256, 256)), ("material", (768, 1280), (256, 256))):
+            if m.name.startswith(start): i = picture(m.name).copy(); i.scale(*size); spots[m.name] = put_picture(sheet, W, i, at)
+    for k in range(len(sheet)): sheet[k] = 1 if k % 4 == 3 else min(1, sheet[k] * 1.4 + .02) # its picture is very dark
+    keep_picture(sheet, W, H, "tank-challenger3-low.jpg")
+    def sort(name, mat, lo, hi):
+        n = int(name.split("_")[1].split(".")[0]); c = (lo + hi) / 2
+        if n == 58: return ("wheel", "body")
+        if n in (8, 10, 78, 80, 82) or mat.startswith("Chally_Wheels") and n not in (70, 73, 76, 37, 40, 43): return None # its tracks, its other wheels, what holds the wheels, and its antennas
+        if small(lo, hi, .11): return None
+        return ("hull" if n < 80 else "gun" if n in (86, 88, 93) else "turret", "glass" if mat.startswith("Chally_Lights") else "body")
+    p = sorted_parts(lambda x, y, z: (y, z, x), sort, spots, W, H)
+    for part, most in (("hull", lambda n: 10 + n * .22), ("turret", lambda n: 10 + n * .3), ("gun", lambda n: 20 + n * .38), ("wheel", 150)): thin(p[part], most)
+    shape_tank(p, 1.09, .9, -.2, 1.0, 1.92, 1.86, -.2, 0, 6.0) # its turret is far forward, so the hull is moved back to put the turret in the middle
+    rolls("challenger3", [(z, .465, .39) for z in (2.05, 1.14, .27, -.705, -1.6, -2.59)] + [(2.965, .8, .3), (-3.37, .755, .36)], 1.09, .9, -.2); save_parts(p, "tank-challenger3-low")
 def tiger():
     K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(8)
     # A big box: a straight plate for the driver, and a step down to the nose
@@ -1318,5 +1335,5 @@ def t34b(): repainted("t34", "tank-t34-own", dict(base="4c5c36", spots=("6e5d3c"
 def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d35",), seed=125, plane=True, under="868c8e"), 38)
 
 MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, cf188=cf188, p51=p51, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion, centurion2=centurion2)
+MAKE.update(challenger3=challenger3, challenger3b=challenger3b, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion, centurion2=centurion2)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()
