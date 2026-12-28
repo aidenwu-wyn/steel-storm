@@ -1032,6 +1032,20 @@ def centurion(): # the Mk 5/2, with the 105 mm gun
     box("gun", (1.3, .74, .36), (0, 0, 1.3), bevel=.09); box("gun", (1.1, .6, .12), (0, 0, 1.52), "wood", .04) # the canvas cover over the front of the turret
     tube("gun", [(1.5, .27), (1.8, .22), (1.95, .15)], n=20); tube("gun", [(1.5, .05), (1.8, .04)], (.42, .08, 0), kind="steel", n=8)
     barrel([(1.9, .14), (3.5, .125), (3.55, .185), (4.15, .185), (4.2, .115), (5.25, .105)], 5.5, .07); dress(K, 3.45, -3.45, cans=-9, tools=-2.6); done(P, "tank-centurion", dict(base="4d5634", spots=("414a2d",), seed=151))
+def centurion2(): # the downloaded Olifant, South Africa's Centurion, which came without a picture. centurion() is the one that was made for this game
+    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "olifant_main_battle_tank.glb")
+    def sort(name, mat, lo, hi):
+        c = (lo + hi) / 2; d = hi - lo
+        if name.startswith("Box"): # tracks and wheels. One big wheel turns, and the small ones that carry the track stay still
+            if name.startswith("Box01") and abs(c.z + .135) < .05 and c.y < .6 and d.y > .6: return ("wheel", "body")
+            return ("hull", "steel") if .25 < d.y < .4 and .25 < d.z < .4 and abs(c.x) > 1.6 else None
+        if small(lo, hi, .06): return None
+        if "cannon" in name: return ("gun", "body")
+        if "tow" in name: return ("turret", "body")
+        return ("hull", "steel" if d.z > .9 and .28 < d.y < .32 and 1.1 < abs(c.x) < 1.4 and c.z < -3 else "body") # exhausts
+    p = sorted_parts(lambda x, y, z: (-x * 4.2, z * 4.2 + .73, y * 4.2), sort); thin(p["wheel"], 100)
+    shape_tank(p, 1.02, .9, -.15, .9, 2.08, 2.19, -.15, 0, 5.5) # its turret is far forward, so the hull is moved back to put the turret in the middle
+    rolls("centurion", [(z, .445, .385) for z in (1.705, .785, -.135, -1.055, -1.975, -2.895)] + [(2.575, .87, .3), (-3.805, .815, .36)], 1.02, .9, -.15); save_parts(p, "tank-centurion-olifant", 35, dict(base="4d5634", spots=("414a2d",), seed=151))
 def kf21():
     b, hull, wing = drawing()
     hull([(5.75, .02, -.06, -.02, 2), (5.4, .13, -.2, .08, 2.1), (4.7, .29, -.33, .24, 2.2), (3.8, .43, -.42, .38, 2.2), (2.7, .56, -.46, .48, 2.3), (1.4, .78, -.5, .54, 2.6), (0, 1.02, -.5, .56, 3), (-1.6, 1.12, -.46, .52, 3.2), (-3.2, 1.06, -.42, .46, 3), (-4.4, .92, -.34, .38, 2.6)])
@@ -1046,6 +1060,44 @@ def kf21():
         wing((.2, -2.0, -4.5), (2.15, -3.95, -4.9), (.16, .06), lambda o, h, z: (s * (1.0 + (o - .2) * .5 + h), o, z)) # leaning tail fins
         nozzle(hull, s * .47, .0, .43)
     marks(b, (3.35, 4.1), (1.3, 1.8)); save(b, "jet-kf21", look=dict(base="878f95", spots=("6d757c",), seed=5))
+def cf188(): # the Canadian Hornet: long wing roots, two leaning fins far forward, and a fake cockpit painted on its belly
+    b, hull, wing = drawing()
+    hull([(5.8, .02, -.1, -.05, 2), (5.4, .15, -.23, .06, 2), (4.7, .3, -.35, .21, 2), (3.8, .43, -.45, .35, 2.1), (2.7, .51, -.48, .46, 2.2), (1.4, .56, -.48, .5, 2.4), (0, .72, -.48, .5, 2.7), (-1.6, .92, -.45, .46, 3), (-3.2, .92, -.4, .41, 3), (-4.3, .84, -.35, .35, 2.7)])
+    hull([(4.0, .05, .28, .35, 2), (3.7, .23, .2, .62, 2), (3.1, .35, .2, .92, 2), (2.4, .37, .2, 1.03, 2), (1.7, .33, .2, .97, 2), (1.1, .25, .2, .82, 2)], kind="glass")
+    hull([(1.4, .27, .2, .88, 2), (.6, .34, .2, .82, 2), (-.9, .36, .2, .68, 2), (-2.6, .28, .2, .54, 2), (-4.0, .12, .2, .4, 2)])
+    for s in (1, -1):
+        flat = lambda y, drop=0: lambda o, h, z: (s * o, y + h - (o - .9) * drop, z)
+        hull([(1.15, .22, -.42, .1, 3.4), (.8, .27, -.47, .14, 3.4), (-.4, .32, -.48, .2, 3.4), (-2.2, .24, -.4, .22, 3)], x=s * .84); hull([(1.165, .175, -.37, .06, 3.4), (1.16, .175, -.37, .06, 3.4)], x=s * .84, kind="track", steps=1) # round intakes under the wing roots
+        wing((.35, 3.75, -.4), (.8, 3.0, -.4), (.12, .1), flat(.2), spans=1); wing((.8, 3.0, -.4), (1.12, 1.75, -.4), (.1, .1), flat(.2), spans=2); wing((1.12, 1.75, -.4), (1.4, .72, -.4), (.1, .12), flat(.2), spans=1) # long wing roots
+        wing((.85, .95, -2.3), (4.6, -.62, -1.95), (.27, .09), flat(.19, .03))
+        hull([(.35, .02, .04, .08, 2), (.1, .07, -.01, .13, 2), (-2.0, .07, -.01, .13, 2), (-2.35, .03, .03, .09, 2)], n=10, steps=1, x=s * 4.65) # rails on the wing tips
+        hull([(-2.0, .06, -.1, .16, 2.4), (-2.8, .16, -.16, .22, 2.6), (-4.4, .15, -.14, .18, 2.6), (-5.0, .07, -.06, .1, 2.4)], n=16, x=s * .98)
+        wing((1.0, -3.35, -4.75), (2.85, -4.55, -5.4), (.14, .05), lambda o, h, z: (s * o, -.02 + h - (o - 1) * .04, z))
+        wing((.2, -1.25, -3.35), (2.05, -2.75, -3.75), (.17, .06), lambda o, h, z: (s * (.72 + (o - .2) * .36 + h), o, z)) # leaning fins
+        nozzle(hull, s * .43, .0, .41)
+    slice_(b, (0, -.3, 0), (0, 1, 0), lambda c: 1.6 < c.z < 4 and abs(c.x) < .6)
+    for z in (3.55, 1.95): slice_(b, (0, 0, z), (0, 0, 1), lambda c: c.y < -.2)
+    for x in (.27, -.27): slice_(b, (x, 0, 0), (1, 0, 0), lambda c: 1.9 < c.z < 3.6 and c.y < -.2)
+    paint(b, "glass", lambda c: 1.95 < c.z < 3.55 and c.y < -.3 and abs(c.x) < .27 * math.sqrt(max(0, 1 - ((c.z - 2.75) / .85) ** 2)) + .02) # the fake cockpit
+    marks(b, (3.3, 4.0), (1.25, 1.7)); save(b, "jet-cf188", look=dict(base="7f898f", spots=("6a747b",), seed=21))
+
+def p51(): # the Mustang: a long nose, square wings, a round clear canopy, and a big air scoop underneath
+    b, hull, wing = drawing()
+    hull([(4.5, .015, -.015, .015, 2), (4.4, .1, -.1, .1, 2), (4.15, .21, -.21, .21, 2), (3.85, .29, -.29, .29, 2)], n=24, kind="mark") # the pointed cap in front of the propeller
+    hull([(3.83, .3, -.32, .3, 2), (3.3, .36, -.45, .37, 2.3), (2.4, .41, -.55, .42, 2.6), (1.5, .44, -.6, .45, 2.6), (.6, .46, -.62, .46, 2.4), (-.6, .44, -.6, .46, 2.2), (-1.8, .36, -.5, .41, 2.1), (-3.0, .23, -.26, .35, 2), (-4.2, .11, -.02, .28, 2), (-4.75, .03, .1, .2, 2)])
+    hull([(1.45, .04, .36, .43, 2), (1.2, .21, .3, .64, 2), (.7, .3, .3, .88, 2), (.1, .32, .3, .95, 2), (-.6, .28, .3, .84, 2), (-1.2, .18, .3, .63, 2), (-1.7, .05, .3, .44, 2)], n=32, kind="glass")
+    hull([(.25, .2, -.88, -.55, 3), (-.2, .26, -.99, -.5, 2.8), (-1.2, .27, -.98, -.42, 2.6), (-2.1, .2, -.74, -.34, 2.4), (-2.7, .09, -.5, -.28, 2)]); hull([(.265, .16, -.84, -.6, 3), (.26, .16, -.84, -.6, 3)], kind="track", steps=1) # air scoop
+    for s in (1, -1):
+        low = lambda o, h, z: (s * o, -.42 + h + (o - .3) * .085, z)
+        wing((.3, 1.45, -1.25), (4.85, .62, -.58), (.36, .12), low, n=10, spans=6); wing((4.85, .62, -.58), (5.05, .45, -.48), (.12, .05), low, n=10, spans=1)
+        wing((.3, 2.0, .2), (1.05, 1.28, .2), (.2, .2), low, spans=1) # the corner where the wing meets the body
+        wing((.05, -3.35, -4.45), (1.95, -3.72, -4.42), (.15, .06), lambda o, h, z: (s * o, .24 + h, z))
+        for i in range(6): hull([(3.12 - i * .2, .035, .1, .19, 3), (2.98 - i * .2, .05, .09, .2, 3)], n=8, steps=1, x=s * (.375 + .011 * i), kind="steel") # exhaust pipes
+        for i in range(3): hull([(1.36 - i * .04, .028, -.325 + .017 * i, -.27 + .017 * i, 2), (.95, .028, -.325 + .017 * i, -.27 + .017 * i, 2)], n=8, steps=1, x=s * (1.75 + .2 * i), kind="steel") # six machine guns
+    fin = lambda o, h, z: (h, o, z)
+    wing((.2, -3.2, -4.75), (1.5, -3.98, -4.82), (.15, .07), fin, spans=5); wing((1.5, -3.98, -4.82), (1.62, -4.15, -4.75), (.07, .04), fin, spans=1); wing((.25, -1.9, -3.7), (.72, -3.5, -3.8), (.08, .07), fin, spans=2)
+    marks(b, (3.1, 3.8), (.95, 1.3)); save(b, "jet-p51", look=dict(base="9aa1a5", spots=(), seed=23))
+
 def j10():
     bring("chengdu_j10_vigorous_dragon"); k = .805; kinds = {19: "glass", 20: "body", 22: "body", 24: "body", 25: "decal", 31: "body", 33: "body", 34: "body", 35: "steel", 36: "steel", 37: "steel", 38: "decal", 40: "decal"}
     air("jet-j10", lambda x, y, z: Vector(((y - .7065) * k, (z - .2) * k, (x + 1.1) * k)), numbered(kinds), (2.3, 2.8), (1.5, 1.95), drop=lambda n, lo, hi: size_of(lo, hi) < .4 or hung(lo, hi) or (hi.y < -.45 and hi.y - lo.y > .3), simple=2600, most=508, ext="png")
@@ -1265,6 +1317,6 @@ def sherman2(): repainted("sherman", "tank-sherman-own", dict(base="5c5a38", spo
 def t34b(): repainted("t34", "tank-t34-own", dict(base="4c5c36", spots=("6e5d3c", "2d3425"), seed=117), swap={"gun": "steel"}, turned=("gun",))
 def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d35",), seed=125, plane=True, under="868c8e"), 38)
 
-MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
-MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion)
+MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, cf188=cf188, p51=p51, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
+MAKE.update(challenger3=challenger3, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion, centurion2=centurion2)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

@@ -819,7 +819,7 @@ function credit(w, v, by, lost) {
   by.damage += lost / 100 * (v.spec.points || 100);
   (v.helpers = v.helpers || new Map()).set(by, w.time); // remembered for assists
 }
-// Some destroyed tanks stay behind as burnt wrecks. They work like rocks: cover for soldiers, and in the way of tanks. Never near a base or a camp.
+// Some destroyed tanks stay behind as burning, rusty wrecks. They work like rocks: cover for soldiers, and in the way of tanks. Never near a base or a camp.
 // Returns when the wreck will be gone, or 0 if nothing is left.
 function leaveWreck(w, v) {
   const k = CFG.wreck, near = [...BASES, ...HOMES, ...CAMPS[0], ...CAMPS[1]];
@@ -1572,7 +1572,7 @@ function stepMissiles(w, dt) {
     const lure = m.target && m.target.kind === "flare", e = m.target && !m.target.dead && (lure ? m.target.life > 0 : w.vehicles.includes(m.target)) ? m.target : null;
     if (e) {
       const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(middle(e), e.Z, e.speed * t), m));
-      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : 1) * dt;
+      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : e.spec.trick || 1) * dt;
       if (angle > 2) m.target = null; // it flew past, so it loses track
       else if (angle <= max) dir = want;
       else dir = norm(add(dir, norm(sub(want, V(dir.x * dot(dir, want), dir.y * dot(dir, want), dir.z * dot(dir, want)))), Math.tan(max)));

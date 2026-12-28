@@ -95,7 +95,7 @@ globalThis.CONFIG = {
   // width: from the middle to each side. deep: how many meters of plane a bullet can go through and still reach the pilot.
   cockpit: { width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
     a10: [2.2, 4.5, 0.4, 1.3], f22: [1.6, 4.4, 0.15, 0.8], f35: [2.2, 4.4, 0.15, 0.8], f15j: [1.4, 3.7, 0.1, 0.65], f2: [0.6, 3.8, 0.1, 0.7], fa50: [0.2, 3.9, 0.15, 0.9],
-    mig29: [1.3, 3.5, 0.1, 0.8], rafale: [0.9, 4.2, 0.15, 0.9], su57: [2.1, 4.2, 0.1, 0.8], typhoon: [1, 3.7, 0.15, 1], j20: [2.4, 4.2, 0.2, 0.95], me262: [-0.1, 1.9, 0.2, 1.05], zero: [-0.1, 1.95, 0.5, 1], j35: [2.4, 4.3, 0.15, 0.82], kf16: [1.4, 3.3, 0.2, 0.78], alphajet: [1, 4, 0.25, 1], harrier: [2, 4.7, 0.2, 1.05], mirage2000: [1.5, 3.7, 0.2, 1], g4m: [0.9, 3.8, 0.2, 0.85], lancaster: [2.5, 4, 0.2, 0.85], he111: [2, 4.5, 0.1, 0.8], tu95: [3.5, 4.6, -0.1, 0.45], b17: [2.8, 4.5, -0.3, 0.7], j10: [1.9, 3.5, 0.3, 0.85], leo451: [2.4, 4.1, 0.1, 0.8], h6: [4.2, 6.1, -0.3, 0.35] },
+    mig29: [1.3, 3.5, 0.1, 0.8], rafale: [0.9, 4.2, 0.15, 0.9], su57: [2.1, 4.2, 0.1, 0.8], typhoon: [1, 3.7, 0.15, 1], j20: [2.4, 4.2, 0.2, 0.95], me262: [-0.1, 1.9, 0.2, 1.05], zero: [-0.1, 1.95, 0.5, 1], j35: [2.4, 4.3, 0.15, 0.82], kf16: [1.4, 3.3, 0.2, 0.78], p51: [-0.6, 1.2, 0.35, 0.95], cf188: [1.6, 3.7, 0.2, 1], alphajet: [1, 4, 0.25, 1], harrier: [2, 4.7, 0.2, 1.05], mirage2000: [1.5, 3.7, 0.2, 1], g4m: [0.9, 3.8, 0.2, 0.85], lancaster: [2.5, 4, 0.2, 0.85], he111: [2, 4.5, 0.1, 0.8], tu95: [3.5, 4.6, -0.1, 0.45], b17: [2.8, 4.5, -0.3, 0.7], j10: [1.9, 3.5, 0.3, 0.85], leo451: [2.4, 4.1, 0.1, 0.8], h6: [4.2, 6.1, -0.3, 0.35] },
   // An engine under this many percent (below) leaks fuel. slow and fast: percent of the tank lost each second when it just starts and with a wrecked engine.
   // plane and tank: how much engine power is left when the fuel is gone. refill: fuel gained for each percent repaired.
   // Tanks catch fire too: they lose a crew member every (crew) seconds, and repairing for (hold) seconds puts it out.
@@ -111,9 +111,9 @@ globalThis.CONFIG = {
   // Diving at least this steeply (dive, 1 is straight down) for this many seconds (time) puts it out, and so does landing. safe: seconds before it can catch fire again.
   fire: { below: 25, burn: 5, dive: 0.35, time: 1.5, safe: 6, crew: 6, hold: 2 },
   leak: { below: 75, slow: 1.2, fast: 4, plane: 0.4, tank: 0.45, refill: 1.5 },
-  // Destroyed tanks sometimes stay as burnt black wrecks that block the way and stop shells. chance: how often. time: seconds until they are gone.
+  // Destroyed tanks sometimes stay as rusty, burning wrecks that block the way and stop shells. chance: how often. time: seconds until they are gone.
   // most: how many at once (the oldest goes first). size: meters from the middle to the edge.
-  wreck: { chance: 0.5, time: 45, most: 10, size: 2.2 },
+  wreck: { chance: 0.2, time: 45, most: 10, size: 2.2 },
   // Tanks can get stuck in the snow. chance: rolled each time a tank has driven this many meters (every) in snow. time: seconds stuck.
   // maps: which ground counts as snow ("" is open ground). Roads and ice are always safe.
   snow: { chance: 0.1, every: 100, time: 4, maps: { bulge: [""], leningrad: ["", "street"] } },
@@ -148,7 +148,7 @@ globalThis.CONFIG = {
   // Plane radar. range: meters. sweep: seconds for one turn of the line.
   // size: how big each plane looks on radar. Below 1 it is stealthier, and also shows up later: 0.4 means a small dot, from 400 m instead of 1000.
   radar: { range: 1000, sweep: 1.5, size: {
-    j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9, j35: 0.45, zero: 0.8, kf16: 0.9, alphajet: 0.9,
+    j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9, j35: 0.45, zero: 0.8, kf16: 0.9, alphajet: 0.9, p51: 0.85, cf188: 0.95,
     harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
     haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
   // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
@@ -160,8 +160,8 @@ globalThis.CONFIG = {
   prices: {
     sherman: 0, t34: 0, panzer: 0, challenger1: 0, amx30: 0, type90: 0, k1: 0, type96: 0, centurion: 0,
     hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, type89: 60, tiger: 60, is2: 60, t90: 100, leopardc1: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130, challenger3: 130,
-    a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
-    zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
+    a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0, p51: 0,
+    zero: 50, alphajet: 60, tornado: 70, kf16: 80, cf188: 90, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
     b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
   },
   // These used to cost coins. Anyone who bought one gets the coins back.
@@ -227,9 +227,9 @@ globalThis.CONFIG = {
     is2: { ...TANK, nation: "russia", name: "IS-2", role: "Heavy tank", about: "A huge gun that hits hard, but it is slow, loads slowly, and carries few shells.", paint: { body: "#4a5632", second: "#39402a", pattern: "plain" },
       stats: { Speed: "47 km/h", Cannon: "Gets through 145 mm", Reload: "6.5 seconds, carries 28" },
       speed: 13, accel: 5, turn: 0.85, turretTurn: 0.8, armor: { front: 90, side: 55, rear: 45, top: 20, turretFront: 98, turretSide: 60, turretRear: 45 }, gun: { ...TANK.gun, pen: 145, reload: 6.5, ammo: 28, extraHit: 0.5 } },
-    centurion: { ...TANK, nation: "canada", name: "Centurion", role: "Classic tank", about: "Thick front armor and a tough turret, but slow to drive.", paint: { body: "#4d5634", second: "#33391f", pattern: "plain" },
-      stats: { Speed: "47 km/h", Armor: "92 mm front, 50 mm side", Turret: "100 mm front" },
-      speed: 13, accel: 5, armor: { front: 92, side: 50, rear: 38, top: 20, turretFront: 100, turretSide: 60, turretRear: 42 } },
+    centurion: { ...TANK, nation: "canada", name: "Centurion Mk 5/2", role: "Classic tank", about: "A strong 105 mm cannon, but it is slow to drive and a little slower to load.", paint: { body: "#4d5634", second: "#33391f", pattern: "plain" },
+      stats: { Speed: "47 km/h", Armor: "85 mm front, 50 mm side", Cannon: "Gets through 135 mm", Reload: "4.7 seconds" },
+      speed: 13, accel: 5, armor: { ...TANK.armor, front: 85, side: 50, rear: 40 }, gun: { ...TANK.gun, pen: 135, reload: 4.7 } },
     leopardc1: { ...TANK, nation: "canada", name: "Leopard C1", role: "Modern tank", about: "Fast, with shells that fly fast too. Its armor is a little thinner.", paint: { body: "#4f5a3a", second: "#262822", pattern: "camo" },
       stats: { Speed: "65 km/h", Shells: "15% faster", Armor: "74 mm front, 42 mm side" },
       speed: 18, accel: 7.5, armor: { front: 74, side: 42, rear: 35, top: 20, turretFront: 84, turretSide: 52, turretRear: 40 }, gun: { ...TANK.gun, speed: 380 } },
@@ -354,6 +354,12 @@ globalThis.CONFIG = {
     kf16: { ...PLANE, nation: "korea", name: "KF-16", role: "Missile fighter", about: "Its missiles are very fast.", paint: { body: "#7e8a92", second: "#56626a", pattern: "plain" },
       stats: { Speed: "300 km/h", Turning: "Good", Missiles: "4, extra fast" }, speed: 83, missile: { ...PLANE.missile, speed: 262 },
       bonus: "Missiles fly 25% faster" },
+    p51: { ...PLANE, nation: "canada", name: "P-51 Mustang", role: "Gun fighter", about: "A quick propeller plane from World War II. Canada flew them too.", paint: { body: "#8d959a", second: "#4a5358", pattern: "plain" },
+      stats: { Speed: "270 km/h", Turning: "Good", Missiles: "4" }, speed: 75, thrust: 15, stall: 26, boost: { ...PLANE.boost, top: 115 },
+      gun: { ...PLANE.gun, speed: 580 }, bonus: "Its bullets fly 35% faster, so it's easier to hit moving planes" },
+    cf188: { ...PLANE, nation: "canada", name: "CF-188 Hornet", role: "Tricky fighter", about: "Canada's jet, with a fake cockpit painted on its belly.", paint: { body: "#7f898f", second: "#59646b", pattern: "plain" },
+      stats: { Speed: "295 km/h", Turning: "Good", Missiles: "4" }, speed: 82, turn: 1,
+      trick: 0.85, bonus: "Its fake cockpit confuses missiles, so they turn 15% worse when they chase it" }, // trick: how well missiles can turn after it (1 is normal)
     j35: { ...PLANE, nation: "china", name: "J-35", role: "Stealth fighter", about: "Sneaky, with an engine boost that comes back fast.", paint: { body: "#5d666d", second: "#3d454b", pattern: "plain" },
       stats: { Speed: "305 km/h", Turning: "Good", Missiles: "4" }, speed: 85, boost: { ...PLANE.boost, wait: 3.5, refill: 3.5 },
       bonus: "Boost comes back in 3.5 seconds instead of 7" },
