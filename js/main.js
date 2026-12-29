@@ -177,7 +177,15 @@ function peekStats(on) {
 }
 for (const b of document.querySelectorAll(".openStats")) b.onclick = () => { statsFrom = mode; show("stats"); $("statsBack").focus(); };
 $("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "menu" : statsFrom);
+let graphicsReady = false, pending = null;
+function whenReady(action, label) {
+  if (graphicsReady) return action();
+  pending = action;
+  $("waiting").textContent = label + " · ";
+}
 function show(m) {
+  pending = null;
+  $("waiting").textContent = "";
   frozen = !mirror && (m === "paused" || (frozen && ["settings", "stats", "quit"].includes(m))); // against bots, the Esc screen and the pages you open from it stop the battle
   mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
   for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
@@ -268,7 +276,7 @@ function refreshScreens() {
 // ---------- Paint shop ----------
 const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
 let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
-{
+function loadPaints() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("steelAndSkyPaint")) || {}; } catch (e) {}
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
     const s = saved[id] || {}, d = v.paint;
@@ -307,7 +315,7 @@ $("upgradeStats").onclick = e => {
   const again = $("upgradeStats").querySelector(`[data-stat=${stat}]`); if (!again.disabled) again.focus();
 };
 $("upgradeDone").onclick = () => { if (upgradeFrom === "menu" && (kindOf(upgrading) !== "ship" || sails())) choice = upgrading; show(upgradeFrom); };
-$("paintTitle").onclick = () => openPaintShop("title"); $("paintMenu").onclick = () => openPaintShop("menu");
+$("paintTitle").onclick = () => whenReady(() => openPaintShop("title"), "Opening paint shop"); $("paintMenu").onclick = () => openPaintShop("menu");
 $("paintDone").onclick = () => { if (paintFrom === "menu" && (kindOf(painting) !== "ship" || sails())) choice = painting; show(paintFrom); };
 $("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
 $("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { painting = paintPick[kind] || lastPick[kind]; drawPaintShop(); } };
@@ -372,14 +380,13 @@ $("mapCards").onclick = e => {
   const card = e.target.closest(".card"); if (!card) return;
   let id = card.dataset.map;
   if (id === "random") { const others = Object.keys(CONFIG.maps).filter(m => m !== lastMap); id = others[Math.floor(Math.random() * others.length)]; } // never the same one twice in a row
-  lastMap = id; if (lobbyMaps) { startAudio(); send({ type: "start", map: id, side }); } else newBattle(id);
+  lastMap = id; if (lobbyMaps) { startAudio(); send({ type: "start", map: id, side }); } else whenReady(() => newBattle(id), "Starting " + CONFIG.maps[id].name);
 };
 $("mapBack").onclick = () => show(lobbyMaps ? "together" : world ? "end" : "title");
 function newBattle(mapId) {
   startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
 }
 function beginBattle(mapId) {
-  Music.begin(mapId);
   lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
 }
 $("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
@@ -449,7 +456,7 @@ function drawLobby() {
   $("address").hidden = both; $("address").innerHTML = L.addresses.length ? `On the other computer, open: <b>${L.addresses.map(a => a.replace(/[^\w:/.-]/g, "")).join("</b> or <b>")}</b>` : "Connect this computer to Wi-Fi, so the other one can find it.";
   for (const b of $("sides").querySelectorAll("button")) { b.setAttribute("aria-pressed", (b.dataset.on === "yes") === L.together); b.disabled = L.battle; }
 }
-$("togetherOpen").onclick = openTogether; $("togetherBack").onclick = closeTogether;
+$("togetherOpen").onclick = () => whenReady(openTogether, "Opening lobby"); $("togetherBack").onclick = closeTogether;
 $("togetherGo").onclick = () => { if (lobbyInfo && lobbyInfo.battle) { startAudio(); send({ type: "join" }); } else { lobbyMaps = true; show("maps"); } };
 $("sides").onclick = e => { if (e.target.dataset.on) send({ type: "together", on: e.target.dataset.on === "yes" }); };
 $("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); };
@@ -919,9 +926,25 @@ function minimap(v) {
 
 // ---------- Main loop ----------
 let last = 0, spare = 0, uiTimer = 0;
+// Music is optional. A missing file or an unsupported audio API must never stop the game loop.
+let musicWorld, musicEnabled = true, interacted = false, musicStarted = false;
+function updateMusic(dt, gesture = false) {
+  if (!musicEnabled || !interacted || !window.Music) return;
+  try {
+    if (gesture || !musicStarted) { Music.unlock(); musicStarted = true; }
+    if (musicWorld !== world) {
+      if (world) Music.begin(world.map);
+      musicWorld = world;
+    }
+    Music.update(dt, mode, world, me, muted);
+  } catch (error) {
+    musicEnabled = false;
+    console.warn("Music unavailable", error);
+  }
+}
 function unlockMusic() {
-  Music.unlock();
-  Music.update(0, mode, world, me, muted);
+  interacted = true;
+  updateMusic(0, true);
 }
 addEventListener("pointerdown", unlockMusic);
 addEventListener("keydown", unlockMusic);
@@ -953,8 +976,9 @@ function tick(dt) {
     if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
     if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
+  updateMusic(dt);
+  if (!graphicsReady) return;
   moveCamera(dt);
-  Music.update(dt, mode, world, me, muted);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
@@ -1028,9 +1052,17 @@ for (const row of document.querySelectorAll(".graphics")) {
 }
 let savedLevel = "medium"; try { savedLevel = localStorage.getItem("steelAndSkyGraphics") || "medium"; } catch (e) {}
 setGraphics(savedLevel);
-try { View.init($("view")); } catch (e) {
-  $("title").firstElementChild.innerHTML = "<h1>3D graphics are off</h1><p>This game needs WebGL. Try the latest Chrome, Firefox, or Safari.</p>"; throw e;
+function initGraphics() {
+  loadPaints();
+  try { View.init($("view")); } catch (error) {
+    console.error(error);
+    throw new Error("Could not start 3D graphics. Check that WebGL is enabled.");
+  }
+  addEventListener("resize", resize);
+  resize();
+  graphicsReady = true;
+  if (pending) pending();
 }
-addEventListener("resize", resize); resize(); requestAnimationFrame(frame);
-globalThis.Game = { tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
+requestAnimationFrame(frame);
+globalThis.Game = { initGraphics, tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
 })();
