@@ -7,7 +7,7 @@ A 3D battle game with tanks, planes, and infantry for the web browser, inspired 
 |---|---|---|
 | 1 | Bot mode | Built, waiting for playtest feedback |
 | 2 | Unlocks: coins, prices, saved progress | Built, waiting for playtest feedback |
-| 3 | Multiplayer: 2 computers on the same Wi-Fi | Built, waiting for playtest feedback |
+| 3 | Multiplayer: up to 8 players on the same Wi-Fi | Built, waiting for playtest feedback |
 | 4 | Multiplayer over the internet | Not started |
 
 Each step needs approval before it is built.
@@ -149,19 +149,31 @@ Your own four numbers are big at the top. Below are all 20 fighters on each team
 The one who gets the kill also gets the damage that was left. Hits that bounce, and hits on buildings, pillboxes, and guns, don't count as damage. Carriers and landing boats sail by themselves, so they are not on the list.
 
 ## Play together
-Two people on the same Wi-Fi, each on their own computer, with bots filling both teams.
+Up to 8 people on the same Wi-Fi, each on their own computer, with bots filling both teams.
 
 1. On one computer, double-click `Play together.command` in the game folder. It needs Node. A window opens and shows an address. Keep it open.
-2. On that computer, click "Play together" in the game. It connects by itself.
-3. On the other computer, open the address in a browser and click "Play together" too.
+2. On that computer, click "Play together" in the game.
+3. On the other computers, open the address in a browser and click "Play together" too.
 
-- Before each battle, choose "On the same team" or "Against each other". Either player can change it, pick the map, and start. On attack and defend maps, "Attack" and "Defend" mean the team of the player who starts
+The page joins nothing until you choose:
+- **Quick Join:** puts you in a public game with space, or opens a new one
+- **Create public game:** you pick the map first, and then your game is open. You can change the map until the battle starts
+- **Open games:** a live list of the public games: the host's name, the map, co-op or versus, how many players, and if the battle has started. "Join" enters that game. Private rooms are never in the list
+- **Create private room:** makes a room with a 4-letter code to share. The code is only shown for private rooms
+- **Join with code:** enters a friend's room. A wrong code says so, and does not make a new room
+
+Then the room page shows who is there and what it is waiting for. "Leave room" goes back to the choices. If the connection drops, the page gets back into the same room by itself.
+
+- Before each battle, the host chooses "Co-op against bots" or "Versus", picks the map, and starts. It needs at least 2 players. On attack and defend maps, "Attack" and "Defend" mean the team of the player who starts
 - Each player sees their own team in blue and the enemy in red, and sees the other player's paint
+- If the host leaves, the player who has been there longest becomes the host and gets a message. The "Leave this battle?" page tells the host who that will be. The battle goes on
+- **Limits, so nobody can use up the server** (`LIMITS` in `server.js`): 2 battles, 20 rooms, and 200 connections at once. One address can have 10 connections and 1 battle. When something is full, the game says so
+- **Walking away:** after 3 minutes without a key or the mouse, the game asks "Are you still there?". After 30 more seconds you leave the room, and a bot takes over. A host waiting alone gets 10 minutes
 - You both earn coins like in bot mode, but upgrades are off, so it is fair
 - Someone who leaves or loses the connection is replaced by a bot and can come back while the battle lasts. If both are gone for a minute, the battle ends
 - Coins, unlocked vehicles, and paint are saved in each browser, for the address it uses. So the game is shared on its usual address (port 8090, the same as `share/Start server.command`), and only the battle itself uses port 8091. Opening port 8091 sends you on to 8090. If the first part of the address changes, that browser starts fresh
 - A copy of the game opened from a folder can join too: type the other computer's address on the "Play together" page
-- Only computers on the same network can join, only two at a time, and only the game's own files are shared
+- Only computers on the same network can join, up to 8 in each room, and only the game's own files are shared
 - The server runs the whole battle and sends changes 60 times a second (about 200 KB per second for each player). Each computer shows things about 0.03 to 0.05 seconds late, or more on slow Wi-Fi, so movement stays smooth
 
 ## Coins and unlocking

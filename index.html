@@ -13,6 +13,8 @@
   #hud { pointer-events: none; }
   .screen { position: fixed; inset: 0; overflow: auto; display: flex; padding: 24px; background: rgba(10, 5, 6, .84); }
   .screen[hidden] { display: none; }
+  #notice { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; max-width: 90vw; padding: 14px 24px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; font-size: 21px; font-weight: 700; pointer-events: none; } #notice[hidden], #still[hidden] { display: none; }
+  #still { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 11; width: min(460px, 90vw); box-sizing: border-box; padding: 26px 30px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; box-shadow: 0 0 0 100vmax rgba(10, 5, 6, .6); } #still h2 { font-size: 34px; margin: 0 0 8px; }
   .box { margin: auto; width: min(780px, 100%); }
   h1 { font-size: clamp(38px, 7vw, 68px); line-height: 1; margin: 0 0 10px; }
   h2 { font-size: 28px; margin: 0 0 4px; }
@@ -92,6 +94,16 @@
   .card .ups { color: #ffc861; margin-top: 5px; } .card .ups:empty { display: none; }
   /* Play together */
   #together [hidden] { display: none; }
+  #together .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  #together .ways button { text-align: left; font-size: 18px; padding: 20px 22px; background: #191314; border-left: 6px solid #7d2127; }
+  #together .ways button:hover { background: #4d2226; border-color: #ee2f3a; }
+  #together h2 { font-size: 24px; margin: 0 0 8px; } #games { display: grid; gap: 8px; margin-bottom: 22px; color: #b5a5a5; font-size: 18px; }
+  .game { display: flex; align-items: center; gap: 14px; background: #191314; border-radius: 5px; padding: 8px 14px 8px 8px; font-size: 18px; color: #b5a5a5; } #roomMap { margin-bottom: 18px; }
+  .game canvas { position: static; width: 112px; height: 52px; border-radius: 3px; flex: none; } .game div { flex: 1; min-width: 0; } .game b { display: block; font-size: 21px; color: #f3f1e7; } .game button { background: #d01822; font-size: 18px; font-weight: 700; padding: 9px 20px; } .game button:hover:enabled { background: #ea2f39; }
+  #together .ways b { display: block; font-size: 24px; margin-bottom: 4px; }
+  #together .ways #quickJoin { background: #d01822; border-color: #fff; } #together .ways #quickJoin:hover { background: #ea2f39; }
+  #roomCode { width: 9em; text-transform: uppercase; } #roomCode::placeholder { opacity: .45; }
+  #roomShare { font-size: 20px; margin: 0 0 12px; } #roomShown { display: block; font-size: 64px; line-height: 1.1; letter-spacing: .14em; color: #ffd98a; user-select: text; -webkit-user-select: text; }
   #together .seats { gap: 6px; }
   #together .seats div { padding: 8px 12px; }
   #together .seats b { font-size: 19px; }
@@ -167,23 +179,29 @@
   <div class="row"><button class="go" id="creditsBack">Back</button></div>
 </div></div>
 <div class="screen" id="together" hidden><div class="box">
-  <h1>Play together</h1>
-  <p id="togetherNote"></p>
-  <div class="choices">
-    <label>Room code <input id="roomCode" maxlength="16" placeholder="Enter code" autocomplete="off"></label>
-    <button id="switchRoom">Join or create</button>
-    <button id="quickJoin">Quick Join</button>
-  </div>
-  <p>Share a code with friends or use Quick Join for a public match. Bots fill both teams.</p>
-  <div id="noServer">
-    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
+  <h1 id="togetherTitle">Play together</h1>
+  <div id="roomShare" hidden>Room code <b id="roomShown"></b></div>
+  <p id="togetherNote" role="status"></p>
+  <div id="chooser">
+    <div class="ways">
+      <button id="quickJoin"><b>Quick Join</b>Get into any open game</button>
+      <button id="createPublic"><b>Create public game</b>Pick a map, and anyone can join</button>
+      <button id="createRoom"><b>Create private room</b>Get a code to share with friends</button>
+    </div>
+    <h2>Open games</h2>
+    <div id="games"></div>
+    <form class="choices" id="codeForm"><label for="roomCode">Have a code?</label><input id="roomCode" maxlength="16" placeholder="K7PQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="joinRoom">Join with code</button></form>
     <label class="choices" id="typeServer" hidden>Joining the other computer? Type its address <input id="serverName" placeholder="192.168.1.5" autocomplete="off" spellcheck="false"></label>
   </div>
+  <div id="noServer" hidden>
+    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
+  </div>
   <div id="lobby" hidden>
+    <div class="game" id="roomMap" hidden></div>
     <div id="hostOptions">
       <div class="choices">
         <label>Player limit <select id="capacity"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
-        <label><input type="checkbox" id="publicRoom"> Public</label>
+        <label><input type="checkbox" id="publicRoom"> Anyone can join</label>
         <label><input type="checkbox" id="lateJoin"> Allow mid-battle joins</label>
       </div>
       <div class="choices" id="sides"><button data-on="yes">Co-op against bots</button><button data-on="no">Versus</button></div>
@@ -191,13 +209,13 @@
     <div class="choices" id="teamPick"><span>Choose team</span><button data-team="0">A</button><button data-team="1">B</button></div>
     <div class="seats" id="roster"></div>
     <p id="address"></p>
-    <label class="choices">Your name <input id="myName" maxlength="14" autocomplete="off" spellcheck="false"></label>
   </div>
-  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="togetherBack">Back</button></div>
+  <label class="choices" id="nameRow">Your name <input id="myName" maxlength="14" placeholder="Type your name" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="changeMap" hidden>Change map</button><button class="plain" id="togetherBack">Back</button></div>
 </div></div>
 <div class="screen" id="maps" hidden><div class="box">
   <h1 id="mapsTitle">Fight bots</h1>
-  <p>Choose a map to start the battle.</p>
+  <p id="mapsNote">Choose a map to start the battle.</p>
   <div class="choices" id="side"><span>On attack and defend maps, you</span><button data-side="attack">Attack</button><button data-side="defend">Defend</button><button data-side="random">Random</button></div>
   <div class="cards" id="mapCards"></div>
   <div class="row"><button class="plain" id="mapBack">Back</button></div>
@@ -282,82 +300,84 @@
   </div>
   <div class="row"><button class="go" id="settingsBack">Back</button><button class="plain" id="settingsReset">Reset this page</button></div>
 </div></div>
+<div id="notice" role="status" hidden></div>
+<div id="still" role="alertdialog" aria-labelledby="stillTitle" hidden><h2 id="stillTitle">Are you still there?</h2><p id="stillNote"></p><button class="go">I'm here</button></div>
 <div class="screen" id="quit" hidden><div class="box">
   <h1>Leave this battle?</h1>
   <p id="quitNote"></p>
   <div class="row"><button class="go" id="quitNo">Keep fighting</button><button class="plain" id="quitYes">Yes, go to the main menu</button></div>
 </div></div>
 <!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=79"></script>
-<script src="js/config.js?v=79"></script>
-<script src="js/sim.js?v=79"></script>
-<script src="js/net.js?v=79"></script>
-<script src="js/looks.js?v=79"></script>
-<script src="js/models/sherman.js?v=79"></script>
-<script src="js/models/t90.js?v=79"></script>
-<script src="js/models/leopard2.js?v=79"></script>
-<script src="js/models/k1.js?v=79"></script>
-<script src="js/models/t34.js?v=79"></script>
-<script src="js/models/typhoon.js?v=79"></script>
-<script src="js/models/mig29.js?v=79"></script>
-<script src="js/models/b17.js?v=79"></script>
-<script src="js/models/rafale.js?v=79"></script>
-<script src="js/models/f22.js?v=79"></script>
-<script src="js/models/abrams.js?v=79"></script>
-<script src="js/models/battleship.js?v=79"></script>
-<script src="js/models/soldier.js?v=79"></script>
-<script src="js/models/f35.js?v=79"></script>
-<script src="js/models/panzer.js?v=79"></script>
-<script src="js/models/me262.js?v=79"></script>
-<script src="js/models/tornado.js?v=79"></script>
-<script src="js/models/mirage2000.js?v=79"></script>
-<script src="js/models/j20.js?v=79"></script>
-<script src="js/models/harrier.js?v=79"></script>
-<script src="js/models/g4m.js?v=79"></script>
-<script src="js/models/lancaster.js?v=79"></script>
-<script src="js/models/he111.js?v=79"></script>
-<script src="js/models/tu95.js?v=79"></script>
-<script src="js/models/destroyer.js?v=79"></script>
-<script src="js/models/k2.js?v=79"></script>
-<script src="js/models/type96.js?v=79"></script>
-<script src="js/models/challenger1.js?v=79"></script>
-<script src="js/models/amx30.js?v=79"></script>
-<script src="js/models/jagdpanther.js?v=79"></script>
-<script src="js/models/tiger.js?v=79"></script>
-<script src="js/models/is2.js?v=79"></script>
-<script src="js/models/achilles.js?v=79"></script>
-<script src="js/models/type89.js?v=79"></script>
-<script src="js/models/kf21.js?v=79"></script>
-<script src="js/models/j10.js?v=79"></script>
-<script src="js/models/zero.js?v=79"></script>
-<script src="js/models/j35.js?v=79"></script>
-<script src="js/models/kf16.js?v=79"></script>
-<script src="js/models/p51.js?v=79"></script>
-<script src="js/models/cf188.js?v=79"></script>
-<script src="js/models/alphajet.js?v=79"></script>
-<script src="js/models/leo451.js?v=79"></script>
-<script src="js/models/haneul.js?v=79"></script>
-<script src="js/models/challenger2.js?v=79"></script>
-<script src="js/models/challenger3.js?v=79"></script>
-<script src="js/models/leopardc1.js?v=79"></script>
-<script src="js/models/centurion.js?v=79"></script>
-<script src="js/models/hellcat.js?v=79"></script>
-<script src="js/models/type90.js?v=79"></script>
-<script src="js/models/su100.js?v=79"></script>
-<script src="js/models/type99.js?v=79"></script>
-<script src="js/models/su57.js?v=79"></script>
-<script src="js/models/f15j.js?v=79"></script>
-<script src="js/models/h6.js?v=79"></script>
-<script src="js/models/f2.js?v=79"></script>
-<script src="js/models/fa50.js?v=79"></script>
-<script src="js/models/a10.js?v=79"></script>
-<script src="js/models/leclerc.js?v=79"></script>
-<script src="js/models/type10.js?v=79"></script>
-<script src="js/models/scenery.js?v=79"></script>
-<script src="js/flags.js?v=79"></script>
-<script src="js/credits.js?v=79"></script>
-<script src="js/settings.js?v=79"></script>
-<script src="js/render.js?v=79"></script>
-<script src="js/main.js?v=79"></script>
+<script src="lib/three.min.js?v=81"></script>
+<script src="js/config.js?v=81"></script>
+<script src="js/sim.js?v=81"></script>
+<script src="js/net.js?v=81"></script>
+<script src="js/looks.js?v=81"></script>
+<script src="js/models/sherman.js?v=81"></script>
+<script src="js/models/t90.js?v=81"></script>
+<script src="js/models/leopard2.js?v=81"></script>
+<script src="js/models/k1.js?v=81"></script>
+<script src="js/models/t34.js?v=81"></script>
+<script src="js/models/typhoon.js?v=81"></script>
+<script src="js/models/mig29.js?v=81"></script>
+<script src="js/models/b17.js?v=81"></script>
+<script src="js/models/rafale.js?v=81"></script>
+<script src="js/models/f22.js?v=81"></script>
+<script src="js/models/abrams.js?v=81"></script>
+<script src="js/models/battleship.js?v=81"></script>
+<script src="js/models/soldier.js?v=81"></script>
+<script src="js/models/f35.js?v=81"></script>
+<script src="js/models/panzer.js?v=81"></script>
+<script src="js/models/me262.js?v=81"></script>
+<script src="js/models/tornado.js?v=81"></script>
+<script src="js/models/mirage2000.js?v=81"></script>
+<script src="js/models/j20.js?v=81"></script>
+<script src="js/models/harrier.js?v=81"></script>
+<script src="js/models/g4m.js?v=81"></script>
+<script src="js/models/lancaster.js?v=81"></script>
+<script src="js/models/he111.js?v=81"></script>
+<script src="js/models/tu95.js?v=81"></script>
+<script src="js/models/destroyer.js?v=81"></script>
+<script src="js/models/k2.js?v=81"></script>
+<script src="js/models/type96.js?v=81"></script>
+<script src="js/models/challenger1.js?v=81"></script>
+<script src="js/models/amx30.js?v=81"></script>
+<script src="js/models/jagdpanther.js?v=81"></script>
+<script src="js/models/tiger.js?v=81"></script>
+<script src="js/models/is2.js?v=81"></script>
+<script src="js/models/achilles.js?v=81"></script>
+<script src="js/models/type89.js?v=81"></script>
+<script src="js/models/kf21.js?v=81"></script>
+<script src="js/models/j10.js?v=81"></script>
+<script src="js/models/zero.js?v=81"></script>
+<script src="js/models/j35.js?v=81"></script>
+<script src="js/models/kf16.js?v=81"></script>
+<script src="js/models/p51.js?v=81"></script>
+<script src="js/models/cf188.js?v=81"></script>
+<script src="js/models/alphajet.js?v=81"></script>
+<script src="js/models/leo451.js?v=81"></script>
+<script src="js/models/haneul.js?v=81"></script>
+<script src="js/models/challenger2.js?v=81"></script>
+<script src="js/models/challenger3.js?v=81"></script>
+<script src="js/models/leopardc1.js?v=81"></script>
+<script src="js/models/centurion.js?v=81"></script>
+<script src="js/models/hellcat.js?v=81"></script>
+<script src="js/models/type90.js?v=81"></script>
+<script src="js/models/su100.js?v=81"></script>
+<script src="js/models/type99.js?v=81"></script>
+<script src="js/models/su57.js?v=81"></script>
+<script src="js/models/f15j.js?v=81"></script>
+<script src="js/models/h6.js?v=81"></script>
+<script src="js/models/f2.js?v=81"></script>
+<script src="js/models/fa50.js?v=81"></script>
+<script src="js/models/a10.js?v=81"></script>
+<script src="js/models/leclerc.js?v=81"></script>
+<script src="js/models/type10.js?v=81"></script>
+<script src="js/models/scenery.js?v=81"></script>
+<script src="js/flags.js?v=81"></script>
+<script src="js/credits.js?v=81"></script>
+<script src="js/settings.js?v=81"></script>
+<script src="js/render.js?v=81"></script>
+<script src="js/main.js?v=81"></script>
 </body>
 </html>

@@ -183,8 +183,12 @@ function show(m) {
   mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
   for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
   $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
-  if (m === "maps") $("mapsTitle").textContent = lobbyMaps ? "Choose a map" : "Fight bots";
-  if (m === "quit") $("quitNote").textContent = mirror ? "The battle goes on, and a bot drives for you. You can come back with \"Play together\" while it lasts. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
+  if (m === "maps") {
+    $("mapsTitle").textContent = lobbyMaps === "create" ? "Create public game" : lobbyMaps ? "Choose a map" : "Fight bots";
+    $("mapsNote").textContent = lobbyMaps === "create" ? "Choose a map to open your game. Others see it in the list and can join." : lobbyMaps ? "Everyone in the room sees your choice. You start the battle on the next page." : "Choose a map to start the battle.";
+  }
+  watchGames();
+  if (m === "quit") $("quitNote").textContent = mirror ? (lobbyInfo?.players[lobbyInfo.you]?.host && lobbyInfo.next ? `${lobbyInfo.next} will become the host. ` : "") + "The battle goes on, and a bot drives for you. To come back while it lasts, use \"Play together\" and the same room. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (m === "menu") pickCard(choice);
   if (m === "paused") { $("pausedTitle").textContent = mirror ? "Mouse released" : "Paused"; $("pausedNote").textContent = mirror ? "The battle is still going!" : "The battle waits for you."; }
@@ -295,7 +299,7 @@ function drawPaintShop() {
 function setPaint(part, value, redraw = true) {
   paints[painting][part] = value;
   try { localStorage.setItem("steelAndSkyPaint", JSON.stringify(paints)); } catch (e) {}
-  send({ type: "paint", paint: paints });
+  sendSoon("paint", () => ({ type: "paint", paint: paints }));
   if (redraw) drawPaintShop();
 }
 function openPaintShop(from) {
@@ -375,7 +379,10 @@ $("mapCards").onclick = e => {
   const card = e.target.closest(".card"); if (!card) return;
   let id = card.dataset.map;
   if (id === "random") { const others = Object.keys(CONFIG.maps).filter(m => m !== lastMap); id = others[Math.floor(Math.random() * others.length)]; } // never the same one twice in a row
-  lastMap = id; if (lobbyMaps) { startAudio(); send({ type: "start", map: id, side }); } else newBattle(id);
+  lastMap = id;
+  if (lobbyMaps === "create") { enterRoom("create", "", { public: true, map: id, side }); }
+  else if (lobbyMaps) { lobbyMaps = false; send({ type: "settings", map: id, side }); show("together"); }
+  else newBattle(id);
 };
 $("mapBack").onclick = () => show(lobbyMaps ? "together" : world ? "end" : "title");
 function newBattle(mapId) {
@@ -405,26 +412,63 @@ function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } la
 let mirror = null, line = null, lobbyInfo = null, lobbyMaps = false, lobbyNote = "", retry = 0, landing = null, wanted = false; // wanted: keep the line open
 const myKey = (() => { let k = ""; try { k = sessionStorage.getItem("steelAndSkyKey") || ""; } catch (e) {} if (!k) { k = Math.random().toString(36).slice(2) + Date.now().toString(36); try { sessionStorage.setItem("steelAndSkyKey", k); } catch (e) {} } return k; })();
 let myName = ""; try { myName = localStorage.getItem("steelAndSkyName") || ""; } catch (e) {} $("myName").value = myName;
+// For things that change quickly, like dragging a color: sends only the newest, at most 3 times a second
+const soon = {};
+function sendSoon(what, make) { if (!soon[what]) soon[what] = setTimeout(() => { soon[what] = 0; send(make()); }, 330); }
+// Tells the server that someone is here. Without a key or the mouse for a few minutes, it asks, and then gives the place to someone else
+let toldActive = 0;
+function hereNow() {
+  if (games === "idle") { games = null; watchGames(); }
+  if (!line || ($("still").hidden && Date.now() - toldActive < 10000)) return;
+  toldActive = Date.now(); $("still").hidden = true; send({ type: "active" });
+}
+for (const what of ["keydown", "mousedown", "mousemove", "wheel", "touchstart"]) addEventListener(what, hereNow, { capture: true, passive: true });
 function send(m) { if (line && line.readyState === 1) line.send(JSON.stringify(m)); }
 // Where the battle runs: on the computer this page came from. A page opened from a folder looks on its own computer, or at the address you typed.
 // Coins are saved for each address, so the battle's own address sends you on to the usual one, if the game is shared there.
 if (location.protocol === "http:" && location.port === String(Net.PORT)) {
   const usual = `http://${location.hostname}:${Net.USUAL}/`; fetch(usual, { mode: "no-cors", cache: "no-store" }).then(() => { if (!mirror) location.replace(usual); }, () => {});
 }
-let roomCode = "";
-$("quickJoin").onclick = () => {
-  $("roomCode").value = "";
-  $("switchRoom").click();
-};
-$("switchRoom").onclick = () => {
-  const nextRoom = $("roomCode").value.trim().toUpperCase();
-  if (!/^[A-Z0-9-]{0,16}$/.test(nextRoom)) {
-    $("togetherNote").textContent = "Use letters A-Z, numbers or hyphens.";
-    return;
-  }
-  closeTogether();
-  roomCode = $("roomCode").value = nextRoom;
-  openTogether();
+// The page joins nothing until you choose. want: how to enter ("quick", "create", "join", or "back" once you have been in the room)
+// room: what the room should be like, for making it, or for making it again if the server restarted
+let roomCode = "", want = "quick", room = {}, failed = false, picked = false;
+function enterRoom(how, code = "", about = {}) { leaveRoom(); want = how; roomCode = code; room = about; openTogether(); }
+$("quickJoin").onclick = () => enterRoom("quick");
+$("createRoom").onclick = () => enterRoom("create", "", { public: false });
+$("createPublic").onclick = () => { lobbyMaps = "create"; show("maps"); };
+// The list of open games. The server sends it again each time something changes, while the choices are on the screen
+let watcher = null, games = null, watchAgain = 0;
+function watchGames() {
+  if (mode !== "together" || wanted) { clearTimeout(watchAgain); const ws = watcher; watcher = null; games = null; if (ws) ws.close(); return; }
+  if (watcher) return;
+  clearTimeout(watchAgain);
+  const ws = watcher = new WebSocket(serverAddress());
+  ws.onopen = () => ws.send(JSON.stringify({ type: "watch" }));
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (ws !== watcher) return; if (m.type === "games") games = m.games; else if (m.type === "busy" || m.type === "idle") { games = m.type; watcher = null; ws.close(); if (games === "busy") watchAgain = setTimeout(watchGames, 10000); } drawGames(); };
+  ws.onclose = () => { if (ws !== watcher) return; watcher = null; games = false; drawGames(); watchAgain = setTimeout(watchGames, 2000); };
+}
+// A small picture of the map, a title, and a line of text
+function gameRow(box, map, title, about) {
+  const c = document.createElement("canvas"), x = c.getContext("2d"), text = document.createElement("div"), b = document.createElement("b"); c.width = 280; c.height = 130;
+  if (map) x.drawImage(mapPicture(map), 0, 75, 280, 130, 0, 0, 280, 130);
+  else { x.fillStyle = "#4d1216"; x.fillRect(0, 0, 280, 130); x.fillStyle = "#f3f1e7"; x.font = `bold 90px ${FONT}`; x.textAlign = "center"; x.fillText("?", 140, 97); }
+  b.textContent = title; text.append(b, about); box.replaceChildren(c, text); return box;
+}
+const rulesOf = g => g.together ? "Co-op against bots" : "Versus";
+function drawGames() {
+  if (games === "busy" || games === "idle") { $("games").textContent = games === "busy" ? "The server is full. Trying again soon..." : "The list is resting. Move the mouse to see it again."; return; }
+  if (!games || !games.length) { $("games").textContent = games ? "No open games yet. Create one, or click Quick Join." : games === false ? "Can't reach the game server. Trying again..." : "Looking for games..."; return; }
+  $("games").replaceChildren(...games.map(g => {
+    const row = gameRow(Object.assign(document.createElement("div"), { className: "game" }), g.map, g.map ? CONFIG.maps[g.map].name : "No map chosen yet", [`Host: ${g.host}`, rulesOf(g), `${g.count} of ${g.limit} players`, g.battle ? "In battle" : "Waiting to start"].join(" · "));
+    const join = document.createElement("button"); join.textContent = g.open ? "Join" : g.count >= g.limit ? "Full" : "Closed"; join.disabled = !g.open;
+    join.onclick = () => { enterRoom("join", g.room); picked = true; }; row.append(join); return row;
+  }));
+}
+$("codeForm").onsubmit = e => {
+  e.preventDefault();
+  const code = $("roomCode").value.trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,16}$/.test(code)) { lobbyNote = code ? "A code only has letters and numbers." : "Type the code your friend gave you."; return drawLobby(); }
+  enterRoom("join", code);
 };
 let typed = ""; try { typed = localStorage.getItem("steelAndSkyServer") || ""; } catch (e) {} $("serverName").value = typed; $("typeServer").hidden = location.protocol !== "file:";
 function serverAddress() {
@@ -436,31 +480,39 @@ function serverAddress() {
 function connect() {
   clearTimeout(retry); if (!wanted || line) return;
   const ws = line = new WebSocket(serverAddress());
-  ws.onopen = () => { lobbyNote = ""; send({ type: "hello", room: roomCode, key: myKey, name: myName, paint: paints }); };
+  ws.onopen = () => { lobbyNote = ""; failed = false; send({ type: "hello", ...room, want, room: roomCode, key: myKey, name: myName, paint: paints }); };
   ws.onmessage = e => { if (ws === line) fromServer(JSON.parse(e.data)); };
   ws.onclose = () => {
-    if (ws !== line) return; line = null; lobbyInfo = null;
+    if (ws !== line) return; line = null; lobbyInfo = null; failed = true; $("still").hidden = true;
     if (mirror) { mirror = null; mainMenu(); lobbyNote = "The connection was lost. Trying to get back in..."; show("together"); }
     if (mode === "maps" && lobbyMaps) show("together"); else if (mode === "together") drawLobby();
     if (wanted) retry = setTimeout(connect, 1500);
   };
 }
 function openTogether() { wanted = true; startAudio(); show("together"); connect(); }
-function closeTogether() {
-  wanted = false;
-  roomCode = $("roomCode").value = "";
-  lobbyMaps = false;
-  lobbyNote = "";
-  clearTimeout(retry);
+function leaveRoom() {
+  wanted = false; failed = false; picked = false; lobbyMaps = false; lobbyNote = "";
+  roomCode = ""; $("still").hidden = true; clearTimeout(retry);
   const ws = line;
   line = null;
   lobbyInfo = null;
   if (ws) ws.close();
-  show("title");
 }
+function closeTogether() { leaveRoom(); show("title"); }
+// A short message on top of any page
+let noticeEnd = 0;
+function notice(text) { $("notice").textContent = text; $("notice").hidden = false; clearTimeout(noticeEnd); noticeEnd = setTimeout(() => $("notice").hidden = true, 7000); }
 function fromServer(m) {
-  if (m.type === "lobby") { lobbyInfo = m; if (mode === "together") drawLobby(); if (mode === "maps" && lobbyMaps && (!m.players[m.you].host || m.players.filter(p => p?.on).length < 2)) show("together"); }
-  if (m.type === "full" || m.type === "moved") { wanted = false; lobbyNote = m.type === "full" ? "Room full or closed. Try Quick Join or another code." : "You opened the game in another window, so this one stopped."; if (mirror) { mirror = null; mainMenu(); show("together"); } else if (mode === "together") drawLobby(); }
+  if (m.type === "lobby") { lobbyInfo = m; want = "back"; roomCode = m.room; room = { public: m.public, map: m.map, side: m.side }; if (!m.public) $("roomCode").value = m.room; if (mode === "together") drawLobby(); if (mode === "maps" && lobbyMaps && !m.players[m.you].host) show("together"); }
+  if (m.type === "host") notice(`${m.left} left. You are the host now.`);
+  if (m.type === "still") { $("stillNote").textContent = `Press a key or move the mouse in the next ${m.seconds} seconds, or you will leave the room.`; $("still").hidden = false; }
+  if (m.type === "nobattle") notice(m.why === "address" ? "Your network already has a battle going. Try again when it ends." : "The server has no room for another battle. Try again in a few minutes.");
+  if (["full", "moved", "noroom", "busy", "idle"].includes(m.type)) { // back to the choices, with the reason
+    const code = roomCode, listed = picked; leaveRoom();
+    lobbyNote = { busy: m.why === "address" ? "Too many players are connected from your network. Try again in a minute." : "The server is full. Try again in a few minutes.", idle: "You left the room, because nobody was here for a while.", full: "That room is full, or its battle is closed to new players.", moved: "You opened the game in another window, so this one stopped.", noroom: listed ? "That game just closed. Pick another one." : `There is no room with the code ${code}. Check it with your friend.` }[m.type];
+    if (mirror) { mirror = null; mainMenu(); }
+    show("together"); return;
+  }
   if (m.type === "start") {
     startAudio(); mirror = new Net.Mirror(m); world = mirror.world; me = mirror.me; landing = null; lobbyMaps = false;
     for (const [id, paint] of m.paints) { const p = world.players.find(p => p.id === id); if (p) p.paint = p === me ? paints : paint; }
@@ -477,22 +529,34 @@ function fromServer(m) {
 }
 function drawLobby() {
   const L = lobbyInfo;
-  $("noServer").hidden = !!L || location.protocol === "https:";
+  $("chooser").hidden = wanted;
+  $("noServer").hidden = !wanted || !!L || !failed || location.protocol === "https:";
   $("lobby").hidden = !L;
+  $("roomShare").hidden = !L || L.public;
+  $("togetherBack").textContent = L ? "Leave room" : "Back";
+  $("togetherTitle").textContent = !L ? "Play together" : L.public ? "Public game" : "Private room";
   const go = $("togetherGo");
-  go.hidden = true;
+  go.hidden = $("changeMap").hidden = true;
   if (!L) {
-    $("togetherNote").textContent = lobbyNote || "Connecting…";
+    drawGames();
+    $("togetherNote").textContent = lobbyNote || (!wanted ? "Up to 8 players. Bots fill both teams." : failed ? "Can't reach the game server. Trying again..." : "Connecting...");
     return;
   }
-  roomCode = L.room;
   const you = L.players[L.you];
   const count = L.players.filter(p => p?.on).length;
-  const status = L.battle ? "In battle" : you.host ? "You host" : "Waiting for host";
-  $("togetherNote").textContent = `Room ${L.room} · ${L.public ? "Public" : "Invite only"} · ${count}/${L.limit} · ${status}`;
+  $("roomShown").textContent = L.room;
+  $("togetherNote").textContent = L.battle ? "A battle is going on."
+    : !you.host ? `You're in! Waiting for ${L.players.find(p => p?.host)?.name || "the host"} to ${L.map ? "start the battle" : "choose a map"}.`
+    : !L.public && count < 2 ? "Share this code with your friends. Waiting for 1 more player..."
+    : !L.map ? "You're the host. Choose a map, so others can see it before they join."
+    : count < 2 ? "Your game is open, and others can see it in the list. Waiting for 1 more player..."
+    : `${count} of ${L.limit} players are here. Start when everyone is ready.`;
+  $("roomMap").hidden = !L.map;
+  if (L.map) gameRow($("roomMap"), L.map, CONFIG.maps[L.map].name, rulesOf(L) + (CONFIG.maps[L.map].assault && L.side !== "random" ? `, the host's team ${L.side === "attack" ? "attacks" : "defends"}` : ""));
   go.hidden = L.battle ? L.playing[L.you] : !you.host;
-  go.disabled = !L.battle && count < 2;
-  go.textContent = L.battle ? "Back to the battle" : count < 2 ? "Waiting for players" : "Choose a map";
+  go.disabled = !L.battle && !!L.map && count < 2;
+  $("changeMap").hidden = L.battle || !you.host || !L.map;
+  go.textContent = L.battle ? "Back to the battle" : !L.map ? "Choose a map" : count < 2 ? "Waiting for players" : "Start battle";
   $("hostOptions").hidden = !you.host || L.battle;
   $("capacity").value = String(L.limit);
   for (const option of $("capacity").options) option.disabled = Number(option.value) < count;
@@ -522,11 +586,13 @@ $("lateJoin").onchange = e => send({ type: "settings", late: e.target.checked })
 $("teamPick").onclick = e => {
   if (e.target.dataset.team) send({ type: "team", team: Number(e.target.dataset.team) });
 };
-$("togetherOpen").onclick = openTogether; $("togetherBack").onclick = closeTogether;
-$("togetherGo").onclick = () => { if (lobbyInfo && lobbyInfo.battle) { startAudio(); send({ type: "join" }); } else { lobbyMaps = true; show("maps"); } };
+$("togetherOpen").onclick = () => { leaveRoom(); show("together"); };
+$("togetherBack").onclick = () => { if (wanted) { leaveRoom(); show("together"); } else closeTogether(); };
+$("togetherGo").onclick = () => { startAudio(); if (lobbyInfo.battle) send({ type: "join" }); else if (lobbyInfo.map) send({ type: "start" }); else $("changeMap").onclick(); };
+$("changeMap").onclick = () => { lobbyMaps = "room"; show("maps"); };
 $("sides").onclick = e => { if (e.target.dataset.on) send({ type: "settings", together: e.target.dataset.on === "yes" }); };
-$("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); };
-$("myName").oninput = () => { myName = $("myName").value; try { localStorage.setItem("steelAndSkyName", myName); } catch (e) {} send({ type: "name", name: myName }); };
+$("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); if (watcher) { const old = watcher; watcher = null; old.close(); watchGames(); } };
+$("myName").oninput = () => { myName = $("myName").value; try { localStorage.setItem("steelAndSkyName", myName); } catch (e) {} sendSoon("name", () => ({ type: "name", name: myName })); };
 // Nothing is read from the keys while the page is hidden, so let go of everything
 document.addEventListener("visibilitychange", () => { if (document.hidden && mirror) { keys = {}; send({ type: "input", i: { weapon: me.input.weapon } }); } });
 let quitFrom = "paused"; for (const b of document.querySelectorAll(".quit")) b.onclick = () => { quitFrom = mode; show("quit"); $("quitNo").focus(); };
