@@ -91,9 +91,14 @@
   @media (max-width: 760px) { .stat { grid-template-columns: 1fr auto; } .stat .plus { text-align: left; } }
   .card .ups { color: #ffc861; margin-top: 5px; } .card .ups:empty { display: none; }
   /* Play together */
+  #together [hidden] { display: none; }
+  #together .seats { gap: 6px; }
+  #together .seats div { padding: 8px 12px; }
+  #together .seats b { font-size: 19px; }
+  #together select { font: inherit; }
   #together ol { font-size: 20px; line-height: 1.45; padding-left: 26px; margin: 0 0 22px; } #together li { margin-bottom: 10px; }
   #together .choices { align-items: center; font-size: 19px; margin-bottom: 18px; } #address b { font-size: 26px; color: #ffd98a; user-select: text; -webkit-user-select: text; }
-  #myName, #serverName { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus { outline: 3px solid #fff; }
+  #myName, #serverName, #roomCode { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus { outline: 3px solid #fff; }
   .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; } .seats div { background: #191314; border-radius: 5px; padding: 16px 20px; font-size: 18px; color: #b5a5a5; } .seats b { display: block; font-size: 28px; color: #f3f1e7; } .seats .on { box-shadow: inset 5px 0 #b9f07c; }
   body.online .ups, body.online #upgradeMenu { display: none; } /* no upgrades when you play together, so it is fair */
   /* Stats. Sizes follow the window's height, so both teams fit without scrolling. */
@@ -163,15 +168,29 @@
 <div class="screen" id="together" hidden><div class="box">
   <h1>Play together</h1>
   <p id="togetherNote"></p>
+  <div class="choices">
+    <label>Room code <input id="roomCode" maxlength="16" placeholder="Enter code" autocomplete="off"></label>
+    <button id="switchRoom">Join or create</button>
+    <button id="quickJoin">Quick Join</button>
+  </div>
+  <p>Share a code with friends or use Quick Join for a public match. Bots fill both teams.</p>
   <div id="noServer">
     <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
     <label class="choices" id="typeServer" hidden>Joining the other computer? Type its address <input id="serverName" placeholder="192.168.1.5" autocomplete="off" spellcheck="false"></label>
   </div>
   <div id="lobby" hidden>
-    <div class="seats"><div id="seat0"></div><div id="seat1"></div></div>
+    <div id="hostOptions">
+      <div class="choices">
+        <label>Player limit <select id="capacity"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+        <label><input type="checkbox" id="publicRoom"> Public</label>
+        <label><input type="checkbox" id="lateJoin"> Allow mid-battle joins</label>
+      </div>
+      <div class="choices" id="sides"><button data-on="yes">Co-op against bots</button><button data-on="no">Versus</button></div>
+    </div>
+    <div class="choices" id="teamPick"><span>Choose team</span><button data-team="0">A</button><button data-team="1">B</button></div>
+    <div class="seats" id="roster"></div>
     <p id="address"></p>
     <label class="choices">Your name <input id="myName" maxlength="14" autocomplete="off" spellcheck="false"></label>
-    <div class="choices" id="sides"><span>You two are</span><button data-on="yes">On the same team</button><button data-on="no">Against each other</button></div>
   </div>
   <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="togetherBack">Back</button></div>
 </div></div>
