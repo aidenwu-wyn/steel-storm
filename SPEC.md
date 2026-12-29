@@ -8,7 +8,7 @@ A 3D battle game with tanks, planes, and infantry for the web browser, inspired 
 | 1 | Bot mode | Built, waiting for playtest feedback |
 | 2 | Unlocks: coins, prices, saved progress | Built, waiting for playtest feedback |
 | 3 | Multiplayer: up to 8 players on the same Wi-Fi | Built, waiting for playtest feedback |
-| 4 | Multiplayer over the internet | Not started |
+| 4 | Multiplayer over the internet | Built, waiting for playtest feedback |
 
 Each step needs approval before it is built.
 
@@ -175,6 +175,20 @@ Then the room page shows who is there and what it is waiting for. "Leave room" g
 - A copy of the game opened from a folder can join too: type the other computer's address on the "Play together" page
 - Only computers on the same network can join, up to 8 in each room, and only the game's own files are shared
 - The server runs the whole battle and sends changes 60 times a second (about 200 KB per second for each player). Each computer shows things about 0.03 to 0.05 seconds late, or more on slow Wi-Fi, so movement stays smooth
+
+### Over the internet
+On the website, "Play together" works without a server, for free. The rooms and pages are the same as on Wi-Fi. What is different:
+
+- **The host's browser runs the battle** in a background worker (`js/host.js`), so it keeps going when the host looks at another tab. Friends connect straight to it (WebRTC). The room rules are in `js/room.js`, which the Wi-Fi server uses too
+- **If the host leaves, the game ends for everyone.** The host is warned before leaving, and the others get a message. Nobody else can take over
+- Firebase's Realtime Database keeps the list of open games and introduces players to each other. It never carries the battle. `database.rules.json` says who can write what: one room for each player, and only small, checked values. A closed page takes its game off the list
+- Players get a nameless account for each tab. It is not linked to their Google account or profile
+- Friends get 30 updates a second, about 1 Mbit/s for each friend. With 8 players the host needs 5 to 10 Mbit/s of upload
+- Some networks, like at schools and offices, block direct connections. The game says so
+- Players in the same game connect directly, so their computers can see each other's internet address
+- Everyone needs the same version of the game. If not, it asks to reload
+- The free plan allows 100 database connections at once. Only hosts and players looking at the list use one
+- Try it locally with the Firebase emulator (database, auth) and `?online` at the end of the address
 
 ## Profiles
 Signing in with Google is optional. Guests play the same game, and their progress stays in the browser.
@@ -537,7 +551,7 @@ A choice in the settings, remembered for next time. It works in the middle of a 
 It is only for looks. Grass and smoke from fires don't change what bots can see, but smoke grenades do.
 
 ## Next steps
-**Internet play:** needs online hosting, which may cost money, so check before setting it up.
+**Internet play:** a paid server could replace the host's browser later. Then a battle would go on when the host leaves. See `MULTIPLAYER-DEPLOY.md`.
 
 ### Loading models
 
@@ -551,6 +565,10 @@ The game waits for scenery, infantry and the two ships. Tanks and planes use bui
 - `js/sim.js`: all game rules and bots, with no graphics, so a multiplayer server can reuse it
 - `js/settings.js`: the player's own settings and keys
 - `js/net.js`: playing together: packs the battle to send it, and shows it on the other side
+- `js/room.js`: rooms and battles for playing together, for both `server.js` and `js/host.js`
+- `js/online.js`: playing over the internet: finds games and connects the players
+- `js/host.js`: runs the battle in the host's browser
+- `database.rules.json`: who can read and change the list of open games
 - `js/logos.js`: the player logos
 - `js/logo-pictures.js`: their pictures, made from the 3D models by `tools/make-logos.js`
 - `js/account.js`: signing in, and saving profiles online

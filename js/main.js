@@ -198,7 +198,7 @@ function show(m) {
     $("mapsNote").textContent = lobbyMaps === "create" ? "Choose a map to open your game. Others see it in the list and can join." : lobbyMaps ? "Everyone in the room sees your choice. You start the battle on the next page." : "Choose a map to start the battle.";
   }
   watchGames();
-  if (m === "quit") $("quitNote").textContent = mirror ? (lobbyInfo?.players[lobbyInfo.you]?.host && lobbyInfo.next ? `${lobbyInfo.next} will become the host. ` : "") + "The battle goes on, and a bot drives for you. To come back while it lasts, use \"Play together\" and the same room. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
+  if (m === "quit") $("quitNote").textContent = mirror && hosting() ? "You are the host, so the battle runs on your computer. If you leave, it ends for everyone, and nobody gets coins for it." : mirror ? (lobbyInfo?.players[lobbyInfo.you]?.host && lobbyInfo.next ? `${lobbyInfo.next} will become the host. ` : "") + "The battle goes on, and a bot drives for you. To come back while it lasts, use \"Play together\" and the same room. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
   if (graphicsReady) {
     if (m === "title" || m === "maps") warmModels();
@@ -495,7 +495,7 @@ function watchGames() {
   if (mode !== "together" || wanted) { clearTimeout(watchAgain); const ws = watcher; watcher = null; games = null; if (ws) ws.close(); return; }
   if (watcher) return;
   clearTimeout(watchAgain);
-  const ws = watcher = new WebSocket(serverAddress());
+  const ws = watcher = dial();
   ws.onopen = () => ws.send(JSON.stringify({ type: "watch" }));
   ws.onmessage = e => { const m = JSON.parse(e.data); if (ws !== watcher) return; if (m.type === "games") games = m.games; else if (m.type === "busy" || m.type === "idle") { games = m.type; watcher = null; ws.close(); if (games === "busy") watchAgain = setTimeout(watchGames, 10000); } drawGames(); };
   ws.onclose = () => { if (ws !== watcher) return; watcher = null; games = false; drawGames(); watchAgain = setTimeout(watchGames, 2000); };
@@ -510,7 +510,7 @@ function gameRow(box, map, title, about) {
 const rulesOf = g => g.together ? "Co-op against bots" : "Versus";
 function drawGames() {
   if (games === "busy" || games === "idle") { $("games").textContent = games === "busy" ? "The server is full. Trying again soon..." : "The list is resting. Move the mouse to see it again."; return; }
-  if (!games || !games.length) { $("games").textContent = games ? "No open games yet. Create one, or click Quick Join." : games === false ? "Can't reach the game server. Trying again..." : "Looking for games..."; return; }
+  if (!games || !games.length) { $("games").textContent = games ? "No open games yet. Create one, or click Quick Join." : games === false ? NO_ANSWER : "Looking for games..."; return; }
   $("games").replaceChildren(...games.map(g => {
     const row = gameRow(Object.assign(document.createElement("div"), { className: "game" }), g.map, g.map ? CONFIG.maps[g.map].name : "No map chosen yet", [`Host: ${g.host}`, rulesOf(g), `${g.count} of ${g.limit} players`, g.battle ? "In battle" : "Waiting to start"].join(" · "));
     row.firstChild.insertAdjacentHTML("afterend", Logos.svg(g.logo));
@@ -531,9 +531,13 @@ function serverAddress() {
   if (location.protocol !== "file:") return `ws://${location.hostname}:${["", "80", String(Net.USUAL)].includes(location.port) ? Net.PORT : location.port}`;
   const m = /^(?:https?:\/\/)?([\w.-]+)(?::(\d+))?/.exec(typed.trim()); return m ? `ws://${m[1]}:${m[2] && +m[2] !== Net.USUAL ? m[2] : Net.PORT}` : `ws://localhost:${Net.PORT}`;
 }
+// On the website, the host's own browser runs the battle (js/online.js). On Wi-Fi, server.js does
+const dial = () => Online.on ? new Online.Line() : new WebSocket(serverAddress()), NO_ANSWER = Online.on ? "Can't connect. Check your internet. Trying again..." : "Can't reach the game server. Trying again...";
+const hosting = () => !!(lobbyInfo && lobbyInfo.hosted && lobbyInfo.players[lobbyInfo.you].host), friends = () => lobbyInfo.players.filter(p => p && p.on).length > 1;
+addEventListener("beforeunload", e => { if (hosting() && friends()) e.preventDefault(); }); // closing the page would end the game for everyone
 function connect() {
   clearTimeout(retry); if (!wanted || line) return;
-  const ws = line = new WebSocket(serverAddress());
+  const ws = line = dial();
   ws.onopen = () => { lobbyNote = ""; failed = false; send({ type: "hello", ...room, want, room: roomCode, key: myKey, name: myName, logo: Account.read("Logo"), paint: paints }); };
   ws.onmessage = e => { if (ws === line) fromServer(JSON.parse(e.data)); };
   ws.onclose = () => {
@@ -561,9 +565,9 @@ function fromServer(m) {
   if (m.type === "host") notice(`${m.left} left. You are the host now.`);
   if (m.type === "still") { $("stillNote").textContent = `Press a key or move the mouse in the next ${m.seconds} seconds, or you will leave the room.`; $("still").hidden = false; }
   if (m.type === "nobattle") notice(m.why === "address" ? "Your network already has a battle going. Try again when it ends." : "The server has no room for another battle. Try again in a few minutes.");
-  if (["full", "moved", "noroom", "busy", "idle"].includes(m.type)) { // back to the choices, with the reason
+  if (["full", "moved", "noroom", "busy", "idle", "ended", "noway", "old"].includes(m.type)) { // back to the choices, with the reason
     const code = roomCode, listed = picked; leaveRoom();
-    lobbyNote = { busy: m.why === "address" ? "Too many players are connected from your network. Try again in a minute." : "The server is full. Try again in a few minutes.", idle: "You left the room, because nobody was here for a while.", full: "That room is full, or its battle is closed to new players.", moved: "You opened the game in another window, so this one stopped.", noroom: listed ? "That game just closed. Pick another one." : `There is no room with the code ${code}. Check it with your friend.` }[m.type];
+    lobbyNote = { ended: "The host left, so the game ended.", noway: "Couldn't connect to that game. Some networks, like at schools and offices, block it. Try another game, or another network.", old: "That game uses another version. Reload this page, and ask the host to do the same.", busy: m.why === "address" ? "Too many players are connected from your network. Try again in a minute." : "The server is full. Try again in a few minutes.", idle: "You left the room, because nobody was here for a while.", full: "That room is full, or its battle is closed to new players.", moved: "You opened the game in another window, so this one stopped.", noroom: listed ? "That game just closed. Pick another one." : `There is no room with the code ${code}. Check it with your friend.` }[m.type];
     if (mirror) { mirror = null; mainMenu(); }
     show("together"); return;
   }
@@ -584,7 +588,7 @@ function fromServer(m) {
 function drawLobby() {
   const L = lobbyInfo;
   $("chooser").hidden = wanted;
-  $("noServer").hidden = !wanted || !!L || !failed || location.protocol === "https:";
+  $("noServer").hidden = !wanted || !!L || !failed || Online.on || location.protocol === "https:";
   $("lobby").hidden = !L;
   $("roomShare").hidden = !L || L.public;
   $("togetherBack").textContent = L ? "Leave room" : "Back";
@@ -593,7 +597,7 @@ function drawLobby() {
   go.hidden = $("changeMap").hidden = true;
   if (!L) {
     drawGames();
-    $("togetherNote").textContent = lobbyNote || (!wanted ? "Up to 8 players. Bots fill both teams." : failed ? "Can't reach the game server. Trying again..." : "Connecting...");
+    $("togetherNote").textContent = lobbyNote || (!wanted ? "Up to 8 players. Bots fill both teams." : failed ? NO_ANSWER : "Connecting...");
     return;
   }
   const you = L.players[L.you];
@@ -632,8 +636,8 @@ function drawLobby() {
     box.classList.toggle("on", p.on);
     $("roster").append(box);
   });
-  $("address").hidden = !L.addresses.length || count >= L.limit;
-  $("address").textContent = "Wi-Fi address: " + L.addresses.join(" or ");
+  $("address").hidden = !(L.hosted && you.host) && (!L.addresses.length || count >= L.limit);
+  $("address").textContent = L.hosted ? "The game runs on your computer. Keep this page open, because it ends for everyone if you leave." : "Wi-Fi address: " + L.addresses.join(" or ");
 }
 $("capacity").onchange = e => send({ type: "settings", limit: Number(e.target.value) });
 $("publicRoom").onchange = e => send({ type: "settings", public: e.target.checked });

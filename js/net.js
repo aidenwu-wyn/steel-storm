@@ -94,18 +94,19 @@ class Mirror {
     const w = this.world = S.createWorld(start.map, start.attacker);
     Object.assign(w, { vehicles: [], carriers: [null, null], boats: [{}, {}], players: start.players.map(p => ({ kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, wait: 0, vehicle: null, input: {}, ...p })) });
     this.me = w.players.find(p => p.id === start.you);
-    this.now = now; this.queue = []; this.units = new Map(); this.shells = new Map(); this.time = null; this.ahead = null; this.late = 0.02; this.shown = null;
+    this.now = now; this.queue = []; this.units = new Map(); this.shells = new Map(); this.time = null; this.ahead = null; this.late = 0.02; this.gap = 1 / 60; this.shown = null;
   }
   push(snap) {
     const seen = snap.t - this.now();
     if (this.ahead === null || seen > this.ahead) this.ahead = seen; else this.ahead += (seen - this.ahead) * 0.02;
     this.late = Math.max(this.ahead - seen, this.late * 0.99);
+    const last = this.queue[this.queue.length - 1] || this.shown; if (last) this.gap += (Math.max(1 / 60, Math.min(0.1, snap.t - last.t)) - this.gap) * 0.1; // how often messages come
     this.queue.push(snap);
     while (this.queue.length > 120) this.apply(this.queue.shift()); // the page was hidden for a while
   }
   step(dt) {
     if (this.ahead === null) return;
-    const goal = this.now() + this.ahead - Math.min(0.25, Math.max(0.03, 1 / 60 + this.late + 0.008));
+    const goal = this.now() + this.ahead - Math.min(0.25, Math.max(0.03, this.gap + this.late + 0.008));
     if (this.time === null || Math.abs(goal - this.time) > 0.5) this.time = goal; else this.time = Math.max(this.time, this.time + dt + (goal - this.time - dt) * Math.min(1, dt * 5));
     while (this.queue.length && this.queue[0].t <= this.time) this.apply(this.queue.shift());
     this.glide();

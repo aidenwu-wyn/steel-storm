@@ -5,7 +5,7 @@
 (function () {
 const $ = id => document.getElementById(id), LIVE = "steelstorm.web.app", SDK = "https://www.gstatic.com/firebasejs/13.5.1/firebase-";
 // These settings are public on every website that uses Firebase. firestore.rules is what keeps the profiles private
-const CONFIG = { apiKey: "AIzaSyB1tUlANxlTQ0gysHzXR_Sj2ZQXCmsErxo", authDomain: LIVE, projectId: "steelstorm-e23d5" };
+const CONFIG = { apiKey: "AIzaSyB1tUlANxlTQ0gysHzXR_Sj2ZQXCmsErxo", authDomain: LIVE, projectId: "steelstorm-e23d5", databaseURL: "https://steelstorm-e23d5-default-rtdb.firebaseio.com" };
 const KINDS = ["Coins", "Upgrades", "Paint", "Name", "Logo", "Photo", "Career"], COUNTS = ["battles", "wins", "kills", "deaths"];
 
 // ---------- Saves in this browser ----------
@@ -206,5 +206,5 @@ function start(h) {
   });
   draw(); if (uid) load().catch(() => { timer = setTimeout(() => sync().catch(() => {}), 30000); });
 }
-globalThis.Account = { read, write, start, merge, cleanName };
+globalThis.Account = { site: { LIVE, CONFIG, SDK }, read, write, start, merge, cleanName };
 })();
