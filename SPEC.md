@@ -278,7 +278,8 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 - Open it with "Customize vehicles" on the main menu, or "Customize" in the vehicle menu
 - Vehicles are in the same groups as the vehicle menu: Tanks, Anti-tank, Planes, Bombers, Infantry, and Ships. Each group remembers the last one you painted. You can paint vehicles you haven't unlocked yet
 - Each vehicle has its own main color, pattern (plain, camo, stripes, or digital), and pattern color
-- The Rafale also has "Original": the colors and French circles its model came with
+- Every vehicle except the soldiers starts with "Original": the colors its model came with. It stays that way until you pick a pattern
+- The picture on each card shows your own paint, here, in the vehicle menu, and in the upgrades. "Reset this vehicle" brings back the original
 - 15 ready-made colors, plus a picker for any color, with a spinning 3D preview
 - Pick a vehicle the same way as in the vehicle menu: buttons at the top for the kind, flags for the nation, and a grid of picture cards. Patterns and colors are right under the vehicle
 - The vehicle is always as big as its window allows. Look closer with the + and − buttons or by scrolling on the picture. Drag the picture to turn it, or press "Stop turning".
@@ -578,7 +579,7 @@ The game waits for scenery, infantry and the two ships. Tanks and planes use bui
 - `js/account.js`: signing in, and saving profiles online
 - `firestore.rules`: who can read and change profiles
 - `server.js`: runs the battle for two computers. `Play together.command` starts it
-- `pictures/`: the vehicle pictures in the menu, made from the 3D models by `tools/make-pictures.js`. Run it again when you add a vehicle or change how one looks
+- `pictures/`: the vehicle pictures on the cards, in their original look, made from the 3D models by `tools/make-pictures.js`. Run it again when you add a vehicle or change how one looks
 - `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. These pictures are made by code; the ones for ready-made models are inside `js/models/`.
 - `js/render.js`: 3D graphics
 - `js/credits.js`: who made each 3D model, for the Credits menu. `tools/make-credits.js` makes it from the notes at the top of the files in `js/models/`

@@ -632,7 +632,7 @@ function farEnough(room, up, aspect) {
 }
 // The spinning vehicle in the paint shop and the vehicle menu.
 let shop = null;
-// close: zoom (1 is normal), turn, how far to turn it now, and tilt, how high to look from (0 is level, less is from below). fit: make it as big as the canvas allows
+// close: zoom (1 is normal), turn, how far to turn it now, and tilt, how high to look from (0 is level, less is from below). fit: make it as big as the canvas allows. size: for a canvas that is not on the page
 // Gives back true once the detailed model is showing, not just the simple shape used while it downloads.
 function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
   const kind = CONFIG.vehicles[type].kind;
@@ -642,7 +642,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
   }
   const key = type + paintKey(paint);
   if (shop.key !== key || (shop.m.temporary && MODELS[type])) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.room = null; shop.key = key; shop.s.add(shop.m.g); }
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const [w, h] = close.size || [canvas.clientWidth, canvas.clientHeight];
   if (!w || !h) return;
   shop.c.aspect = w / h; shop.c.zoom = close.zoom;
   shop.c.updateProjectionMatrix();
@@ -681,6 +681,25 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     renderer.setScissorTest(enabled);
   }
   return !shop.m.temporary;
+}
+// A small picture of a vehicle in this paint, for its card. Gives back a canvas, or null while the detailed model is not here yet.
+let photo = null;
+function picture(type, paint) {
+  if (READY[type] && !MODELS[type]) return null;
+  const kind = CONFIG.vehicles[type].kind, spin = shop ? shop.spin : 0.7, old = shop && shop.m && shop.key !== type + paintKey(paint) ? { m: shop.m, key: shop.key, room: shop.room } : null;
+  if (old) { old.m.g.visible = false; shop.m = null; } // put the vehicle in the big view aside for a moment
+  photo = photo || document.createElement("canvas");
+  preview(photo, type, paint, 0, { fit: true, zoom: 1, turn: 0.7 - spin, tilt: kind === "soldier" ? 0.12 : 0.32, size: [1280, 720] });
+  shop.spin = spin;
+  if (old) { dropModel(shop.m); old.m.g.visible = true; Object.assign(shop, old); }
+  // Find the vehicle in the big picture, and cut out a 16:9 piece around it
+  const w = photo.width, h = photo.height, d = photo.getContext("2d").getImageData(0, 0, w, h).data;
+  let l = w, r = 0, t = h, b = 0;
+  for (let y = 0; y < h; y++) { let some = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 12) { some++; l = Math.min(l, x); r = Math.max(r, x); } } if (some > 9) { t = Math.min(t, y); b = Math.max(b, y); } } // thin antennas may stick out of the picture
+  const wide = Math.max((r - l) * 1.1, (b - t) * 1.14 * 16 / 9), high = wide * 9 / 16, p = Object.assign(document.createElement("canvas"), { width: 384, height: 216 }), g = p.getContext("2d");
+  g.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; g.fillRect(0, 0, 384, 216); g.imageSmoothingQuality = "high";
+  g.drawImage(photo, (l + r - wide) / 2, (t + b - high) / 2, wide, high, 0, 0, 384, 216);
+  return p;
 }
 
 // ---------------- Vehicles ----------------
@@ -1377,5 +1396,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

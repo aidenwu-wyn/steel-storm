@@ -1,4 +1,4 @@
-// Makes pictures/<vehicle>.webp for the vehicle menu, from the game's own models. Needs Node 22 or newer, and Chrome.
+// Makes pictures/<vehicle>.webp for the vehicle cards, from the game's own models in their original look. Needs Node 22 or newer, and Chrome.
 // 1. Start the game: PORT=8193 node server.js
 // 2. node tools/make-pictures.js http://127.0.0.1:8193/          (add vehicle ids at the end to make only those)
 // CHROME is the path to Chrome, if it is not in the usual place on a Mac.
@@ -7,20 +7,13 @@ const [page = "http://127.0.0.1:8193/", ...only] = process.argv.slice(2), out = 
 const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", home = fs.mkdtempSync(path.join(os.tmpdir(), "pictures-"));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-// Runs in the page: takes a big picture, finds the vehicle in it, and cuts out a 16:9 piece around it.
+// Runs in the page. The game draws the picture itself, the same way as for a vehicle you painted.
 async function take(id) {
-  const c = window.shot = window.shot || Object.assign(document.body.appendChild(document.createElement("canvas")), { style: "position:fixed;left:0;top:0;width:1280px;height:720px;visibility:hidden" });
-  const v = CONFIG.vehicles[id], look = { zoom: 1, turn: 0, tilt: v.kind === "soldier" ? 0.12 : 0.32 };
+  const v = CONFIG.vehicles[id], paint = v.kind === "soldier" ? v.paint : { ...v.paint, pattern: "original" };
   View.requestModel(id, "high");
-  for (let i = 0; !View.preview(c, id, v.paint, 0, look); i++) { if (i > 200) throw new Error("no model for " + id); await new Promise(r => setTimeout(r, 100)); }
-  await new Promise(r => setTimeout(r, 250)); View.preview(c, id, v.paint, 0, look); // its picture may still be loading
-  const w = c.width, h = c.height, d = c.getContext("2d").getImageData(0, 0, w, h).data;
-  let l = w, r = 0, t = h, b = 0;
-  for (let y = 0; y < h; y++) { let some = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 12) { some++; l = Math.min(l, x); r = Math.max(r, x); } } if (some > 9) { t = Math.min(t, y); b = Math.max(b, y); } } // thin antennas may stick out of the picture
-  const wide = Math.max((r - l) * 1.1, (b - t) * 1.14 * 16 / 9), high = wide * 9 / 16, p = Object.assign(document.createElement("canvas"), { width: 384, height: 216 }), g = p.getContext("2d");
-  g.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; g.fillRect(0, 0, 384, 216); g.imageSmoothingQuality = "high";
-  g.drawImage(c, (l + r - wide) / 2, (t + b - high) / 2, wide, high, 0, 0, 384, 216);
-  return p.toDataURL("image/webp", 0.82).split(",")[1];
+  for (let i = 0; !View.picture(id, paint); i++) { if (i > 200) throw new Error("no model for " + id); await new Promise(r => setTimeout(r, 100)); }
+  await new Promise(r => setTimeout(r, 250)); // the picture on the model may still be loading
+  return View.picture(id, paint).toDataURL("image/webp", 0.82).split(",")[1];
 }
 (async () => {
   const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + home, "--window-size=1400,900", "--enable-unsafe-swiftshader", "about:blank"], { stdio: "ignore" });

@@ -159,8 +159,8 @@ const flag = n => n ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-lab
 const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" : s < 1.3 ? "Big" : "Huge";
 const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
 // tools/make-pictures.js makes the pictures from the game's own models. Run it again when you add or change a vehicle.
-const pictureOf = id => `pictures/${id}.webp?v=1`; // raise this when the pictures change
-const cardOf = id => `<button class="card" data-id="${id}"><img src="${pictureOf(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(CONFIG.vehicles[id].nation)}${CONFIG.vehicles[id].name}</span><span class="price" hidden></span></button>`;
+const PICTURES = 2, stockPicture = id => `pictures/${id}.webp?v=${PICTURES}`; // raise this when the pictures change
+const cardOf = id => `<button class="card" data-id="${id}"><img src="${stockPicture(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(CONFIG.vehicles[id].nation)}${CONFIG.vehicles[id].name}</span><span class="price" hidden></span></button>`;
 $("cards").innerHTML = $("paintVehicle").innerHTML = byPrice.map(cardOf).join("");
 $("upgradeVehicle").innerHTML = byPrice.map(cardOf).join("").replaceAll('<span class="price" hidden></span>', '<span class="level"></span>');
 // The bars for the vehicle you picked. Every vehicle on a page has the same ones, and the best on that page fills the bar.
@@ -338,11 +338,34 @@ const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {
 let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
 // Tank and plane textures may still be downloading when saved paint is read.
 const hasOriginal = id => CONFIG.vehicles[id].kind !== "soldier";
+const defaultPaint = id => ({ ...CONFIG.vehicles[id].paint, ...(hasOriginal(id) ? { pattern: "original" } : {}) }); // the colors in config.js are for when you pick a pattern
+const lookOf = p => p.pattern === "original" ? "original" : p.pattern + p.body + (p.pattern === "plain" ? "" : p.second), painted = id => lookOf(paints[id]) !== lookOf(defaultPaint(id));
 function loadPaint() {
   const saved = Account.read("Paint") || {};
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
-    const s = saved[id] || {}, d = v.paint;
+    // Older versions saved every vehicle, also the ones you never painted. "own" marks the ones you did.
+    let s = saved[id] || {}; if (!s.own && ["body", "second", "pattern"].every(k => s[k] === v.paint[k])) s = {};
+    const d = defaultPaint(id);
     paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && hasOriginal(id))) ? s.pattern : d.pattern };
+  }
+  showPictures();
+}
+// Pictures of the vehicles you painted. They are made here, from the 3D models, and kept in the browser. The others use the ones in pictures/.
+const PHOTOS = `steelstormPaintPictures${PICTURES}`; let photos = {}, photoWait = 0;
+try { photos = JSON.parse(localStorage.getItem(PHOTOS)) || {}; } catch (e) {}
+const pictureOf = id => painted(id) && photos[id] ? photos[id].url : stockPicture(id);
+function showPictures() {
+  for (const c of document.querySelectorAll(".vehicles .card")) { const i = c.querySelector("img"), url = pictureOf(c.dataset.id); if (i.getAttribute("src") !== url) i.src = url; }
+}
+function takePictures(dt) { // one at a time, so the game stays smooth
+  if ((photoWait -= dt) > 0) return; photoWait = 0.15;
+  for (const id of byPrice) {
+    const look = lookOf(paints[id]); if (!painted(id) || (photos[id] && photos[id].look === look)) continue;
+    const p = View.picture(id, paints[id]);
+    if (!p) { if ([...document.querySelectorAll(`.vehicles .card[data-id="${id}"]`)].some(c => c.offsetParent)) View.requestModel(id); continue; } // only download it if you can see its card
+    photos[id] = { look, url: p.toDataURL("image/jpeg", 0.85) }; showPictures();
+    try { localStorage.setItem(PHOTOS, JSON.stringify(Object.fromEntries(Object.entries(photos).filter(([i]) => paints[i] && painted(i))))); } catch (e) {} // no room: they are made again next time
+    return;
   }
 }
 loadPaint();
@@ -366,7 +389,7 @@ function pickPaint(kind, id) { // stay with the nation you picked, if it has som
 }
 function setPaint(part, value, redraw = true) {
   paints[painting][part] = value;
-  Account.write("Paint", paints);
+  Account.write("Paint", { ...Account.read("Paint"), [painting]: { ...paints[painting], own: true } }); showPictures(); photoWait = 0.3;
   sendSoon("paint", () => ({ type: "paint", paint: paints }));
   if (redraw) drawPaintShop();
 }
@@ -385,7 +408,7 @@ $("upgradeStats").onclick = e => {
 $("upgradeDone").onclick = () => { if (upgradeFrom === "menu" && (kindOf(upgrading) !== "ship" || sails())) choice = upgrading; show(upgradeFrom); };
 $("paintTitle").onclick = () => whenReady(() => openPaintShop("title"), "Opening paint shop"); $("paintMenu").onclick = () => openPaintShop("menu");
 $("paintDone").onclick = () => { if (paintFrom === "menu" && (kindOf(painting) !== "ship" || sails())) choice = painting; show(paintFrom); };
-$("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
+$("paintReset").onclick = () => { Object.assign(paints[painting], defaultPaint(painting)); setPaint("pattern", paints[painting].pattern); };
 $("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) pickPaint(kind, paintPick[kind] || lastPick[kind]); };
 $("paintNations").onclick = e => { if (e.target.dataset.nation) { nation = e.target.dataset.nation; pickPaint(kindOf(painting), painting); } };
 $("paintVehicle").onclick = e => { const b = e.target.closest("button"); if (b) pickPaint(kindOf(b.dataset.id), b.dataset.id); };
@@ -1295,6 +1318,7 @@ function tick(dt) {
   updateMusic(dt);
   if (!graphicsReady) return;
   moveCamera(dt);
+  if (["menu", "paint", "upgrade"].includes(mode)) takePictures(dt);
   if (mode === "menu") drawStage(choice, dt);
   if (mode === "upgrade") drawUpgradeStage(upgrading, dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
