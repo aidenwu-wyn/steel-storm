@@ -637,8 +637,8 @@ let shop = null;
 function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
   const kind = CONFIG.vehicles[type].kind;
   if (!shop) {
-    const ctx = canvas.getContext("2d"), s = new T.Scene(), c = new T.PerspectiveCamera(32, 1, 0.1, 600), l = new T.DirectionalLight(0xfff0d0, 2.4);
-    l.position.set(6, 10, 8); s.add(new T.HemisphereLight(0xdcecf5, 0xb8b4a0, 1.9), l); l.intensity = 4; shop = { ctx, s, c, spin: 0.7 };
+    const s = new T.Scene(), c = new T.PerspectiveCamera(32, 1, 0.1, 600), l = new T.DirectionalLight(0xfff0d0, 2.4);
+    l.position.set(6, 10, 8); s.add(new T.HemisphereLight(0xdcecf5, 0xb8b4a0, 1.9), l); l.intensity = 4; shop = { s, c, spin: 0.7 };
   }
   const key = type + paintKey(paint);
   if (shop.key !== key || (shop.m.temporary && MODELS[type])) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.room = null; shop.key = key; shop.s.add(shop.m.g); }
@@ -674,7 +674,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     renderer.setScissor(0, 0, width / scale, height / scale);
     renderer.setScissorTest(true);
     renderer.render(shop.s, shop.c);
-    shop.ctx.drawImage(view, 0, view.height - height, width, height, 0, 0, width, height);
+    canvas.getContext("2d").drawImage(view, 0, view.height - height, width, height, 0, 0, width, height);
   } finally {
     renderer.setViewport(viewport);
     renderer.setScissor(scissor);
