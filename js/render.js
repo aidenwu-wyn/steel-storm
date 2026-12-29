@@ -56,6 +56,12 @@ const LOOKS = {
   alamein: { sky: 0xd9cfb4, fog: [450, 1750], sun: 0xffe9bd, light: 2.8, low: 0xd2b37a, high: 0xe3c993, steep: 0xb08a55, road: 0xb99a68, trench: 0x8f7046, cliff: 0x8d7558, leaf: 0x5f7a3a, wood: 0x7a6248, wall: 0xd9bf93, wall2: 0xc4a578, roof: 0xb3935f, rock: 0x9a8263, palm: true, noGrass: true },
   midway: { sky: 0xaad4e6, fog: [480, 1900], sun: 0xfff3d6, light: 2.7, low: 0x86a052, high: 0x9fae5e, steep: 0xcdbb88, sand: 0xeadcb0, reef: 0x6cc4c0, sea: 0xc9b98c, water: 0x3fa9b8, leaf: 0x4f8a3c, wood: 0x7d6a50, wall: 0xc9c3ae, wall2: 0x8f9a8a, roof: 0x6d7468, rock: 0x9c9686, palm: true },
   bulge: { sky: 0xbfc8d0, fog: [170, 1050], sun: 0xe6ecf8, light: 1.9, low: 0xe0e6eb, high: 0xf2f5f8, steep: 0xa8a9a8, road: 0xa39b90, trench: 0x7b6e5f, leaf: 0x93aa9c, wood: 0x4a3b30, wall: 0xc4b299, wall2: 0x9c8672, roof: 0xe6ebef, rock: 0xa4a9ae, snow: true, dust: 0xf2f5f8 },
+  kharkiv: { sky: 0xb7c6d2, fog: [260, 1300], sun: 0xffecc8, light: 2.2, low: 0x74904c, high: 0x8e9c58, steep: 0x73694f, street: 0x85837e, leaf: 0x5a7d3a, wood: 0x544434, wall: 0xcbb99a, wall2: 0xb58a6c, roof: 0x6d4a3c, rock: 0x86827a, round: true },
+  kabul: { sky: 0xbcd0df, fog: [480, 1900], sun: 0xffeac2, light: 2.7, low: 0xb39d72, high: 0xa38b63, steep: 0x7d6a50, street: 0xb3a27f, road: 0x948874, field: 0x8f9a55, cliff: 0x9a8159, leaf: 0x66803c, wood: 0x66533c, wall: 0xc9a877, wall2: 0xb8946a, roof: 0xa48760, rock: 0x8b795f, noGrass: true, snowline: 85 },
+  leyte: { sky: 0xb2cfdc, fog: [480, 1900], sun: 0xfff1d2, light: 2.6, low: 0x5d8f40, high: 0x4b7a36, steep: 0x6e6a48, sand: 0xe0d0a0, sea: 0x5d6f63, water: 0x2f7f92, leaf: 0x3d7a36, wood: 0x6a573f, wall: 0xc9c3ae, wall2: 0x8f9a8a, roof: 0x6d7468, rock: 0x86806f, palm: true },
+  coral: { sky: 0xa5d6ea, fog: [520, 2000], sun: 0xfff6dc, light: 2.8, low: 0x7fa650, high: 0x8cae58, steep: 0xcdbb88, sand: 0xf0e2b6, reef: 0xe8a58e, sea: 0x6a9a98, water: 0x2f9fbe, leaf: 0x4f8f3c, wood: 0x7d6a50, wall: 0xc9c3ae, wall2: 0x8f9a8a, roof: 0x6d7468, rock: 0x9c9686, palm: true },
+  marne: { sky: 0xb3bfc4, fog: [260, 1300], sun: 0xffefd0, light: 2.1, low: 0x7f8f48, high: 0x949a55, steep: 0x7a6a4c, wheat: 0xcfae52, stubble: 0xb8975a, trench: 0x5d4b36, mud: 0x6b5a42, road: 0x8f7f63, water: 0x4d6f6a, leaf: 0x55753a, wood: 0x564432, wall: 0xc6b592, wall2: 0xa07f62, roof: 0x7d4b38, rock: 0x86827a, round: true },
+  chosin: { sky: 0xc2cdd9, fog: [200, 1250], sun: 0xe9effc, light: 2, low: 0xe3e9ee, high: 0xf4f7fa, steep: 0x9298a0, road: 0xa9a49c, trench: 0x85796b, cliff: 0xb9bec4, ice: 0x9fc6d8, leaf: 0x9db5a6, wood: 0x4a3d33, wall: 0xb29a7c, wall2: 0x8d7763, roof: 0xe9eef2, rock: 0x9aa0a6, snow: true, dust: 0xf2f5f8 },
   incheon: { sky: 0xb5c5cd, fog: [340, 1450], sun: 0xfff0d4, light: 2.3, low: 0x788f4e, high: 0x93a05a, steep: 0x7f7356, street: 0x8d877c, road: 0x9c8c6c, mud: 0x82745c, sea: 0x82745c, water: 0x557f86, leaf: 0x44703a, wood: 0x5f4a35, wall: 0xcfc3ab, wall2: 0xa87f66, roof: 0x515a63, rock: 0x86857c, round: true },
 };
 let look_ = LOOKS.hills, land = null, built = "", sky, snow;
@@ -94,7 +100,8 @@ function buildLand() {
   scene.background.set(look_.sky); scene.fog.color.set(look_.sky); scene.fog.near = look_.fog[0]; scene.fog.far = look_.fog[1];
   sun.color.set(look_.sun); sun.intensity = look_.light * 1.5; hemi.color.set(look_.sky).lerp(tint.set(0xffffff), 0.35); hemi.intensity = 1.35;
   for (const k of ["leaf", "wood", "wall", "wall2", "roof", "rock"]) M[k].color.set(look_[k]);
-  M.sea.color.set(look_.water || 0x43606b); if (map.plan.sea !== undefined) Looks.measureSea(map.plan.shoal ? (x, z) => { const h = height(x, z), s = map.sea, d = (map.plan.land(x, z) - 45) / 170, k = clamp01(d); return h < s ? Math.min(h, s - 2.3 * Math.min(1, (s - h) / 0.35) - 5 * k * k * (3 - 2 * k)) : h; } : height, map.plan.sea); // a shallow lagoon is drawn deeper than it is, or it would be all foam
+  M.sea.color.set(look_.water || 0x43606b); if (map.plan.water !== undefined) Looks.measureSea((x, z) => { const h = height(x, z), s = map.plan.water; return h < s ? s - (s - h) * 5 : h; }, map.plan.water); // a small river is drawn deeper than it is
+  if (map.plan.sea !== undefined) Looks.measureSea(map.plan.shoal ? (x, z) => { const h = height(x, z), s = map.sea, d = (map.plan.land(x, z) - 45) / 170, k = clamp01(d); return h < s ? Math.min(h, s - 2.3 * Math.min(1, (s - h) / 0.35) - 5 * k * k * (3 - 2 * k)) : h; } : height, map.plan.sea); // a shallow lagoon is drawn deeper than it is, or it would be all foam
   spots = new Set(); for (const h of map.houses) for (let x = Math.floor((h.x - h.w) / 2); x <= (h.x + h.w) / 2; x++) for (let z = Math.floor((h.z - h.d) / 2); z <= (h.z + h.d) / 2; z++) spots.add(x * 10007 + z); // no grass inside buildings
   grass.reset(); burns.clear();
   buildGround(); buildScenery(); snow.visible = !!look_.snow;
@@ -104,6 +111,7 @@ function groundColor(x, z, h, c) {
   const slope = Math.abs(height(x + 6, z) - h) + Math.abs(height(x, z + 6) - h);
   c.set(L.low).lerp(tint.set(L.high), clamp01(h / 26 + v * 0.18 + 0.1)).lerp(tint.set(L.steep), Math.min(0.7, slope / 7));
   if (kind && L[kind]) c.lerp(tint.set(L[kind]), kind === "wheat" || kind === "stubble" ? 0.75 : 0.92).multiplyScalar(1 + v * 0.04);
+  if (L.snowline && h > L.snowline) c.lerp(tint.set(0xf2f5f8), clamp01((h - L.snowline + v * 14) / 26)); // snow on the mountain tops
   return kind;
 }
 // Where grass and wheat grow, how tall, and what color
@@ -172,6 +180,10 @@ function buildHouse(h, i) {
     for (let y = h.y + 4; y < top; y += 4.5) { box(land, h.w * 2, 0.35, 0.35, h.x, y, h.z - h.d * 0.85, M.red); box(land, h.w * 2, 0.35, 0.35, h.x, y, h.z + h.d * 0.85, M.red); box(land, 0.35, 0.35, h.d * 2, h.x - h.w * 0.85, y + 1.5, h.z, M.red); box(land, 0.35, 0.35, h.d * 2, h.x + h.w * 0.85, y + 1.5, h.z, M.red); }
     box(land, h.w * 2.4, 3, h.d * 2.4, h.x, top, h.z, M.steel); box(land, 30, 1, 1.2, h.x - 9, top + 2, h.z, M.red); box(land, 3, 2, 2.4, h.x + 6, top + 1, h.z, M.concrete); tube(land, 0.07, 0.07, 15, h.x - 21, top - 5.5, h.z, M.steel, "y"); box(land, 1, 1.4, 1, h.x - 21, top - 13, h.z, M.steel); return;
   }
+  if (k === "fort") { // an old mud wall with teeth on top
+    box(land, h.w * 2, h.h, h.d * 2, h.x, mid, h.z, M.wall2); box(land, h.w * 2 + 0.5, 0.5, h.d * 2 + 0.5, h.x, top - 1.6, h.z, M.wall); const long = h.w > h.d, n = Math.max(2, Math.round(Math.max(h.w, h.d) * 2 / 2.4));
+    for (let a = 0; a < n; a++) { const at = (a - (n - 1) / 2) * 2.4; for (const s of h.w === h.d ? [-1, 1] : [0]) box(land, long ? 1.3 : 1.2, 1, long ? 1.2 : 1.3, h.x + (long ? at : s ? s * (h.w - 0.6) : 0), top + 0.45, h.z + (long ? 0 : at), M.wall2); } return;
+  }
   if (k === "seawall") { box(land, h.w * 2, h.h, h.d * 2, h.x, mid, h.z, M.concrete); box(land, h.w * 2 + 0.4, 0.3, h.d * 2 + 0.2, h.x, top, h.z, M.rock); return; }
   if (k === "crate") { box(land, h.w * 2, h.h, h.d * 2, h.x, mid, h.z, M.wood); for (const s of [-1, 1]) { box(land, h.w * 2 + 0.15, 0.25, h.d * 2 + 0.15, h.x, top - 0.2 - (s + 1) * 0.95, h.z, M.wall2); } return; }
   if (k === "hut") { box(land, h.w * 2, h.h, h.d * 2, h.x, mid, h.z, wall); box(land, h.w * 2 + 0.9, 0.4, h.d * 2 + 0.9, h.x, top, h.z, M.roof); for (const s of [-1, 1]) { box(land, 1.5, 2.3, 0.2, h.x, top - h.h + 2.6, h.z + s * h.d, M.wood); for (const a of [-0.6, 0.6]) box(land, 1, 0.9, 0.2, h.x + a * h.w, top - 1.4, h.z + s * h.d, M.steel); } return; }
@@ -183,7 +195,13 @@ function buildHouse(h, i) {
 // The sea, bridges, boats, and balloons
 function buildExtras() {
   const P = map.plan;
-  if (P.sea !== undefined) {
+  if (P.water !== undefined) { const m = new T.Mesh(new T.PlaneGeometry(110, 3000), M.sea); m.rotation.x = -Math.PI / 2; m.position.set(P.riverX(0), P.water, 0); land.add(m); } // a river
+  for (const [x, z] of P.wire || []) { // barbed wire: crossed posts with loops between them
+    const at = a => height(x, z + a); for (const a of [-7, 0, 7]) for (const s of [-1, 1]) box(land, 0.12, 2, 0.12, x, at(a) + 0.7, z + a, M.wood).rotation.set(0, 0, s * 0.6);
+    for (let a = -7; a <= 7; a += 1) { const r = new T.Mesh(new T.TorusGeometry(0.6, 0.025, 4, 12), M.steel); r.position.set(x, at(a) + 0.65, z + a); r.rotation.y = a % 2 ? 0.35 : -0.35; land.add(r); }
+  }
+  if (P.open_) { const m = new T.Mesh(new T.PlaneGeometry(4200, 4200), M.sea); m.rotation.x = -Math.PI / 2; m.position.set(0, P.sea, 0); land.add(m); }
+  else if (P.sea !== undefined) {
     const sea = new T.Mesh(new T.PlaneGeometry(1300, 3000), M.sea); sea.rotation.x = -Math.PI / 2; sea.position.set(-1160, P.sea, 0); land.add(sea);
     if (P.island) for (const [w, d, x, z] of [[2320, 1100, 650, 1250], [2320, 1100, 650, -1250], [1110, 1400, 1255, 0]]) { // the other sides of the island
       const m = new T.Mesh(new T.PlaneGeometry(w, d), M.sea); m.rotation.x = -Math.PI / 2; m.position.set(x, P.sea, z); land.add(m);
@@ -218,19 +236,19 @@ function weather(dt) {
 // The colored ring around each base. On attack and defend maps the bases move with the fight.
 let baseDiscs = [], basesAt = "";
 function drawBases() {
-  const at = map.BASES.map(b => [b.x, b.z]).join(); if (baseDiscs.length && at === basesAt) return;
+  const at = map.id + map.BASES.map(b => [b.x, b.z]).join(); if (at === basesAt && (baseDiscs.length || map.plan.open_)) return;
   for (const d of baseDiscs) { land.remove(d); d.geometry.dispose(); }
-  basesAt = at; baseDiscs = map.BASES.map((b, t) => disc(b.x, b.z, b.r - 1.5, b.r, M.teams[t], height(b.x, b.z) + 0.2));
+  basesAt = at; baseDiscs = map.plan.open_ ? [] : map.BASES.map((b, t) => disc(b.x, b.z, b.r - 1.5, b.r, M.teams[t], height(b.x, b.z) + 0.2));
 }
 function buildScenery() {
-  map.FIELDS.forEach((f, t) => {
+  if (!map.plan.open_) map.FIELDS.forEach((f, t) => {
     const strip = new T.Mesh(new T.PlaneGeometry(f.w * 2, f.l * 2), M.road); strip.rotation.x = -Math.PI / 2; strip.position.set(f.x, 0.1, f.z); strip.receiveShadow = true; land.add(strip);
     for (let i = -7; i <= 7; i++) { const m = new T.Mesh(new T.PlaneGeometry(1.4, 11), M.paint); m.rotation.x = -Math.PI / 2; m.position.set(f.x, 0.17, f.z + i * 22); land.add(m); }
     for (const e of [-1, 1]) box(land, f.w * 2, 0.25, 2, f.x, 0.1, f.z + e * f.l, M.teams[t]);
     for (const z of [-60, 0, 60]) { const x = f.x + 62 * (f.x > 0 ? 1 : -1); put("warehouse", [11, 9, 13], x, height(x, f.z + z) - 0.5, f.z + z); } // hangars
   });
-  baseDiscs = []; map.HOMES.forEach(b => { if (map.sea < -99 + 1 || b.x > -400) disc(b.x, b.z, 0, b.r, M.road); }); // not on a beach
-  for (const h of [...map.HOMES, ...map.FIELDS]) { // flak guns
+  baseDiscs = []; map.HOMES.forEach(b => { if (!map.plan.open_ && (map.sea < -99 + 1 || b.x > -400)) disc(b.x, b.z, 0, b.r, M.road); }); // not on a beach
+  for (const h of map.plan.open_ ? [] : [...map.HOMES, ...map.FIELDS]) { // flak guns
     const y = height(h.x + 42, h.z); box(land, 5, 2, 5, h.x + 42, y + 1, h.z, M.wall2); const g = tube(land, 0.2, 0.25, 6, h.x + 42, y + 4, h.z, M.steel, "y"); g.rotation.x = 0.5;
   }
   map.CAMPS.forEach((camps, t) => camps.forEach(c => { // tents and a flag where soldiers start
@@ -242,7 +260,10 @@ function buildScenery() {
   }));
   for (const q of map.POINTS) {
     const ring = disc(q.x, q.z, q.r - 1.2, q.r, new T.MeshBasicMaterial({ color: 0xf3f1e7 }), q.y + 0.25), pole = tube(land, 0.2, 0.25, 16, q.x, q.y + 8, q.z, M.steel, "y");
-    { const at = ring.geometry.attributes.position; for (let n = 0; n < at.count; n++) at.setZ(n, height(q.x + at.getX(n), q.z - at.getY(n)) - q.y + 0.1); } // the ring follows the ground
+    if (map.plan.open_) { // a sea zone: a ring of buoys, and a big one with the flag
+      tube(land, 2.6, 3.4, 2.4, q.x, q.y + 0.6, q.z, M.red, "y"); tube(land, 2.2, 2.6, 0.7, q.x, q.y + 2.1, q.z, M.paint, "y");
+      for (let n = 0; n < 24; n++) { const a = n / 24 * Math.PI * 2, x = q.x + Math.sin(a) * q.r, z = q.z + Math.cos(a) * q.r; tube(land, 0.5, 1.1, 1.9, x, q.y + 0.8, z, n % 2 ? M.red : M.paint, "y"); }
+    } else { const at = ring.geometry.attributes.position; for (let n = 0; n < at.count; n++) at.setZ(n, height(q.x + at.getX(n), q.z - at.getY(n)) - q.y + 0.1); } // the ring follows the ground
     const flag = box(land, 6, 3.6, 0.15, q.x + 3.2, q.y + 14, q.z, mat(0xf3f1e7)); flags.push({ ring, flag, pole });
   }
   map.houses.forEach((h, i) => { const from = land.children.length; buildHouse(h, i); for (const m of land.children.slice(from)) m.house = i; });
@@ -367,7 +388,7 @@ const FLAG_SPOTS = {
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], p51: [0.7, -4.15, 0.65], cf188: [0.85, -2.75, 0.65], alphajet: [1, -4.35, 1],
   challenger3: [2.3, -0.35, 0.5], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
-  leopardc1: [2.3, -1.4, 0.5], centurion: [1.1, 0.35, 0.6],
+  leopardc1: [2.3, -1.4, 0.5], centurion: [1.07, 0.39, 0.5],
 };
 const flagPaint = {}, flagShapes = {};
 function flagMaterial(nation) {
@@ -518,6 +539,27 @@ function carrierModel(team, body) {
   });
   return { g, turrets, radar };
 }
+// A long round hull that is mostly under the water, with a tower, a small deck, and a periscope
+function submarineModel(team, body) {
+  const g = new T.Group(), mark = M.teams[team], ball = (r, x, y, z, m, sx, sy, sz) => { const o = new T.Mesh(new T.SphereGeometry(r, 20, 14), m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  tube(g, 2.4, 2.4, 34, 0, 0, 1, body); ball(2.4, 0, 0, 18, body, 1, 1, 4.1); tube(g, 2.4, 0.5, 11, 0, 0.1, -21.5, body); // tube: the first size is the front
+  box(g, 2.3, 0.7, 44, 0, 2.35, 0.5, M.deck); box(g, 1.3, 0.5, 5, 0, 2.3, 24, M.deck); for (let z = -19; z < 22; z += 2) box(g, 2.1, 0.06, 0.18, 0, 2.73, z, M.track);
+  box(g, 2, 3.1, 7, 0, 4, 2.5, body); tube(g, 1, 1, 3.1, 0, 4, 6, body, "y"); tube(g, 1, 1, 3.1, 0, 4, -1, body, "y"); box(g, 2.3, 0.25, 7.4, 0, 5.55, 2.5, M.steel); box(g, 2.06, 0.9, 2.2, 0, 4.6, 2.2, mark); // the tower, with the team color
+  for (const s of [-1, 1]) { box(g, 0.06, 0.9, 7, s * 1.1, 6.05, 2.5, M.steel).visible = false; for (let z = -0.5; z < 6; z += 1.6) tube(g, 0.04, 0.04, 0.9, s * 1.08, 6.1, z, M.steel, "y"); tube(g, 0.04, 0.04, 6.4, s * 1.08, 6.55, 2.5, M.steel);
+    box(g, 3.2, 0.2, 1.9, s * 3, 0, -23, body); box(g, 2.6, 0.2, 1.6, s * 3, 0.6, 19.5, body); tube(g, 0.3, 0.3, 0.3, s * 1, 0.5, 25.6, M.track); }
+  box(g, 0.25, 4.2, 2.2, 0, 0.6, -24.6, body); tube(g, 0.05, 0.05, 27, 0, 4.4, -12, M.steel).rotation.x = Math.PI / 2 + 0.09; tube(g, 0.13, 0.13, 3.4, 0, 6.8, 0.6, M.steel, "y"); // rudder, wire, and a mast
+  box(g, 0.1, 1, 1.7, 0, 7.6, -0.4, mark); tube(g, 0.05, 0.05, 1.6, 0, 7.4, 0.5, M.steel, "y");
+  const scope = new T.Group(); scope.position.set(0, 0, 2.5); g.add(scope); tube(scope, 0.13, 0.16, 7, 0, 5.4, 0, M.steel, "y"); box(scope, 0.42, 0.5, 0.5, 0, 8.95, 0.05, M.steel); box(scope, 0.3, 0.26, 0.05, 0, 8.98, 0.32, M.glass);
+  return { g, turrets: [], scope };
+}
+// The open parachute, above a soldier
+function chuteModel(team) {
+  const g = new T.Group(), n = 16;
+  for (let i = 0; i < n; i++) { const s = new T.Mesh(new T.SphereGeometry(3.3, 3, 7, i / n * Math.PI * 2, Math.PI * 2 / n, 0, 1.35), i % 4 ? chuteCloth() : M.teams[team]); s.scale.y = 0.72; s.position.y = 5.1; s.castShadow = true; g.add(s); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, top = new T.Vector3(Math.sin(a) * 3.2, 5.6, Math.cos(a) * 3.2), low = new T.Vector3(Math.sin(a) * 0.2, 1.5, Math.cos(a) * 0.2), line = tube(g, 0.012, 0.012, top.distanceTo(low), 0, 0, 0, M.paint, "y"); line.position.copy(top).add(low).multiplyScalar(0.5); line.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), top.clone().sub(low).normalize()); }
+  return g;
+}
+let cloth; const chuteCloth = () => cloth = cloth || new T.MeshLambertMaterial({ color: 0xe4e0d0, side: T.DoubleSide });
 function soldierModel(team, body, type) {
   const g = new T.Group(), arms = new T.Group(), rifle = new T.Group(), launcher = new T.Group(), mark = M.teams[team], legs = [-1, 1].map(s => { const leg = new T.Group(); leg.position.set(s * 0.104, 0.88, 0); g.add(leg); return leg; });
   arms.position.y = 1.4; g.add(arms); arms.add(rifle, launcher);
@@ -532,11 +574,15 @@ function soldierModel(team, body, type) {
       for (const z of [0.36, 0.5]) box(on, 0.03, 0.07, 0.03, 0, 0.09, z, M.track); box(on, 0.062, 0.055, 0.5, 0, -0.015, 0.76, M.wood); for (const s of [-1, 1]) tube(on, 0.009, 0.009, 0.3, s * 0.03, -0.04, 0.98, M.steel);
     }
   }
+  if (type === "paratrooper") { // a parachute bag, straps, and a short gun with a long round of bullets
+    box(g, 0.36, 0.42, 0.17, 0, 1.22, -0.27, M.tent); box(g, 0.28, 0.17, 0.12, 0, 1.08, 0.2, M.tent); for (const s of [-1, 1]) box(g, 0.05, 0.5, 0.03, s * 0.12, 1.28, 0.165, M.wood);
+    const on = new T.Group(); on.position.set(-0.123, 0.01, 0); on.rotation.set(0.053, 0.054, 0); rifle.add(on); tube(on, 0.055, 0.055, 0.05, 0, -0.09, 0.52, M.steel); box(on, 0.03, 0.2, 0.04, 0, -0.12, 0.52, M.track);
+  }
   return { g, legs, arms, rifle, launcher, stride: 0 };
 }
 function makeModel(type, team, paint) {
   requestModel(type);
-  const kind = (CONFIG.vehicles[type] || CONFIG.carrier).kind, body = paint ? paintMaterial(paint, type) : (kind === "tank" ? M.bodies : M.planes)[team], m = kind === "tank" ? tankModel(team, body, type) : kind === "soldier" ? soldierModel(team, body, type) : type === "carrier" ? carrierModel(team, body) : CONFIG.landing[type] ? landingModel(team, body, type) : type === "battleship" ? battleshipModel(team, body) : kind === "ship" ? shipModel(team, body) : planeModel(team, body, type);
+  const kind = (CONFIG.vehicles[type] || CONFIG.landing[type] || CONFIG.carrier).kind, body = paint ? paintMaterial(paint, type) : (kind === "tank" ? M.bodies : M.planes)[team], m = kind === "tank" ? tankModel(team, body, type) : kind === "soldier" ? soldierModel(team, body, type) : type === "carrier" ? carrierModel(team, body) : CONFIG.landing[type] && kind === "ship" ? landingModel(team, body, type) : type === "battleship" ? battleshipModel(team, body) : type === "submarine" ? submarineModel(team, body) : kind === "ship" ? shipModel(team, body) : planeModel(team, body, type);
   m.key = paintKey(paint);
   m.temporary = !!READY[type] && !MODELS[type];
   if (paint) m.own = body;
@@ -566,7 +612,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
   shop.c.aspect = w / h; shop.c.zoom = close.zoom;
   shop.c.updateProjectionMatrix();
   shop.spin += close.turn; shop.m.g.rotation.y = shop.spin;
-  const up = close.tilt ?? 0.44, d = { tank: 16, plane: BOMBERS[type] ? 31 : 18, soldier: 5.2, ship: type === "battleship" ? 205 : 112 }[kind], mid = { tank: 1.3, plane: BOMBERS[type] ? 1 : 0, soldier: 0.95, ship: type === "battleship" ? 10 : 5 }[kind]; shop.c.position.set(0, mid + Math.sin(up) * d, Math.cos(up) * d); shop.c.lookAt(0, mid, 0);
+  const up = close.tilt ?? 0.44, d = { tank: 16, plane: BOMBERS[type] ? 31 : 18, soldier: 5.2, ship: type === "battleship" ? 205 : type === "submarine" ? 100 : 112 }[kind], mid = { tank: 1.3, plane: BOMBERS[type] ? 1 : 0, soldier: 0.95, ship: type === "battleship" ? 10 : type === "submarine" ? 1 : 5 }[kind]; shop.c.position.set(0, mid + Math.sin(up) * d, Math.cos(up) * d); shop.c.lookAt(0, mid, 0);
   // Share the battle's WebGL context and copy the preview before the frame ends.
   const view = renderer.domElement;
   const ratio = Math.min(renderer.getPixelRatio(), view.width / w, view.height / h);
@@ -698,7 +744,7 @@ const READY = {
   type96: { up: 2, hull: [1.93, 1.1, -0.9], antenna: [-0.7, 0.1, -1.0], roll: { x: 1.5, wheels: [[1.9, 0.44, 0.38], [1.14, 0.44, 0.38], [0.38, 0.44, 0.38], [-0.38, 0.44, 0.38], [-1.14, 0.44, 0.38], [-1.9, 0.44, 0.38]], ends: [[2.6, 0.72, 0.3], [-2.6, 0.74, 0.32]] } },
   challenger1: { up: 2.05, hull: [1.93, 1.1, -0.9], antenna: [-1, 0.6, -1.5], roll: { x: 1.28, wheels: [[2.27, 0.45, 0.38], [1.43, 0.45, 0.38], [0.65, 0.45, 0.38], [-0.29, 0.45, 0.38], [-1.08, 0.45, 0.38], [-2.01, 0.45, 0.38]], ends: [[3.08, 0.69, 0.27], [-2.7, 0.69, 0.32]] } },
   leopardc1: { up: 2.05, hull: [1.87, 1.1, -0.5], antenna: [-0.7, 0.4, -1.1], roll: { x: 1.52, wheels: [[2.25, 0.42, 0.35], [1.51, 0.42, 0.35], [0.76, 0.42, 0.35], [0.02, 0.42, 0.35], [-0.73, 0.42, 0.35], [-1.48, 0.42, 0.35], [-2.22, 0.42, 0.35]], ends: [[3.12, 0.9, 0.31], [-3.13, 0.86, 0.32]] } },
-  centurion: { up: 2.08, hull: [1.91, 1.0, -0.9], antenna: [-0.75, 0.45, -1.2], roll: { x: 1.5, wheels: [[1.67, 0.4, 0.35], [0.84, 0.4, 0.35], [0.01, 0.4, 0.35], [-0.81, 0.4, 0.35], [-1.64, 0.4, 0.35], [-2.47, 0.4, 0.35]], ends: [[2.45, 0.78, 0.27], [-3.29, 0.73, 0.32]] } },
+  centurion: { up: 2.05, hull: [1.9, 1.05, -0.9], antenna: [-0.75, 0.45, -1.0], roll: { x: 1.5, wheels: [[2.2, 0.47, 0.41], [1.33, 0.47, 0.41], [0.42, 0.47, 0.41], [-0.45, 0.47, 0.41], [-1.36, 0.47, 0.41], [-2.23, 0.47, 0.41]], ends: [[2.95, 0.74, 0.32], [-2.95, 0.74, 0.33]] } },
   amx30: { up: 2.05, hull: [1.88, 1.38, -1.7], antenna: [-0.7, 0.0, -1.0], roll: { x: 1.5, wheels: [[1.95, 0.5, 0.45], [0.97, 0.5, 0.45], [0.0, 0.5, 0.45], [-0.97, 0.5, 0.45], [-1.95, 0.5, 0.45]], ends: [[2.65, 0.8, 0.3], [-2.7, 0.8, 0.32]] } },
   jagdpanther: { up: 2, hull: [1.94, 1.12, -0.5], roll: { x: 1.5, wheels: [[2.04, 0.5, 0.43], [0.87, 0.5, 0.43], [-0.3, 0.5, 0.43], [-1.47, 0.5, 0.43]], ends: [[2.85, 0.78, 0.34], [-2.75, 0.76, 0.32]] } },
   tiger: { up: 2.25, hull: [1.66, 1.62, -0.6], antenna: [-0.8, 0.25, -1.0], roll: { x: 1.5, wheels: [[2.11, 0.51, 0.42], [1.02, 0.51, 0.42], [-0.08, 0.51, 0.42], [-1.19, 0.51, 0.42]], ends: [[2.77, 0.82, 0.36], [-2.4, 0.55, 0.31]] } },
@@ -911,6 +957,7 @@ const JETS = {
 };
 // Bombers, in the same measurements as the jets, then made bigger. engines: how far out they are. props: propellers instead of jets.
 const BOMBERS = {
+  c47: { wing: [[0.6, 1.5], [2.4, 1.4], [5.8, -0.1], [5.8, -0.6], [2.4, -0.9], [0.6, -0.9]], tail: [[0.2, -4.1], [2.3, -4.7], [2.3, -5.3], [0.2, -5.3]], fin: [[-3.2, 0], [-4.5, 2], [-5.4, 2], [-5.5, 0]], engines: [1.6], props: true, fat: 1.08, transport: true },
   b17: { wing: [[0.6, 1.7], [5.7, 0.4], [5.7, -0.4], [0.6, -0.8]], tail: [[0.2, -4], [2.4, -4.5], [2.4, -5.2], [0.2, -5.3]], fin: [[-2.2, 0], [-4.3, 2], [-5.3, 2], [-5.4, 0]], engines: [1.7, 3.1], props: true },
   he111: { wing: [[0.6, 1.6], [3.6, 1.1], [5.5, 0.2], [5.5, -0.3], [3.6, -1], [0.6, -1.3]], tail: [[0.2, -4.1], [1.9, -4.4], [2.1, -4.9], [1.7, -5.3], [0.2, -5.3]], fin: [[-3.8, 0], [-4.5, 1.6], [-5.2, 1.6], [-5.5, 0]], engines: [1.75], props: true, glass: true },
   g4m: { wing: [[0.6, 1.3], [5.6, 0.3], [5.6, -0.3], [0.6, -1.2]], tail: [[0.2, -4.1], [2.2, -4.6], [2.2, -5.1], [0.2, -5.3]], fin: [[-3.4, 0], [-4.6, 1.9], [-5.3, 1.9], [-5.5, 0]], engines: [1.7], props: true, fat: 1.15 },
@@ -921,14 +968,15 @@ const BOMBERS = {
   tu95: { wing: [[0.6, 2], [5.8, -1.6], [5.8, -2.3], [2.2, -0.6], [0.6, -0.5]], tail: [[0.2, -4], [2.4, -5], [2.4, -5.6], [0.2, -5.1]], fin: [[-2.9, 0], [-4.8, 2.2], [-5.7, 2.2], [-5.3, 0]], engines: [1.8, 3.4], props: true, fat: 0.9 },
 };
 function bomberModel(team, body, type) {
-  const k = CONFIG.vehicles[type].scale, B = BOMBERS[type], f = B.fat || 1, outer = new T.Group(), g = new T.Group(), mark = M.teams[team], props = [], engines = [], lift = 1.6 * (k - 1);
+  const k = (CONFIG.vehicles[type] || CONFIG.landing[type]).scale, B = BOMBERS[type], f = B.fat || 1, outer = new T.Group(), g = new T.Group(), mark = M.teams[team], props = [], engines = [], lift = 1.6 * (k - 1);
   g.scale.setScalar(k); g.position.y = lift; outer.add(g);
   const round = (a, b, l, z, m, x = 0, y = 0) => tube(g, a, b, l, x, y, z, m), ball = (r, x, y, z, m, long = 1) => { const o = new T.Mesh(new T.SphereGeometry(r, 14, 10), m); o.scale.z = long; o.position.set(x, y, z); o.castShadow = true; g.add(o); };
-  round(0.45 * f, 0.72 * f, 1.3, 4, body); round(0.72 * f, 0.75 * f, 4.6, 1.05, body); round(0.75 * f, 0.28, 4.3, -3.4, body); ball(0.45 * f, 0, 0, 4.62, B.glass || B.props ? M.glass : body, 1.3); ball(0.3, 0, 0, -5.55, M.glass);
+  round(0.45 * f, 0.72 * f, 1.3, 4, body); round(0.72 * f, 0.75 * f, 4.6, 1.05, body); round(0.75 * f, 0.28, 4.3, -3.4, body); ball(0.45 * f, 0, 0, 4.62, !B.transport && (B.glass || B.props) ? M.glass : body, 1.3); ball(0.3, 0, 0, -5.55, M.glass);
   if (B.glass) ball(0.62 * f, 0, 0, 4.1, M.glass, 1.2);
   ball(0.42, 0, 0.62 * f, 2.9, M.glass, 1.9);
-  for (const [y, z, s] of [[0.72 * f, 0.7, 1], [-0.7 * f, -0.9, -1]]) { ball(0.36, 0, y, z, M.glass); for (const x of [-0.12, 0.12]) round(0.04, 0.04, 0.9, z - 0.55, M.steel, x, y + s * 0.18); } // the automatic guns
-  for (const x of [-0.1, 0.1]) round(0.04, 0.04, 0.7, -6, M.steel, x, 0);
+  if (B.transport) { for (const s of [-1, 1]) for (let z = 2.2; z > -3; z -= 0.62) ball(0.13, s * 0.72 * f, 0.18, z, M.glass); box(g, 0.1, 1, 0.75, 0.62 * f, 0.02, -3.5, M.track); } // windows, and the open door
+  else for (const [y, z, s] of [[0.72 * f, 0.7, 1], [-0.7 * f, -0.9, -1]]) { ball(0.36, 0, y, z, M.glass); for (const x of [-0.12, 0.12]) round(0.04, 0.04, 0.9, z - 0.55, M.steel, x, y + s * 0.18); } // the automatic guns
+  if (!B.transport) for (const x of [-0.1, 0.1]) round(0.04, 0.04, 0.7, -6, M.steel, x, 0);
   const edge = x => { const zs = []; B.wing.forEach((a, i) => { const b = B.wing[(i + 1) % B.wing.length]; if ((a[0] - x) * (b[0] - x) < 0) zs.push(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])); }); return [Math.max(...zs), Math.min(...zs)]; };
   const tip = Math.max(...B.wing.map(p => p[0])), F = B.fin, base = F[0][1], top = F[1][1], cut = (p, q) => [p[0] + (q[0] - p[0]) * 0.6, base + (top - base) * 0.6];
   for (const s of [-1, 1]) {
@@ -1084,13 +1132,15 @@ function syncVehicles(w, dt, hideId, myId) {
     }
     if (m && m.key !== paintKey(paint)) { dropModel(m); m = null; } // repainted
     if (!m) { m = makeModel(v.type, v.team, paint); models.set(v.id, m); scene.add(m.g); }
-    m.g.visible = v.id !== hideId && (v.kind !== "soldier" || camera.position.distanceTo(m.g.position) < 700);
+    m.g.visible = v.id !== hideId && (v.kind !== "soldier" || v.chute || camera.position.distanceTo(m.g.position) < 700);
     m.g.position.set(v.x, v.y, v.z); m.g.quaternion.setFromRotationMatrix(basis.makeBasis(v3(v.X), v3(v.Y), v3(v.Z)));
     if (v.kind === "soldier") {
+      if (v.boat && v.boat.spec.fly) { m.g.visible = false; continue; } // sitting inside the plane
+      const open = v.chute === "open"; if (open && !m.chute) { m.chute = chuteModel(v.team); m.g.add(m.chute); m.open = 0; } if (m.chute) { m.chute.visible = open; if (open) { m.open = Math.min(1, m.open + dt * 2.5); m.chute.scale.set(0.25 + 0.75 * m.open, 0.6 + 0.4 * m.open, 0.25 + 0.75 * m.open); m.g.rotateZ(Math.sin(performance.now() / 900 + v.id) * 0.06); m.g.rotateX(Math.sin(performance.now() / 1100 + v.id) * 0.05); } }
       if (v.nest) { if (v.nest.type === "pillbox") m.g.visible = false; m.legs[0].rotation.x = m.legs[1].rotation.x = 0; m.arms.rotation.x = 0; m.rifle.visible = m.launcher.visible = false; continue; }
       m.stride += v.speed * dt * 1.5; const swing = Math.min(1, v.speed / 5) * (v.running ? 0.95 : 0.6) * Math.sin(m.stride);
       m.legs[0].rotation.x = v.air ? 0.5 : swing; m.legs[1].rotation.x = v.air ? -0.4 : -swing;
-      m.arms.rotation.x = v.running ? 0.5 : -v.pitch; m.rifle.visible = v.weapon !== "rocket"; m.launcher.visible = !m.rifle.visible;
+      m.toss = Math.max(0, (m.toss || 0) - dt * 2.6); m.arms.rotation.x = (v.running ? 0.5 : -v.pitch) - Math.sin(m.toss * Math.PI) * 1.3; m.rifle.visible = v.weapon !== "rocket"; m.launcher.visible = !m.rifle.visible;
       continue;
     }
     if (v.type === "carrier") { // too big to rock in the waves
@@ -1103,6 +1153,7 @@ function syncVehicles(w, dt, hideId, myId) {
     if (v.kind === "ship") {
       const bob = Math.sin(performance.now() / 1300 + v.id); const calm = v.spec.landing ? 0.5 : 30 / v.spec.long, L = v.spec.long, B = v.spec.beam; m.big = !!v.spec.flak;
       m.g.position.y += bob * 0.18 * calm; m.g.rotateX(bob * 0.006 * calm); m.g.rotateZ(Math.sin(performance.now() / 1700 + v.id) * 0.012 * calm);
+      if (m.scope) { m.g.position.y -= 1.8 * v.deep; m.scope.position.y += ((v.scope ? 1.8 * v.deep : -4.2) - m.scope.position.y) * Math.min(1, 4 * dt); if (v.deep > 0 && v.deep < 1) { if (Math.random() < dt * 40) puff(v.x + v.Z.x * rnd(24) + rnd(2), map.sea + 0.2, v.z + v.Z.z * rnd(24) + rnd(2), 0xe6eef0, 1, 1.4, 0.4); } if (Sim.hidden(v)) { if (v.scope && v.speed > 1 && Math.random() < dt * 14) puff(v.x + v.Z.x * 2.5, map.sea + 0.1, v.z + v.Z.z * 2.5, 0xe6eef0, 0.3, 1.2, 0.1); continue; } } // nothing but the periscope can be seen
       if (m.ramp) m.ramp.rotation.x = 0.12 + v.ramp * 1.62;
       m.turrets.forEach((t, n) => { t.kick *= Math.exp(-4 * dt); t.t.rotation.y = v.turrets[n]; t.guns.rotation.x = -v.up; t.guns.position.z = (t.rest || 1.4) - t.kick; });
       const side = v.spec.landing ? 1.5 : 0.75; if (Math.abs(v.speed) > 2 && Math.random() < dt * 22) for (const [s, z] of [[rnd(B * 0.6), v.spec.landing ? -L - 1.5 : -L], [-B * side - Math.random(), L * 0.6], [B * side + Math.random(), L * 0.6]]) puff(v.x + v.X.x * s + v.Z.x * z, v.y + 0.2, v.z + v.X.z * s + v.Z.z * z, 0xe6eef0, 0.9, 1.8, 0.2, v.X.x * s * 0.5, 0, v.X.z * s * 0.5);
@@ -1183,7 +1234,7 @@ function syncFlying(list, store, make) {
   for (const s of list) {
     seen.add(s.id); let m = store.get(s.id);
     if (!m) { m = make(s); store.set(s.id, m); scene.add(m); }
-    m.position.set(s.x, s.y, s.z); m.lookAt(s.x + s.v.x, s.y + s.v.y, s.z + s.v.z);
+    m.position.set(s.x, s.y, s.z); if (s.v.x || s.v.y || s.v.z) m.lookAt(s.x + s.v.x, s.y + s.v.y, s.z + s.v.z);
   }
   for (const [id, m] of store) if (!seen.has(id)) { scene.remove(m); store.delete(id); }
 }
@@ -1211,6 +1262,11 @@ function event(e) {
   if (e.type === "blast") blast(e.x, e.y, e.z, e.size);
   if (e.type === "destroyed" && e.wreck) burnt.set(e.id, e.wreck);
   if (e.type === "destroyed" && e.kind === "ship") { lost.add(e.id); for (let i = 0; i < (e.big ? 9 : 4); i++) blast(e.x + rnd(e.big ? 14 : 5), e.y + (e.big ? 11 : 4) + rnd(2), e.z + rnd(e.big ? 60 : 16), e.big ? 4.5 : 3.4); return; }
+  if (e.type === "depth") for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3, r = Math.random() * 5; puff(e.x + Math.sin(a) * r, map.sea + 0.3, e.z + Math.cos(a) * r, i % 4 ? 0xeef5f7 : 0xb7d0d8, 1.6 + Math.random(), 1.5 + Math.random(), 0, Math.sin(a) * r * 0.8, 12 + Math.random() * 22, Math.cos(a) * r * 0.8, { heavy: 14 }); }
+  if (e.type === "throw") { const m = models.get(e.id); if (m) m.toss = 1; }
+  if (e.type === "smoke") for (let i = 0; i < 14; i++) puff(e.x + rnd(1), e.y + 0.3, e.z + rnd(1), 0xe3e5e2, 1.6, 1.6, 0.5, rnd(9), 1, rnd(9));
+  if (e.type === "touch") for (let i = 0; i < 8; i++) puff(e.x + rnd(0.7), e.y + 0.2, e.z + rnd(0.7), look_.dust || 0xa79a78, 0.6, 0.8, 0.4, rnd(3), 0, rnd(3));
+  if (e.type === "torpedo") for (let i = 0; i < 12; i++) puff(e.x + rnd(2), map.sea + 0.2, e.z + rnd(2), 0xe6eef0, 0.8, 1, 0.3, rnd(3), 2, rnd(3));
   if (e.type === "catapult") for (let i = 0; i < 16; i++) puff(e.x + rnd(3), e.y - 1.2, e.z + rnd(8), 0xeaf0f2, 0.8, 1.3, 1.2, rnd(2), 0, rnd(2));
   if (e.type === "splash") for (let i = 0; i < 4 + e.size * 8; i++) puff(e.x + rnd(e.size), map.sea + 0.3, e.z + rnd(e.size), i % 3 ? 0xeaf3f6 : 0xbfd8e0, 0.35 * e.size + 0.1, 0.7 + e.size * 0.35, 0, rnd(e.size * 2), (4 + Math.random() * 9) * e.size, rnd(e.size * 2));
   if (e.type === "cannon" && e.big) { const m = models.get(e.id); if (m && m.turrets) m.turrets[e.turret].kick = 1.4; for (let i = 0; i < 12 * e.boom; i++) puff(e.x + rnd(1.2 * e.boom), e.y + rnd(e.boom), e.z + rnd(1.2 * e.boom), i < 5 * e.boom ? 0xffb347 : 0xb9b4a8, 1.3 * e.boom, i < 5 * e.boom ? 0.15 : 1.4, 1, rnd(4), 0, rnd(4)); return; }
@@ -1226,8 +1282,12 @@ function event(e) {
 function draw(w, dt, hideId, myId) {
   weather(dt);
   syncVehicles(w, dt, hideId, myId); syncNests(w);
-  syncFlying(w.shells, shellMeshes, s => { if (s.bomb) { const b = new T.Group(); tube(b, 0.4, 0.36, 1.9, 0, 0, 0, M.track); tube(b, 0.05, 0.4, 0.6, 0, 0, 1.25, M.teams[s.team]); box(b, 1.1, 0.07, 0.6, 0, 0, -1.1, M.steel); box(b, 0.07, 1.1, 0.6, 0, 0, -1.1, M.steel); return b; } if (s.kind === "rocket") { const r = missileModel(s); r.scale.setScalar(0.55); return r; } const m = new T.Mesh(shellGeo, tracer[s.team]); s.big ? m.scale.set(4 * s.boom, 4 * s.boom, 6 * s.boom) : s.kind === "shell" ? m.scale.set(1.8, 1.8, 7) : m.scale.set(1, 1, 6); return m; });
+  syncFlying(w.shells, shellMeshes, s => { if (s.kind === "torpedo") { const b = new T.Group(); tube(b, 0.3, 0.3, 5, 0, 0, 0, M.steel); tube(b, 0.1, 0.3, 0.7, 0, 0, 2.8, M.teams[s.team]); return b; } if (s.kind === "grenade" || s.kind === "smoke") { const b = new T.Group(), o = s.kind === "smoke" ? tube(b, 0.075, 0.075, 0.26, 0, 0, 0, M.steel) : new T.Mesh(new T.SphereGeometry(0.1, 10, 8), M.track); if (s.kind === "smoke") tube(b, 0.08, 0.08, 0.07, 0, 0, 0.05, M.teams[s.team]); else { o.scale.z = 1.3; b.add(o); } return b; } if (s.kind === "charge") { const b = new T.Group(); tube(b, 0.55, 0.55, 1.5, 0, 0, 0, M.track, "x"); for (const x of [-0.5, 0.5]) tube(b, 0.6, 0.6, 0.12, x, 0, 0, M.steel, "x"); return b; } if (s.bomb) { const b = new T.Group(); tube(b, 0.4, 0.36, 1.9, 0, 0, 0, M.track); tube(b, 0.05, 0.4, 0.6, 0, 0, 1.25, M.teams[s.team]); box(b, 1.1, 0.07, 0.6, 0, 0, -1.1, M.steel); box(b, 0.07, 1.1, 0.6, 0, 0, -1.1, M.steel); return b; } if (s.kind === "rocket") { const r = missileModel(s); r.scale.setScalar(0.55); return r; } const m = new T.Mesh(shellGeo, tracer[s.team]); s.big ? m.scale.set(4 * s.boom, 4 * s.boom, 6 * s.boom) : s.kind === "shell" ? m.scale.set(1.8, 1.8, 7) : m.scale.set(1, 1, 6); return m; });
   syncFlying(w.missiles, missileMeshes, missileModel);
+  for (const s of w.smokes || []) if (s.r > 1) for (let n = dt * 7 / Math.max(1, w.smokes.length / 2) + Math.random(); n >= 1; n--) { // thick white smoke, rolling slowly
+    const a = Math.random() * 6.3, d = Math.sqrt(Math.random()) * s.r * 0.75; puff(s.x + Math.sin(a) * d, Math.max(height(s.x, s.z) + 1, s.y - 1 + Math.random() * s.r * 0.55), s.z + Math.cos(a) * d, [0xe3e5e2, 0xd2d5d2, 0xc4c8c6][n % 3 | 0], s.r * 0.45 + Math.random() * 0.6, 3, 0.15, rnd(0.8), 0, rnd(0.8), { thick: 1 });
+  }
+  for (const s of w.shells) if (s.kind === "torpedo" && Math.random() < dt * 40) { const b = Math.random() * s.v.z * dt; puff(s.x + rnd(0.5), map.sea + 0.12, s.z - b + rnd(0.5), 0xf0f7f8, 0.75, 3.2, 0.02); } // a white line of bubbles
   for (const s of w.shells) if (s.kind === "rocket") { const b = Math.random() * dt; puff(s.x - s.v.x * b, s.y - s.v.y * b, s.z - s.v.z * b, 0xd8d3c6, 0.28, 0.7); }
   for (const f of w.flares) { // bright burning dots with a trail of white smoke
     puff(f.x, f.y, f.z, 0xffb347, 0.38 + Math.random() * 0.22, 0.05, 0, f.v.x, f.v.y, f.v.z, { spark: true });

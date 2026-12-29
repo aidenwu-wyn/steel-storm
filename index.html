@@ -15,6 +15,8 @@
   #hud { pointer-events: none; }
   .screen { position: fixed; inset: 0; overflow: auto; display: flex; padding: 24px; background: rgba(10, 5, 6, .84); }
   .screen[hidden] { display: none; }
+  #notice { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; max-width: 90vw; padding: 14px 24px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; font-size: 21px; font-weight: 700; pointer-events: none; } #notice[hidden], #still[hidden] { display: none; }
+  #still { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 11; width: min(460px, 90vw); box-sizing: border-box; padding: 26px 30px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; box-shadow: 0 0 0 100vmax rgba(10, 5, 6, .6); } #still h2 { font-size: 34px; margin: 0 0 8px; }
   .box { margin: auto; width: min(780px, 100%); }
   h1 { font-size: clamp(38px, 7vw, 68px); line-height: 1; margin: 0 0 10px; }
   h2 { font-size: 28px; margin: 0 0 4px; }
@@ -93,9 +95,24 @@
   @media (max-width: 760px) { .stat { grid-template-columns: 1fr auto; } .stat .plus { text-align: left; } }
   .card .ups { color: #ffc861; margin-top: 5px; } .card .ups:empty { display: none; }
   /* Play together */
+  #together [hidden] { display: none; }
+  #together .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  #together .ways button { text-align: left; font-size: 18px; padding: 20px 22px; background: #191314; border-left: 6px solid #7d2127; }
+  #together .ways button:hover { background: #4d2226; border-color: #ee2f3a; }
+  #together h2 { font-size: 24px; margin: 0 0 8px; } #games { display: grid; gap: 8px; margin-bottom: 22px; color: #b5a5a5; font-size: 18px; }
+  .game { display: flex; align-items: center; gap: 14px; background: #191314; border-radius: 5px; padding: 8px 14px 8px 8px; font-size: 18px; color: #b5a5a5; } #roomMap { margin-bottom: 18px; }
+  .game canvas { position: static; width: 112px; height: 52px; border-radius: 3px; flex: none; } .game div { flex: 1; min-width: 0; } .game b { display: block; font-size: 21px; color: #f3f1e7; } .game button { background: #d01822; font-size: 18px; font-weight: 700; padding: 9px 20px; } .game button:hover:enabled { background: #ea2f39; }
+  #together .ways b { display: block; font-size: 24px; margin-bottom: 4px; }
+  #together .ways #quickJoin { background: #d01822; border-color: #fff; } #together .ways #quickJoin:hover { background: #ea2f39; }
+  #roomCode { width: 9em; text-transform: uppercase; } #roomCode::placeholder { opacity: .45; }
+  #roomShare { font-size: 20px; margin: 0 0 12px; } #roomShown { display: block; font-size: 64px; line-height: 1.1; letter-spacing: .14em; color: #ffd98a; user-select: text; -webkit-user-select: text; }
+  #together .seats { gap: 6px; }
+  #together .seats div { padding: 8px 12px; }
+  #together .seats b { font-size: 19px; }
+  #together select { font: inherit; }
   #together ol { font-size: 20px; line-height: 1.45; padding-left: 26px; margin: 0 0 22px; } #together li { margin-bottom: 10px; }
   #together .choices { align-items: center; font-size: 19px; margin-bottom: 18px; } #address b { font-size: 26px; color: #ffd98a; user-select: text; -webkit-user-select: text; }
-  #myName, #serverName { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus { outline: 3px solid #fff; }
+  #myName, #serverName, #roomCode, #accountName, #accountRename { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus, #accountName:focus, #accountRename:focus { outline: 3px solid #fff; }
   .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; } .seats div { background: #191314; border-radius: 5px; padding: 16px 20px; font-size: 18px; color: #b5a5a5; } .seats b { display: block; font-size: 28px; color: #f3f1e7; } .seats .on { box-shadow: inset 5px 0 #b9f07c; }
   body.online .ups, body.online #upgradeMenu { display: none; } /* no upgrades when you play together, so it is fair */
   /* Stats. Sizes follow the window's height, so both teams fit without scrolling. */
@@ -126,6 +143,15 @@
   .screen h1 { text-transform: uppercase; letter-spacing: .01em; }
   .screen:not(#title) h1::after { content: ""; display: block; width: 84px; height: 5px; margin-top: 8px; background: #d01822; }
   #paint h1::after { display: none; }
+  .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .who .purse { margin: 0; } #accountOpen { font-size: 18px; font-weight: 700; padding: 8px 16px; }
+  #account [hidden] { display: none; } #account .choices { align-items: center; font-size: 19px; margin-bottom: 14px; } #account .small { font-size: 16px; } #accountNote { color: #ffd98a; } #account .row { margin-bottom: 14px; }
+  img.logo { object-fit: cover; } .logo { flex: none; width: 40px; height: 40px; border-radius: 16%; }
+  #accountOpen { display: flex; align-items: center; gap: 9px; } #accountOpen .logo { width: 28px; height: 28px; margin: -3px 0 -3px -8px; } #together .seats .logo { float: left; margin-right: 12px; }
+  #account #accountLogo { padding: 0; background: none; line-height: 0; } #accountLogo .logo, #accountNewFace .logo { width: 84px; height: 84px; } #accountNewFace { line-height: 0; } .logoTitle { font-size: 19px; margin-bottom: 8px; }
+  .logoPick { margin-bottom: 16px; } .logoPictures, .logoColors { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; } .logoPick button { padding: 0; line-height: 0; border: 3px solid transparent; background: none; } .logoPick .logo { width: 68px; height: 68px; } .logoPictures { max-width: 660px; } .logoColors button { width: 38px; height: 38px; } .logoPick button[aria-pressed="true"] { border-color: #fff; }
+  #accountGoogle { display: flex; align-items: center; gap: 12px; background: #fff; color: #1f1f1f; font-size: 20px; font-weight: 700; padding: 13px 24px; margin-bottom: 16px; } #accountGoogle svg { width: 22px; height: 22px; } #accountGoogle:hover:enabled { background: #e8eaed; }
+  #accountStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; } #accountStats div { background: #191314; border-radius: 5px; padding: 12px 16px; font-size: 17px; color: #b5a5a5; } #accountStats b { display: block; font-size: 28px; color: #f3f1e7; }
+  #accountSure { background: #191314; border-left: 6px solid #d01822; border-radius: 5px; padding: 16px 20px 4px; margin-bottom: 14px; }
   /* Main menu: buttons on the left, the battlefield on the right */
   #title { padding: 0; background: linear-gradient(90deg, #080405 0, rgba(8, 4, 5, .94) min(430px, 60%), rgba(30, 3, 6, .4) min(820px, 100%), rgba(60, 0, 6, .3)); }
   #title .box { width: min(460px, 100%); margin: auto auto auto 0; padding: 28px 24px 28px clamp(24px, 6vw, 90px); }
@@ -145,9 +171,39 @@
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
   <h1>Steel<em>storm</em></h1>
-  <div class="purse"></div>
+  <div class="who"><div class="purse"></div><button class="plain" id="accountOpen" hidden>Sign in</button></div>
   <nav hidden><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
 </div><div id="version">Test copy</div></div>
+<div class="screen" id="account" hidden><div class="box">
+  <h1 id="accountTitle">Sign in</h1>
+  <p id="accountNote" role="status" hidden></p>
+  <div id="account-out">
+    <p>Sign in to keep your coins, vehicles, upgrades, and paint on any computer. You can also play without it.</p>
+    <button id="accountGoogle"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.71a5.4 5.4 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>Continue with Google</button>
+    <p class="small">Other players only see the player name you choose, never your Google name, email, or photo.</p>
+  </div>
+  <div id="account-new" hidden><form id="accountForm">
+    <label class="choices">Player name <input id="accountName" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <p class="small">Other players see this name, so don't use your real full name.</p>
+    <div class="choices"><span id="accountNewFace"></span><button type="button" id="accountNewUpload">Add profile picture</button><button type="button" id="accountNewNoPhoto" hidden>Remove picture</button></div>
+    <p class="logoTitle">Pick your logo. Other players see this one, and only you see your profile picture.</p>
+    <div class="logoPick" id="accountNewLogo"></div>
+    <label class="choices" id="accountMoveRow"><input type="checkbox" id="accountMove" checked> <span id="accountMoveText"></span></label>
+    <div class="row"><button class="go">Create profile</button><button type="button" class="plain accountOut">Cancel</button></div>
+  </form></div>
+  <input type="file" id="accountFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+  <div id="account-in" hidden>
+    <div class="choices"><button id="accountLogo" title="Change logo"></button><button id="accountChange">Change logo</button><button id="accountUpload">Add profile picture</button><button id="accountNoPhoto" hidden>Remove picture</button></div>
+    <p class="small" id="accountOnlyYou" hidden>Only you see your profile picture. Other players see your game logo.</p>
+    <div class="logoPick" id="accountPick" hidden></div>
+    <label class="choices">Player name <input id="accountRename" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div id="accountStats"></div>
+    <p class="small" id="accountSaved"></p>
+    <div class="row"><button class="plain accountOut">Sign out</button><button class="plain" id="accountDelete">Delete profile</button></div>
+    <div id="accountSure" hidden><p>Delete your profile? Your coins, vehicles, upgrades, and stats will be gone forever. Google will ask you to sign in again first.</p><div class="row"><button class="go" id="accountKeep">Keep my profile</button><button class="plain" id="accountErase">Yes, delete it</button></div></div>
+  </div>
+  <div class="row"><button class="plain" id="accountBack">Back</button></div>
+</div></div>
 <div class="screen" id="how" hidden><div class="box">
   <h1>How to play</h1>
   <p>Capture points A, B, and C with your team. Drive tanks, fly planes, fight on foot, sail warships, and run the enemy out of tickets. Then they make a last stand: nobody can come back, and you win when all of them are gone. Or hold the most points when time runs out. On some maps, one team attacks and the other holds them off.</p>
@@ -164,23 +220,43 @@
   <div class="row"><button class="go" id="creditsBack">Back</button></div>
 </div></div>
 <div class="screen" id="together" hidden><div class="box">
-  <h1>Play together</h1>
-  <p id="togetherNote"></p>
-  <div id="noServer">
-    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
+  <h1 id="togetherTitle">Play together</h1>
+  <div id="roomShare" hidden>Room code <b id="roomShown"></b></div>
+  <p id="togetherNote" role="status"></p>
+  <div id="chooser">
+    <div class="ways">
+      <button id="quickJoin"><b>Quick Join</b>Get into any open game</button>
+      <button id="createPublic"><b>Create public game</b>Pick a map, and anyone can join</button>
+      <button id="createRoom"><b>Create private room</b>Get a code to share with friends</button>
+    </div>
+    <h2>Open games</h2>
+    <div id="games"></div>
+    <form class="choices" id="codeForm"><label for="roomCode">Have a code?</label><input id="roomCode" maxlength="16" placeholder="K7PQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="joinRoom">Join with code</button></form>
     <label class="choices" id="typeServer" hidden>Joining the other computer? Type its address <input id="serverName" placeholder="192.168.1.5" autocomplete="off" spellcheck="false"></label>
   </div>
-  <div id="lobby" hidden>
-    <div class="seats"><div id="seat0"></div><div id="seat1"></div></div>
-    <p id="address"></p>
-    <label class="choices">Your name <input id="myName" maxlength="14" autocomplete="off" spellcheck="false"></label>
-    <div class="choices" id="sides"><span>You two are</span><button data-on="yes">On the same team</button><button data-on="no">Against each other</button></div>
+  <div id="noServer" hidden>
+    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
   </div>
-  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="togetherBack">Back</button></div>
+  <div id="lobby" hidden>
+    <div class="game" id="roomMap" hidden></div>
+    <div id="hostOptions">
+      <div class="choices">
+        <label>Player limit <select id="capacity"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+        <label><input type="checkbox" id="publicRoom"> Anyone can join</label>
+        <label><input type="checkbox" id="lateJoin"> Allow mid-battle joins</label>
+      </div>
+      <div class="choices" id="sides"><button data-on="yes">Co-op against bots</button><button data-on="no">Versus</button></div>
+    </div>
+    <div class="choices" id="teamPick"><span>Choose team</span><button data-team="0">A</button><button data-team="1">B</button></div>
+    <div class="seats" id="roster"></div>
+    <p id="address"></p>
+  </div>
+  <label class="choices" id="nameRow">Your name <input id="myName" maxlength="14" placeholder="Type your name" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="changeMap" hidden>Change map</button><button class="plain" id="togetherBack">Back</button></div>
 </div></div>
 <div class="screen" id="maps" hidden><div class="box">
   <h1 id="mapsTitle">Fight bots</h1>
-  <p>Choose a map to start the battle.</p>
+  <p id="mapsNote">Choose a map to start the battle.</p>
   <div class="choices" id="side"><span>On attack and defend maps, you</span><button data-side="attack">Attack</button><button data-side="defend">Defend</button><button data-side="random">Random</button></div>
   <div class="cards" id="mapCards"></div>
   <div class="row"><button class="plain" id="mapBack">Back</button></div>
@@ -266,6 +342,8 @@
   </div>
   <div class="row"><button class="go" id="settingsBack">Back</button><button class="plain" id="settingsReset">Reset this page</button></div>
 </div></div>
+<div id="notice" role="status" hidden></div>
+<div id="still" role="alertdialog" aria-labelledby="stillTitle" hidden><h2 id="stillTitle">Are you still there?</h2><p id="stillNote"></p><button class="go">I'm here</button></div>
 <div class="screen" id="quit" hidden><div class="box">
   <h1>Leave this battle?</h1>
   <p id="quitNote"></p>
@@ -276,6 +354,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
+  const V = "?v=91"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {
@@ -293,18 +372,18 @@
   }
   try {
     // Only the menu dependencies are on the critical path. Keep their execution order.
-    load("js/music.js?v=1").catch(error => console.warn(error));
-    const base = load("js/config.js?v=80").then(() => load("js/sim.js?v=79"));
-    const graphics = load("lib/three.min.js?v=79").then(() => load("js/looks.js?v=79"));
-    await Promise.all([base, graphics, load("js/flags.js?v=79"), load("js/credits.js?v=79"), load("js/settings.js?v=80"), load("js/model-loader.js?v=1")]);
-    await Promise.all([load("js/net.js?v=79"), load("js/render.js?v=81")]);
-    await load("js/main.js?v=83");
+    load("js/music.js" + V).catch(error => console.warn(error));
+    const base = load("js/config.js" + V).then(() => load("js/sim.js" + V));
+    const graphics = load("lib/three.min.js" + V).then(() => load("js/looks.js" + V));
+    await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/model-loader.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V))]);
+    await Promise.all([load("js/net.js" + V), load("js/render.js" + V)]);
+    await load("js/main.js" + V);
     if (!window.Game) throw new Error("Could not start the menu");
     document.querySelector("#title nav").hidden = false;
 
     // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
-    // Model URLs are cached for 30 days. Bump this version whenever the model data changes.
-    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=79", priority);
+    // Keep this version stable between releases unless the model files themselves change.
+    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=90", priority);
     const required = ["scenery", "soldier", "destroyer", "battleship"];
     let done = 0;
     status.textContent = "Loading battlefield…";

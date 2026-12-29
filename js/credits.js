@@ -43,14 +43,6 @@ globalThis.CREDITS = {
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
   {
-   "id": "centurion",
-   "title": "Olifant Main Battle Tank",
-   "by": "Martin (desertfox2)",
-   "page": "https://sketchfab.com/3d-models/olifant-main-battle-tank-03c1b23cdba244179c9f178141894dfe",
-   "license": "CC BY 4.0",
-   "terms": "http://creativecommons.org/licenses/by/4.0/"
-  },
-  {
    "id": "challenger1",
    "title": "Challenger 1 Main Battle Tank",
    "by": "Muhamad Mirza Arrafi",
@@ -431,6 +423,7 @@ globalThis.CREDITS = {
  "ours": [
   "achilles",
   "amx30",
+  "centurion",
   "cf188",
   "f22",
   "haneul",

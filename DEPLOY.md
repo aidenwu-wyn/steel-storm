@@ -3,7 +3,7 @@
 - **Live game:** https://steelstorm.web.app
 - **Old address:** https://steelstorm-e23d5.web.app (forwards to the live game)
 - **Code:** https://github.com/aidenwu-wyn/steel-storm (it was called `steel-sky` before)
-- **Firebase project:** `steelstorm-e23d5`. It only uses Hosting. There is no database.
+- **Firebase project:** `steelstorm-e23d5`. It uses Hosting, Google sign-in (Authentication), and a Firestore database for player profiles.
 
 ## How to deploy
 
@@ -51,8 +51,14 @@ To replace it: Firebase console > **Project settings** > **Service accounts** > 
 - **The emulator does not use the `ignore` list.** `npx firebase-tools emulators:start --only hosting --project demo-steelstorm` is good for trying the game, but it also serves ignored files. Check those on the live site: they should give a 404.
 - **Do not rename the `steelAndSky...` save names** in `js/main.js`. Players would lose their coins, upgrades, and paint.
 
+## Profiles and signing in
+
+- **The rules are not deployed by GitHub.** After each change to `firestore.rules`, paste the whole file in Firebase console > **Firestore Database** > **Rules** > **Publish**. Without them, nobody can save a profile.
+- **Real sign-in only works at https://steelstorm.web.app.** Anywhere else, the game uses the emulator with pretend accounts, never the real profiles: `npx firebase-tools emulators:start --only auth,firestore --project demo-steelstorm` (needs Java).
+- **Do not remove** `https://steelstorm.web.app/__/auth/handler` from the web client's redirect addresses (Google Cloud > **Credentials**), or `steelstorm.web.app` from **Authentication** > **Settings** > **Authorized domains**. Sign-in would stop working.
+
 ## Limits
 
 - **Free plan:** 10 GB of downloads a month. A first visit is about 17 MB, so that is about 600 first visits. If it goes over, the site turns off until the next month.
-- **Saves belong to one address and one browser.** They do not move between computers, or from the old address to the new one.
+- **A guest's saves belong to one address and one browser.** They do not move between computers, or from the old address to the new one.
 - **"Play together" does not work on the website.** It needs `server.js` running on a computer on the same Wi-Fi, and Firebase Hosting cannot run it.

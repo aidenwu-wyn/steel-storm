@@ -31,7 +31,7 @@ for (const [id, map] of Object.entries(CONFIG.maps)) {
   const w = Sim.createWorld(id), p = Sim.addPlayer(w, { name: "Test", team: 0 });
   Music.begin(id);
   assert.equal(run("menu", w, p), "Orders-Received");
-  assert.ok(Sim.deploy(w, p, "sherman").ok);
+  assert.ok(["sherman", "soldier", "destroyer"].some(type => Sim.deploy(w, p, type).ok)); // some maps only have soldiers, or only ships and planes
   const first = run("play", w, p);
   assert.ok(pool.includes(first));
   if (pool.length > 1) assert.notEqual(openings.get(map.soundtrack), first);
