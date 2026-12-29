@@ -152,7 +152,8 @@ const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" 
 const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
 // tools/make-pictures.js makes the pictures from the game's own models. Run it again when you add or change a vehicle.
 const pictureOf = id => `pictures/${id}.webp?v=1`; // raise this when the pictures change
-$("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><img src="${pictureOf(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(v.nation)}${v.name}</span><span class="price"></span></button>`).join("");
+const cardOf = id => `<button class="card" data-id="${id}"><img src="${pictureOf(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(CONFIG.vehicles[id].nation)}${CONFIG.vehicles[id].name}</span><span class="price" hidden></span></button>`;
+$("cards").innerHTML = $("paintVehicle").innerHTML = byPrice.map(cardOf).join("");
 // The bars for the vehicle you picked. Every vehicle on a page has the same ones, and the best on that page fills the bar.
 // Each line: name, the number to compare, what to write, and which of its "stats" in config.js the bar already tells you.
 const kmh = v => (v.stats.Speed || `${Math.round(v.speed * 3.6)} km/h`).replace("Sprints at ", ""), count = s => parseInt(s) || 0;
@@ -241,7 +242,7 @@ const kindOf = id => CONFIG.vehicles[id].page || CONFIG.vehicles[id].kind, lastP
 for (const id in CONFIG.vehicles) { const k = kindOf(id); if (!lastPick[k] || (isLocked(lastPick[k]) && !isLocked(id))) lastPick[k] = id; } // start on one you own
 // Nation buttons: show one nation's vehicles, or all of them. If that nation has nothing on this page, the page shows everything.
 let nation = "all";
-$("nations").innerHTML = `<button data-nation="all">All</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}" title="${name}">${flag(n)}</button>`).join("");
+$("nations").innerHTML = $("paintNations").innerHTML = `<button data-nation="all">All</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}" title="${name}">${flag(n)}</button>`).join("");
 const onPage = kind => byPrice.filter(id => kindOf(id) === kind);
 $("nations").onclick = e => {
   if (!e.target.dataset.nation) return; nation = e.target.dataset.nation;
@@ -249,6 +250,10 @@ $("nations").onclick = e => {
 };
 const usable = id => world ? Sim.canUse(world, me.team, id) : CONFIG.vehicles[id].kind !== "ship"; // can my team use this on this map?
 const sails = () => Sim.hasSea() && (!world || Sim.hasShips(world, me.team)); // does my team have a carrier and landing boats?
+function showCard(list, id) { // scroll the list, not the page, until the card shows
+  const a = list.querySelector(`[data-id="${id}"]`).getBoundingClientRect(), z = list.getBoundingClientRect();
+  if (a.top < z.top) list.scrollTop += a.top - z.top; else if (a.bottom > z.bottom) list.scrollTop += a.bottom - z.bottom + 10;
+}
 function pickCard(id) {
   for (const b of $("kinds").children) b.hidden = !onPage(b.dataset.kind).some(usable); // some maps only have ships or soldiers
   if (!usable(id)) { const k = kindOf(id), list = onPage(k).filter(usable); id = list[0] || [lastPick.tank, lastPick.ship, lastPick.soldier].find(usable) || byPrice.find(usable) || id; }
@@ -260,8 +265,7 @@ function pickCard(id) {
   for (const c of $("cards").children) { c.hidden = kindOf(c.dataset.id) !== kind || !usable(c.dataset.id) || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === id); }
   for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
   drawFacts(id);
-  const list = $("cards"), card = list.querySelector(`[data-id="${id}"]`), a = card.getBoundingClientRect(), z = list.getBoundingClientRect(); // scroll the list, not the page, until the card shows
-  if (a.top < z.top) list.scrollTop += a.top - z.top; else if (a.bottom > z.bottom) list.scrollTop += a.bottom - z.bottom + 10;
+  showCard($("cards"), id);
   $("menuTitle").textContent = `Choose your ${kind === "antitank" ? "anti-tank vehicle" : kind}`;
   $("startFrom").hidden = kind !== "plane" || !sails(); $("startFrom").querySelector("[data-from=airfield]").hidden = Sim.isOpenSea();
   $("startBoat").hidden = !rides();
@@ -340,10 +344,16 @@ function drawPaintShop() {
   const p = paints[painting];
   const kind = kindOf(painting); paintPick[kind] = painting;
   for (const b of $("paintKinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
-  $("paintVehicle").innerHTML = choices(onPage(kind).map(id => [id, flag(CONFIG.vehicles[id].nation) + CONFIG.vehicles[id].name]), painting);
+  const page = onPage(kind), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = CONFIG.vehicles[painting].nation === nation ? nation : "all";
+  $("paintNations").hidden = !Object.keys(CONFIG.nations).some(has);
+  for (const b of $("paintNations").children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
+  for (const c of $("paintVehicle").children) { c.hidden = !page.includes(c.dataset.id) || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === painting); }
   $("paintPattern").innerHTML = choices(Object.entries(patternsFor(painting)), p.pattern);
   $("paintBody").innerHTML = swatches(p.body, "Main color"); $("paintSecond").innerHTML = swatches(p.second, "Pattern color");
   $("secondRow").style.visibility = p.pattern === "plain" || p.pattern === "original" ? "hidden" : "visible"; $("mainRow").style.visibility = p.pattern === "original" ? "hidden" : "visible";
+}
+function pickPaint(kind, id) { // stay with the nation you picked, if it has something on this page
+  const mine = onPage(kind).filter(i => CONFIG.vehicles[i].nation === nation); painting = !mine.length || mine.includes(id) ? id : mine[0]; drawPaintShop(); showCard($("paintVehicle"), painting);
 }
 function setPaint(part, value, redraw = true) {
   paints[painting][part] = value;
@@ -353,7 +363,7 @@ function setPaint(part, value, redraw = true) {
 }
 function openPaintShop(from) {
   paintFrom = from; painting = from === "menu" ? choice : painting;
-  $("paintNote").textContent = from === "menu" ? "The battle keeps going while you paint." : "Your designs are saved for next time."; drawPaintShop(); show("paint");
+  $("paintNote").textContent = from === "menu" ? "The battle keeps going while you paint." : "Your designs are saved for next time."; drawPaintShop(); show("paint"); showCard($("paintVehicle"), painting);
 }
 $("upgradeTitle").onclick = () => openUpgrades("title"); $("upgradeMenu").onclick = () => openUpgrades("menu");
 $("upgradeKinds").onclick = e => { if (e.target.dataset.kind) { upgradeKind = e.target.dataset.kind; drawUpgrades(); } };
@@ -366,10 +376,11 @@ $("upgradeDone").onclick = () => { if (upgradeFrom === "menu" && (kindOf(upgradi
 $("paintTitle").onclick = () => whenReady(() => openPaintShop("title"), "Opening paint shop"); $("paintMenu").onclick = () => openPaintShop("menu");
 $("paintDone").onclick = () => { if (paintFrom === "menu" && (kindOf(painting) !== "ship" || sails())) choice = painting; show(paintFrom); };
 $("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
-$("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { painting = paintPick[kind] || lastPick[kind]; drawPaintShop(); } };
-$("paintVehicle").onclick = e => { const b = e.target.closest("button"); if (b) { painting = b.dataset.value; drawPaintShop(); } };
+$("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) pickPaint(kind, paintPick[kind] || lastPick[kind]); };
+$("paintNations").onclick = e => { if (e.target.dataset.nation) { nation = e.target.dataset.nation; pickPaint(kindOf(painting), painting); } };
+$("paintVehicle").onclick = e => { const b = e.target.closest("button"); if (b) pickPaint(kindOf(b.dataset.id), b.dataset.id); };
 // Looking at the vehicle up close: scroll or use the buttons to zoom, and drag to turn it all the way around, or to see it from above and below
-const closeUp = { zoom: 1, still: false, drag: 0, tilt: 0.44, x: 0, y: 0 }, LEAST_ZOOM = 0.6, MOST_ZOOM = 7;
+const closeUp = { zoom: 1, still: false, drag: 0, tilt: 0.25, x: 0, y: 0 }, LEAST_ZOOM = 0.6, MOST_ZOOM = 7;
 function zoomTo(z) { closeUp.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); $("zoomOut").disabled = closeUp.zoom <= LEAST_ZOOM; $("zoomIn").disabled = closeUp.zoom >= MOST_ZOOM; }
 function setStill(still) { closeUp.still = still; $("spin").textContent = still ? "Keep turning" : "Stop turning"; }
 $("zoomIn").onclick = () => zoomTo(closeUp.zoom * 1.35); $("zoomOut").onclick = () => zoomTo(closeUp.zoom / 1.35); $("spin").onclick = () => setStill(!closeUp.still); zoomTo(1);
@@ -910,7 +921,7 @@ function text(s, x, y, size, color, align = "left", bold = true) {
 function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
 function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
-  if (!me || mode === "title" || mode === "menu") return; // the vehicle menu covers the battle
+  if (!me || mode === "title" || mode === "menu" || mode === "paint") return; // these pages cover the battle
   const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
@@ -1270,7 +1281,7 @@ function tick(dt) {
     if (stage.id !== choice) Object.assign(stage, { zoom: 1, still: false, drag: 0, tilt: STAGE_TILT[CONFIG.vehicles[choice].kind], id: choice });
     $("stage").classList.toggle("ready", !!View.preview($("stageView"), choice, paints[choice], dt, { fit: true, zoom: stage.zoom, turn: stage.drag + (stage.still ? 0 : dt * 0.5), tilt: stage.tilt })); stage.drag = 0;
   }
-  if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
+  if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
 }

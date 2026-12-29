@@ -279,7 +279,8 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 - Each vehicle has its own main color, pattern (plain, camo, stripes, or digital), and pattern color
 - The Rafale also has "Original": the colors and French circles its model came with
 - 15 ready-made colors, plus a picker for any color, with a spinning 3D preview
-- Look closer with the + and − buttons or by scrolling on the picture. Drag the picture to turn it, or press "Stop turning".
+- Pick a vehicle the same way as in the vehicle menu: buttons at the top for the kind, flags for the nation, and a grid of picture cards. Patterns and colors are right under the vehicle
+- The vehicle is always as big as its window allows. Look closer with the + and − buttons or by scrolling on the picture. Drag the picture to turn it, or press "Stop turning".
 - Designs are saved in the browser. Paint only changes looks, not armor or speed.
 - Team markings stay blue or red, so friends and enemies are easy to tell apart
 - Every vehicle from a real nation has its flag on both sides. The flag never changes with paint or team.
