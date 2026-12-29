@@ -44,7 +44,7 @@ const MODELS = {
   achilles: { file: LIGHT + "tank-achilles.glb", skin: LIGHT + "tank-achilles.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   type89: { file: LIGHT + "tank-type89.glb", skin: LIGHT + "tank-type89.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   leopardc1: { file: LIGHT + "tank-leopardc1-low.glb", skin: LIGHT + "tank-leopardc1-low.jpg", made: true, unit: 5000, from: SKETCHFAB("LEOPARD C1 (LOW POLY)", "leopard-c1-low-poly-d9da6ac4ea27496a8e8e6ee08ca2fc5e", "lm9241221") }, // to go back to the one made for this game: tank-leopardc1.glb and tank-leopardc1.jpg
-  centurion: { file: LIGHT + "tank-centurion-olifant.glb", skin: LIGHT + "tank-centurion-olifant.jpg", made: true, unit: 5000, from: SKETCHFAB("Olifant Main Battle Tank", "olifant-main-battle-tank-03c1b23cdba244179c9f178141894dfe", "Martin (desertfox2)") }, // to go back to the one made for this game: tank-centurion.glb and tank-centurion.jpg
+  centurion: { file: LIGHT + "tank-centurion.glb", skin: LIGHT + "tank-centurion.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" }, // there is also a downloaded one, the Olifant: tank-centurion-olifant.glb and .jpg
   jagdpanther: { file: LIGHT + "tank-jagdpanther.glb", skin: LIGHT + "tank-jagdpanther.jpg", made: true, unit: 4000, from: "made for this game with tools/make-planes.py" },
   cf188: { file: LIGHT + "jet-cf188.glb", skin: LIGHT + "jet-cf188.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },
   p51: { file: LIGHT + "jet-p51.glb", skin: LIGHT + "jet-p51.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },

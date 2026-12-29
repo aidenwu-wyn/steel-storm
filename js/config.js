@@ -50,6 +50,7 @@ const SOLDIER = {
   gun: { name: "Rifle", speed: 500, pen: 5, delay: 0.11, damage: 2, hurt: 20, spread: 0.004, moving: 2, clip: 30, reload: 2, zoom: 34, sight: 170 },
   // blast: how close it must land to hurt soldiers. refill: seconds to get one back at a camp or a point your team holds.
   rocket: { speed: 140, pen: 85, penLoss: 0, reload: 4, ammo: 3, drop: 0.35, blast: 5, refill: 5 },
+  grenades: 3, smokes: 1,
   lossCost: 2, points: 40, // tickets lost when a soldier goes down, and score for the one who did it
 };
 const SHIP = {
@@ -70,9 +71,9 @@ globalThis.CONFIG = {
   battle: { tickets: 1150, drain: 0.6, lossCost: 10, respawn: 5, pointSize: 50, lastGo: 25, assistTime: 60, captureTime: 9, maxTime: 600, // maxTime: seconds on the clock. When it runs out, the team with the most points wins
     // Fighters on each team. You take one of the spots.
     team: { soldier: 10, plane: 5, tank: 5 }, bombers: 1, // bombers: how many of the planes are bombers
-    soldiers: { soldier: 0.5, marksman: 0.3, sniper: 0.2 }, // how the bot soldiers on each team are split up
+    soldiers: { soldier: 0.4, marksman: 0.25, sniper: 0.15, paratrooper: 0.2 }, // how the bot soldiers on each team are split up
     // Extra ships for each team on maps with a sea.
-    ships: { destroyer: 2, battleship: 2 } },
+    ships: { destroyer: 2, battleship: 2, submarine: 1 }, subs: 2 }, // subs: on attack and defend maps the defenders have only this many submarines, and the attackers have none
   // Maps marked "assault" below: one team attacks and the other defends. The defenders start with all three points, and the attackers take them one at a time: A, B, then C.
   // tickets: for the attackers only. time: seconds the defenders must hold out, and more: extra seconds for each captured point. captureTime: like above, but slower. defendWait: seconds before a defending bot comes back (you never wait longer).
   assault: { tickets: 1150, time: 420, more: 75, captureTime: 65, defendWait: 8,
@@ -82,9 +83,24 @@ globalThis.CONFIG = {
   carrier: { kind: "ship", carrier: true, names: ["Carrier Bluebird", "Carrier Redwing"], armor: 0.35, wait: 120, lossCost: 60, points: 1500, speed: 4, catapult: 34, cable: 45, tall: 40, keel: 65, wide: 31, reach: 85, flak: { x: 17, y: 14, z: 40, range: 330 },
     // Small guns that shoot at enemy ships by themselves. spots: where they are [across, up, forward]. back: how far they can hit back at a ship that just hurt the carrier.
     guns: { spots: [[21, 9, 25], [21, 9, -35], [-21, 9, 25], [-21, 9, -35]], range: 700, back: 1000, reload: 5, turn: 0.8, speed: 150, miss: 0.02, ship: 0.7, pen: 40, penLoss: 0.02 } },
+  landing: {
+    // The transport plane flies by itself, and every map with land has one for each team. Paratroopers ride in it and jump out. seats: where everyone sits [across, forward].
+    // wait: seconds until a new one comes. leave: seconds until it goes after the first one gets in, and hurry: the same once you are in it.
+    // It waits in a circle (circle: meters) over its own airfield, then flies over the points. high: meters above the ground.
+    c47: { kind: "plane", fly: true, landing: true, carries: "paratrooper", name: "Transport plane", seats: [[0, 2], [0, 1], [0, 0], [0, -1], [0, -2], [0, -3]], floor: 0,
+      speed: 50, turn: 0.42, high: 140, circle: 130, wait: 45, leave: 14, hurry: 6, lossCost: 5, points: 300, tough: 0.4, scale: 1.75, reach: 16, missiles: 0 },
+  },
+  // Grenades. fuse: seconds until they go off. speed: the hardest throw (about 33 m). wait: seconds between throws. blast: how close hurts soldiers.
+  // close: this close to a tank does real damage, and near: this close only hurts its tracks. refill: seconds to stand still at a camp or base to get them all back.
+  // bots: seconds between smoke grenades from bots, for all of them together. clear: bots never throw one this close to a real player.
+  // Smoke grenades: size of the cloud in meters, and time it lasts. Nobody can see through it, not even bots.
+  grenade: { fuse: 2.6, speed: 19, wait: 0.9, blast: 8, close: 1.6, near: 4, refill: 2 },
+  smoke: { fuse: 1.4, size: 7, time: 12, bots: 45, clear: 40 },
+  // Jumping out: fall and sink are how fast you drop without and with the parachute, steer and glide how fast you can move sideways, and auto is the height where it opens by itself.
+  parachute: { fall: 42, sink: 8, steer: 14, glide: 9, auto: 40 },
   // Where the glass over the pilot is on each plane: [back, front, bottom, top], measured from the middle of the plane. It matches the 3D models. A bullet in there takes the plane down at once.
   // width: from the middle to each side. deep: how many meters of plane a bullet can go through and still reach the pilot.
-  cockpit: { width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
+  cockpit: { c47: [2.6, 3.9, 0.4, 1.05], width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
     a10: [2.2, 4.5, 0.4, 1.3], f22: [1.6, 4.4, 0.15, 0.8], f35: [2.2, 4.4, 0.15, 0.8], f15j: [1.4, 3.7, 0.1, 0.65], f2: [0.6, 3.8, 0.1, 0.7], fa50: [0.2, 3.9, 0.15, 0.9],
     mig29: [1.3, 3.5, 0.1, 0.8], rafale: [0.9, 4.2, 0.15, 0.9], su57: [2.1, 4.2, 0.1, 0.8], typhoon: [1, 3.7, 0.15, 1], j20: [2.4, 4.2, 0.2, 0.95], me262: [-0.1, 1.9, 0.2, 1.05], zero: [-0.1, 1.95, 0.5, 1], j35: [2.4, 4.3, 0.15, 0.82], kf16: [1.4, 3.3, 0.2, 0.78], p51: [-0.6, 1.2, 0.35, 0.95], cf188: [1.6, 3.7, 0.2, 1], alphajet: [1, 4, 0.25, 1], harrier: [2, 4.7, 0.2, 1.05], mirage2000: [1.5, 3.7, 0.2, 1], g4m: [0.9, 3.8, 0.2, 0.85], lancaster: [2.5, 4, 0.2, 0.85], he111: [2, 4.5, 0.1, 0.8], tu95: [3.5, 4.6, -0.1, 0.45], b17: [2.8, 4.5, -0.3, 0.7], j10: [1.9, 3.5, 0.3, 0.85], leo451: [2.4, 4.1, 0.1, 0.8], h6: [4.2, 6.1, -0.3, 0.35] },
   // An engine under this many percent (below) leaks fuel. slow and fast: percent of the tank lost each second when it just starts and with a wrecked engine.
@@ -112,35 +128,51 @@ globalThis.CONFIG = {
   // A tank at least this many meters from the middle of its base can be abandoned.
   abandonDistance: 100,
   // How many tank cannon shells it takes to knock down each kind of building (block: city block, shell: burnt-out building, ruin: one piece of broken wall).
-  buildings: { house: 2, church: 3, block: 3, shell: 3, chimney: 2, ruin: 1, hedge: 1, bunker: 4, pillbox: 4, aagun: 2, castle: 3, hall: 3, bags: 1, crane: 2, warehouse: 3, seawall: 2, crate: 1 },
+  buildings: { house: 2, church: 3, block: 3, shell: 3, chimney: 2, ruin: 1, hedge: 1, bunker: 4, pillbox: 4, aagun: 2, castle: 3, hall: 3, bags: 1, crane: 2, warehouse: 3, fort: 3, seawall: 2, crate: 1 },
   // Paint shop choices. Add your own colors here!
   paint: {
     patterns: { plain: "Plain", camo: "Camo", stripes: "Stripes", digital: "Digital" },
     colors: { Olive: "#5f7556", Forest: "#33472f", Sand: "#c2a878", Brown: "#6b4e37", Gray: "#748a96", Charcoal: "#32363a",
       White: "#e9e8e1", Red: "#b5382c", Orange: "#e0782b", Yellow: "#e8c33c", Green: "#4fa04a", Teal: "#2c8f8c", Blue: "#3468b8", Purple: "#7150a8", Pink: "#e286ab" },
   },
+  // MP3 filenames in music/, without the extension. A map can also use its own array.
+  soundtracks: {
+    open: ["Rolling-Thunder-Pulse", "Iron-Horizon"],
+    winter: ["Frozen-Front-II", "Whiteout"],
+    urban: ["City-of-Ashes", "Broken-Streets"],
+    coastal: ["Storm-the-Shores", "Undertow"],
+  },
   // The layout of each map is in sim.js, and its colors are in render.js.
   maps: {
-    hills: { name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
-    normandy: { assault: true, name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
-    stalingrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
-    kursk: { name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
-    leningrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
-    iwojima: { assault: { captureTime: 45, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
-    okinawa: { assault: true, name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
-    alamein: { name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
+    hills: { soundtrack: "open", name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
+    normandy: { soundtrack: "coastal", assault: true, name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
+    stalingrad: { soundtrack: "urban", assault: { tickets: 1100, defendWait: 9 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
+    kursk: { soundtrack: "open", name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
+    leningrad: { soundtrack: "winter", assault: { tickets: 1100, defendWait: 9 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
+    iwojima: { soundtrack: "coastal", assault: { captureTime: 45, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
+    okinawa: { soundtrack: "coastal", assault: true, name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
+    alamein: { soundtrack: "open", name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
     // battle: changes to the teams on this map only
-    midway: { name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
-      battle: { tickets: 1700, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2 } } },
-    bulge: { assault: true, name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
-    incheon: { assault: { tickets: 1600, captureTime: 55, defendWait: 6 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
+    midway: { soundtrack: "coastal", name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
+      battle: { tickets: 1700, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2, submarine: 1 } } },
+    bulge: { soundtrack: "winter", assault: true, name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
+    incheon: { soundtrack: "urban", assault: { tickets: 1600, captureTime: 42, defendWait: 7 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
+    // only: what you can use on this map (everything, if there is no "only"). shipWait: seconds until a sunk ship is replaced on this map.
+    kharkiv: { soundtrack: "urban", assault: { tickets: 1100, defendWait: 9 }, name: "Kharkiv", about: "A big city with tall buildings, wide streets, and a giant square in the middle." },
+    kabul: { soundtrack: "urban", name: "Kabul", about: "A dusty city between snowy mountains, with steep hills and an old fort in the middle." },
+    leyte: { soundtrack: "coastal", only: ["ship", "plane"], name: "Leyte Gulf", about: "A huge sea battle next to a green island. Only ships and carrier planes! Sail into the sea zones to capture them.",
+      battle: { tickets: 1900, captureTime: 14, shipWait: 18, team: { soldier: 0, plane: 4, tank: 0 }, bombers: 0, ships: { destroyer: 6, battleship: 4, submarine: 2 } } },
+    coral: { soundtrack: "coastal", only: ["ship", "plane"], name: "Coral Sea", about: "Bright blue water with coral reefs. Only ships and carrier planes, with extra submarines! Sail into the sea zones to capture them.",
+      battle: { tickets: 1900, captureTime: 14, shipWait: 18, team: { soldier: 0, plane: 5, tank: 0 }, bombers: 0, ships: { destroyer: 6, battleship: 2, submarine: 3 } } },
+    marne: { soundtrack: "open", only: ["soldier"], assault: { captureTime: 74, defendWait: 7 }, name: "Marne", about: "Trenches, wheat fields, and a river to cross. Only soldiers and paratroopers!", battle: { team: { soldier: 20, plane: 0, tank: 0 } } },
+    chosin: { soundtrack: "winter", only: ["soldier"], assault: { captureTime: 84, defendWait: 7 }, name: "Chosin Reservoir", about: "Snowy mountains around a frozen lake. Only soldiers and paratroopers!", battle: { team: { soldier: 20, plane: 0, tank: 0 } } },
   },
   // Nations, in the order of the buttons in the menu. A vehicle without a nation is made up.
   // Plane radar. range: meters. sweep: seconds for one turn of the line.
   // size: how big each plane looks on radar. Below 1 it is stealthier, and also shows up later: 0.4 means a small dot, from 400 m instead of 1000.
   radar: { range: 1000, sweep: 1.5, size: {
     j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9, j35: 0.45, zero: 0.8, kf16: 0.9, alphajet: 0.9, p51: 0.85, cf188: 0.95,
-    harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
+    c47: 1.6, harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
     haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
   // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
   coins: { finish: 5, win: 5, kill: 1, killMax: 10, point: 5 },
@@ -252,17 +284,31 @@ globalThis.CONFIG = {
       armor: { front: 35, side: 22, rear: 20, top: 16, turretFront: 40, turretSide: 22, turretRear: 20 },
       gun: { ...TANK.gun, speed: 430, pen: 195, reload: 5.5, ammo: 25 } },
     soldier: { ...SOLDIER, name: "Rifleman", role: "Automatic rifle", about: "Good at everything. Best up close.",
-      stats: { Speed: "Sprints at 40 km/h", Rifle: "30 bullets, hold to fire", Hits: "5 to stop a soldier", Rockets: "3, for the sides of tanks" } },
+      stats: { Speed: "Sprints at 40 km/h", Rifle: "30 bullets, hold to fire", Hits: "5 to stop a soldier", Rockets: "3, for the sides of tanks", Grenades: "3, and 1 smoke" } },
     marksman: { ...SOLDIER, name: "Marksman", role: "Semi-auto rifle", about: "Strong and accurate. Best at medium range.", paint: { body: "#5d6650", second: "#3a4236", pattern: "plain" },
-      stats: { Speed: "Sprints at 40 km/h", Rifle: "10 bullets, one per click", Hits: "3, or 2 to the head", Rockets: "2, for the sides of tanks" },
+      stats: { Speed: "Sprints at 40 km/h", Rifle: "10 bullets, one per click", Hits: "3, or 2 to the head", Rockets: "2, for the sides of tanks", Grenades: "1, and 3 smokes" }, grenades: 1, smokes: 3,
       gun: { ...SOLDIER.gun, name: "Semi-auto", speed: 650, delay: 0.22, damage: 4, hurt: 40, head: 80, spread: 0.0012, moving: 5, clip: 10, reload: 2.2, zoom: 20, sight: 230, single: true, kick: 0.004 },
       rocket: { ...SOLDIER.rocket, ammo: 2 } },
     sniper: { ...SOLDIER, name: "Sniper", role: "Bolt-action sniper", about: "One shot to the head is enough. Hide from tanks!", paint: { body: "#4f5a3c", second: "#7a7350", pattern: "camo" },
-      stats: { Speed: "Sprints at 40 km/h", Rifle: "5 bullets, 1.5 s between shots", Hits: "2, or 1 to the head", Rockets: "None" },
+      stats: { Speed: "Sprints at 40 km/h", Rifle: "5 bullets, 1.5 s between shots", Hits: "2, or 1 to the head", Rockets: "None", Grenades: "1, and 3 smokes" }, grenades: 1, smokes: 3,
       gun: { ...SOLDIER.gun, name: "Sniper", speed: 850, delay: 1.5, damage: 8, hurt: 55, head: 150, spread: 0.0003, moving: 40, clip: 5, reload: 3, zoom: 9, scope: true, sight: 330, single: true, kick: 0.012 },
       rocket: { ...SOLDIER.rocket, ammo: 0 } },
-    destroyer: { ...SHIP, name: "Destroyer", role: "Warship", about: "Big guns that reach far onto the land.", turrets: [{ name: "Front", y: 6.2, z: 15.4 }, { name: "Rear", y: 5, z: -16.3, rear: true }],
-      stats: { Speed: "50 km/h", Guns: "2 turrets, 4 big guns", Range: "Over 1 km" } },
+    paratrooper: { ...SOLDIER, name: "Paratrooper", role: "Jumps from a plane", about: "Rides the transport plane and jumps out wherever you want. Deadly up close.", paint: { body: "#7b7350", second: "#4a4630", pattern: "camo" },
+      stats: { Speed: "Sprints at 43 km/h", Rifle: "Submachine gun, 40 bullets", Hits: "6 to stop a soldier, but very fast", Rockets: "2, for the sides of tanks", Grenades: "3, and 1 smoke" }, sprint: 12,
+      gun: { ...SOLDIER.gun, name: "Submachine gun", speed: 420, delay: 0.07, hurt: 17, spread: 0.009, moving: 1.3, clip: 40, reload: 1.7, zoom: 42, sight: 110 },
+      rocket: { ...SOLDIER.rocket, ammo: 2 } },
+    destroyer: { ...SHIP, name: "Destroyer", role: "Submarine hunter", about: "Big guns that reach far onto the land. Finds submarines with sonar, and drops depth charges on them.", turrets: [{ name: "Front", y: 6.2, z: 15.4 }, { name: "Rear", y: 5, z: -16.3, rear: true }],
+      stats: { Speed: "50 km/h", Guns: "2 turrets, 4 big guns", Range: "Over 1 km", Sonar: "Finds submarines within 280 m" },
+      // sonar: how far away it finds submarines that are underwater. charges: depth charges. wait: seconds between drops. fuse: seconds until they go off underwater.
+      // blast: how close they must be, and ship: damage right next to one (less farther away).
+      sonar: 280, charges: { wait: 6, fuse: 1.1, blast: 24, ship: 19 } },
+    // Submarines. tubes: torpedoes ready at once, and each one takes gun.reload seconds to load again. arc: how far to the side (0.9 is about 50 degrees) it can fire. range: how far torpedoes go.
+    // air: seconds it can stay underwater. refill: seconds on the surface to fill up again. dive: seconds to go down or up. deep: meters below the surface. under: speed underwater.
+    submarine: { ...SHIP, name: "Submarine", role: "Hidden ship hunter", about: "Dives so nobody can see it, then sinks ships with torpedoes. Weak if it gets caught!", paint: { ...SHIP.paint, body: "#4a565e", second: "#2f3a42" },
+      stats: { Speed: "43 km/h, 25 underwater", Torpedoes: "4, very strong against ships", Air: "50 seconds underwater", Armor: "Weak" },
+      sub: true, speed: 12, under: 7, reverse: 4, accel: 2, turn: 0.26, turrets: [], tubes: 4, arc: 0.9, air: 50, refill: 18, dive: 3, deep: 7,
+      gun: { speed: 32, reload: 14, delay: 0.9, range: 800, ship: 40, boom: 1.6, pen: 0, penLoss: 0 },
+      armor: 1.5, wait: 60, lossCost: 20, points: 500, long: 28, beam: 2.6, tall: 12, keel: 23, wide: 9, reach: 32, view: { high: 21, back: 46, zoom: 2.6, skip: 78 } },
     battleship: { ...SHIP, name: "Battleship", role: "Heavy warship", about: "Slow, but super strong. Its anti-air guns fire by themselves.",
       stats: { Speed: "32 km/h", Guns: "3 turrets, 9 huge guns", Armor: "Very thick" }, paint: { ...SHIP.paint, body: "#6b7780" },
       speed: 9, reverse: 3, accel: 0.8, turn: 0.1, turretTurn: 0.3,

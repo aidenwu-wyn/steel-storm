@@ -2,16 +2,17 @@
 // The player's own settings: volume, mouse speed, crosshair, FPS, and keys. Saved in the browser.
 globalThis.Settings = (() => {
 const SAVE = "steelAndSkySettings";
-const SLIDERS = { main: [0, 100, 100], guns: [0, 100, 100], engines: [0, 100, 100], beeps: [0, 100, 100], mouse: [20, 300, 100], aimMouse: [20, 300, 100] }; // least, most, normal, in percent
+const SLIDERS = { main: [0, 100, 100], music: [0, 100, 60], guns: [0, 100, 100], engines: [0, 100, 100], beeps: [0, 100, 100], mouse: [20, 300, 100], aimMouse: [20, 300, 100] }; // least, most, normal, in percent
 const COLORS = { White: "#f3f1e7", Yellow: "#ffe14d", Green: "#7dff6b", "Light blue": "#52e5ff", Pink: "#ff6bd6", Red: "#ff4a30" }, SIZES = { Small: 0.7, Normal: 1, Big: 1.5, Huge: 2 };
 // Every action and its normal key. "all" works in everything; the others only in that kind of vehicle, so they can share keys with each other.
-const GROUPS = { all: "Everything", tank: "Tanks", plane: "Planes", soldier: "Soldiers" };
+const GROUPS = { all: "Everything", tank: "Tanks", plane: "Planes", soldier: "Soldiers", ship: "Ships" };
 const ACTIONS = {
   forward: ["all", "Forward / speed up", "KeyW"], back: ["all", "Back / slow down", "KeyS"], left: ["all", "Left", "KeyA"], right: ["all", "Right", "KeyD"],
   fire: ["all", "Fire", "Mouse0"], aim: ["all", "Zoom or aim", "Mouse2"], stats: ["all", "See the stats (hold)", "Tab"], mute: ["all", "Sound on / off", "KeyM"],
   cannon: ["tank", "Cannon", "Digit1"], mg: ["tank", "Machine gun", "Digit2"], repair: ["tank", "Repair (hold)", "KeyF"],
   missile: ["plane", "Fire a missile", "KeyF"], flares: ["plane", "Flares", "KeyE"], roll: ["plane", "Roll", "Space"], boost: ["plane", "Boost (hold)", "ShiftLeft"],
-  rifle: ["soldier", "Rifle", "Digit1"], rocket: ["soldier", "Rockets", "Digit2"], reload: ["soldier", "Reload", "KeyR"], sprint: ["soldier", "Sprint (hold)", "ShiftLeft"], jump: ["soldier", "Jump", "Space"], use: ["soldier", "Get on or off a gun", "KeyE"],
+  rifle: ["soldier", "Rifle", "Digit1"], rocket: ["soldier", "Rockets", "Digit2"], reload: ["soldier", "Reload", "KeyR"], sprint: ["soldier", "Sprint (hold)", "ShiftLeft"], jump: ["soldier", "Jump, or open the parachute", "Space"], use: ["soldier", "Get on or off a gun", "KeyE"], grenade: ["soldier", "Throw a grenade", "KeyG"], smoke: ["soldier", "Throw a smoke grenade", "KeyQ"],
+  special: ["ship", "Dive (submarine) or drop depth charges (Destroyer)", "Space"],
 };
 const EXTRA = { forward: "ArrowUp", back: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", cannon: "Numpad1", mg: "Numpad2", rifle: "Numpad1", rocket: "Numpad2" }; // these work too, unless you use them for something else
 const NAMES = { Mouse0: "Left click", Mouse1: "Middle click", Mouse2: "Right click", Mouse3: "Side button 1", Mouse4: "Side button 2", ShiftLeft: "Left Shift", ShiftRight: "Right Shift", ArrowUp: "Up arrow", ArrowDown: "Down arrow", ArrowLeft: "Left arrow", ArrowRight: "Right arrow",
@@ -23,7 +24,7 @@ const clash = (a, b) => a !== b && (ACTIONS[a][0] === ACTIONS[b][0] || ACTIONS[a
 const now = { keys: {} };
 let changed = false; // true when any key is not the normal one
 function resetPart(part) {
-  if (part === "sound") for (const k of ["main", "guns", "engines", "beeps"]) now[k] = SLIDERS[k][2];
+  if (part === "sound") for (const k of ["main", "music", "guns", "engines", "beeps"]) now[k] = SLIDERS[k][2];
   if (part === "controls") { now.mouse = now.aimMouse = 100; for (const a in ACTIONS) now.keys[a] = ACTIONS[a][2]; changed = false; }
   if (part === "screen") Object.assign(now, { color: "White", size: "Normal", fps: false });
 }
@@ -34,7 +35,10 @@ function load() {
   for (const k in SLIDERS) if (Number.isFinite(s[k])) now[k] = Math.min(SLIDERS[k][1], Math.max(SLIDERS[k][0], s[k]));
   if (Object.hasOwn(COLORS, s.color)) now.color = s.color; if (Object.hasOwn(SIZES, s.size)) now.size = s.size; now.fps = s.fps === true;
   const keys = {}; for (const a in ACTIONS) keys[a] = s.keys && typeof s.keys[a] === "string" && allowed(s.keys[a]) ? s.keys[a] : ACTIONS[a][2];
-  const ids = Object.keys(ACTIONS); if (!ids.some(a => ids.some(b => clash(a, b) && keys[a] === keys[b]))) now.keys = keys; // a broken save goes back to the normal keys
+  const ids = Object.keys(ACTIONS);
+  // Actions that are newer than the save get a free key if you already use their normal one for something else
+  for (const a of ["special", "grenade", "smoke"]) if (s.keys && typeof s.keys === "object" && !(a in s.keys) && ids.some(b => clash(a, b) && keys[b] === keys[a])) keys[a] = ["KeyG", "KeyQ", "KeyC", "KeyV", "KeyB", "KeyX", "KeyZ", "KeyT", "KeyH", "KeyJ", "KeyK", "KeyL"].find(c => !ids.some(b => b !== a && clash(a, b) && keys[b] === c)) || keys[a];
+  if (!ids.some(a => ids.some(b => clash(a, b) && keys[a] === keys[b]))) now.keys = keys; // a broken save goes back to the normal keys
   changed = ids.some(a => now.keys[a] !== ACTIONS[a][2]);
 }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(now)); } catch (e) {} }
@@ -53,9 +57,9 @@ const taken = (code, kind) => Object.keys(ACTIONS).some(a => active(a, kind) && 
 const does = (code, a, kind) => active(a, kind) && (now.keys[a] === code || (EXTRA[a] === code && !taken(code, kind)));
 const down = (keys, a, kind) => active(a, kind) && !!(keys[now.keys[a]] || (EXTRA[a] && keys[EXTRA[a]] && !taken(EXTRA[a], kind)));
 // Messages are written with the normal keys, like "Press E". This puts your own keys in.
-const WORDS = { w: ["forward"], s: ["back"], e: ["flares", "use"], f: ["repair", "missile"], r: ["reload"], 1: ["cannon", "rifle"], 2: ["mg", "rocket"], space: ["roll", "jump"], shift: ["boost", "sprint"], m: ["mute"], "right click": ["aim"] };
+const WORDS = { w: ["forward"], s: ["back"], e: ["flares", "use"], f: ["repair", "missile"], r: ["reload"], g: ["grenade"], q: ["smoke"], 1: ["cannon", "rifle"], 2: ["mg", "rocket"], space: ["roll", "jump", "special"], shift: ["boost", "sprint"], m: ["mute"], "right click": ["aim"] };
 function reword(text, kind) {
-  return !changed ? text : text.replace(/\b(press|hold) (right click|space|shift|[wsefrm12])\b/gi, (all, verb, word) => {
+  return !changed ? text : text.replace(/\b(press|hold) (right click|space|shift|[wsefrmgq12])\b/gi, (all, verb, word) => {
     const a = WORDS[word.toLowerCase()].find(x => active(x, kind)); return !a || now.keys[a] === ACTIONS[a][2] ? all : `${verb} ${nameOf(now.keys[a])}`;
   });
 }

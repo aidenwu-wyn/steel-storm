@@ -1,0 +1,79 @@
+{
+  "hosting": [
+    {
+      "site": "steelstorm",
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        "firestore.rules",
+        "database.rules.json",
+        "**/.*",
+        "**/.*/**",
+        "**/node_modules/**",
+        "assets/**",
+        "tools/**",
+        "share/**",
+        "moved/**",
+        "server.js",
+        "soldier-game.html",
+        "**/*.md",
+        "**/*.command",
+        "**/*.log"
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/js/models/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=2592000, immutable"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "steelstorm-e23d5",
+      "public": "moved",
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://steelstorm.web.app/",
+          "type": 302
+        }
+      ]
+    }
+  ],
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "auth": {
+      "host": "0.0.0.0",
+      "port": 9099
+    },
+    "firestore": {
+      "host": "0.0.0.0",
+      "port": 8080
+    },
+    "database": {
+      "host": "0.0.0.0",
+      "port": 9000
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

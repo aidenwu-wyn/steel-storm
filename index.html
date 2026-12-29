@@ -3,16 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Steel and Sky</title>
+<title>Steelstorm</title>
 <style>
   /* Black and red. In battle, blue still means your team and red the enemy. */
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0607; color: #f3f1e7;
     font-family: "Avenir Next Condensed", "Arial Narrow", Arial, sans-serif; user-select: none; -webkit-user-select: none; }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #loading { position: fixed; z-index: 10; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: 94vw; padding: 10px 16px; background: #191314; border-left: 4px solid #d01822; box-shadow: 0 4px 16px #0008; }
+  #loading button { margin-left: 10px; padding: 5px 10px; background: #a01520; }
   #hud { pointer-events: none; }
   .screen { position: fixed; inset: 0; overflow: auto; display: flex; padding: 24px; background: rgba(10, 5, 6, .84); }
   .screen[hidden] { display: none; }
+  #notice { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; max-width: 90vw; padding: 14px 24px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; font-size: 21px; font-weight: 700; pointer-events: none; } #notice[hidden], #still[hidden] { display: none; }
+  #still { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 11; width: min(460px, 90vw); box-sizing: border-box; padding: 26px 30px; border-radius: 5px; background: #191314; border-left: 6px solid #ffc861; box-shadow: 0 0 0 100vmax rgba(10, 5, 6, .6); } #still h2 { font-size: 34px; margin: 0 0 8px; }
   .box { margin: auto; width: min(780px, 100%); }
   h1 { font-size: clamp(38px, 7vw, 68px); line-height: 1; margin: 0 0 10px; }
   h2 { font-size: 28px; margin: 0 0 4px; }
@@ -26,7 +30,7 @@
   button:disabled { opacity: .55; cursor: default; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .row[hidden] { display: none; }
-  #menu .row { position: sticky; bottom: -24px; margin: 0 -12px; padding: 12px 12px 24px; background: #0d090a; border-radius: 5px; } /* Deploy stays in view when the list is long */
+  #menu .row { position: sticky; bottom: 0; z-index: 1; padding: 12px 0 16px; background: #0d090a; border-radius: 5px; } /* Deploy always stays in view */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 20px; }
   .card { background: #191314; text-align: left; padding: 20px; border: 3px solid transparent; font-size: 17px; line-height: 1.4; }
   .card:hover { background: #2b1a1c; }
@@ -39,61 +43,91 @@
   .makers { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-bottom: 26px; }
   .makers section { background: #191314; border-left: 5px solid #7d2127; padding: 11px 15px; overflow-wrap: anywhere; } .makers h3 { margin: 0 0 5px; font-size: 20px; }
   .makers div { font-size: 16px; line-height: 1.45; } .makers small { color: #b5a5a5; font-size: 14px; } #credits .makers small a { color: inherit; }
-  #menu .box { width: min(1080px, 100%); }
-  #menu .cards { grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 12px; }
-  #menu .card { padding: 13px 15px; font-size: 16px; line-height: 1.3; display: flex; flex-direction: column; }
-  #menu .card h2 { font-size: 24px; margin: 0; }
-  #menu .card dl { margin: 7px 0 0; gap: 1px 12px; }
-  #menu .card[hidden] { display: none; }
+  /* Choosing a vehicle: small pictures to browse on the left, the one you picked up close on the right */
+  #menu { background: rgba(10, 5, 6, .95); padding: 20px 24px 0; }
+  #menu .box { width: min(1600px, 100%); height: 100%; display: flex; flex-direction: column; } #menu .box > * { flex: none; }
+  #menu .head { display: flex; align-items: center; gap: 4px 24px; margin-bottom: 12px; } #menu .head h1 { flex: none; margin: 0; } #menu .head p { flex: 1; margin: 0; line-height: 1.25; } #menu .head .purse { margin: 0; white-space: nowrap; }
+  #menu .filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; }
+  #menu .pick { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 60%; gap: 14px; }
+  .screen .vehicles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; margin: 0; padding: 0 6px 12px 0; overflow-y: auto; scrollbar-color: #7d2127 #120d0e; }
+  .screen .vehicles .card { display: flex; flex-direction: column; position: relative; padding: 0; font-size: 18px; line-height: 1.2; overflow: hidden; }
+  .screen .vehicles .card[hidden] { display: none; } .screen .vehicles .card:focus-visible { outline-offset: -3px; }
+  .screen .vehicles .card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #2b2425; }
+  .screen .vehicles .card .name { display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-weight: 700; } .screen .vehicles .card .flag { width: 24px; height: 16px; }
+  .screen .vehicles .card .price { position: absolute; top: 6px; right: 6px; margin: 0; padding: 3px 9px 3px 6px; border-radius: 4px; background: rgba(10, 5, 6, .85); font-size: 16px; } .screen .vehicles .card .coin { width: 14px; height: 14px; margin-right: 5px; border-width: 2px; vertical-align: -2px; }
+  .screen .vehicles .card.locked img { filter: grayscale(.7) brightness(.5); } .screen .vehicles .card.locked .name { color: #a89b9b; }
+  #detail { display: flex; flex-direction: column; margin-bottom: 12px; background: #191314; border-radius: 5px; overflow-y: auto; scrollbar-color: #7d2127 #120d0e; }
+  .stage { position: relative; flex: 1 1 210px; min-height: 130px; background: #6b6061; overflow: hidden; cursor: grab; touch-action: none; } .stage:active { cursor: grabbing; } .stage span { position: absolute; left: 12px; bottom: 8px; font-size: 16px; opacity: .8; pointer-events: none; }
+  .stage img, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .stage img { object-fit: cover; } .stage canvas { visibility: hidden; } .stage.ready canvas { visibility: visible; } .stage.ready img { visibility: hidden; }
+  #facts { flex: none; padding: 12px 18px 14px; font-size: 17px; line-height: 1.3; } #facts h2 { font-size: 30px; line-height: 1.1; margin: 0; } #facts h2 .flag { margin-right: 10px; } #facts .role { color: #b5a5a5; font-size: 18px; font-weight: 400; margin-left: 12px; }
+  #facts .bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px 20px; margin-top: 10px; } #facts .bars div { display: flex; flex-wrap: wrap; justify-content: space-between; } #facts .bars span { color: #b5a5a5; }
+  #facts .bars i { flex: 0 0 100%; height: 6px; margin-top: 3px; border-radius: 3px; background: #3a2c2e; overflow: hidden; } #facts .bars i::before { content: ""; display: block; width: var(--full); height: 100%; background: #d01822; }
+  #facts .more { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 9px; } #facts .more span { color: #b5a5a5; } #facts .power { margin-top: 9px; } #facts .power b { color: #ffc861; } #facts .ups { color: #ffc861; margin-top: 7px; } #facts .ups:empty { display: none; }
+  @media (max-width: 860px), (max-height: 600px) { #menu .box { height: auto; } #menu .head { flex-wrap: wrap; } #menu .head p { order: 1; flex: 0 0 100%; } #menu .head .purse { margin-left: auto; } #menu .pick { flex: none; grid-template-columns: 1fr; } #detail { order: -1; } .stage { flex: none; height: 45vh; touch-action: pan-y; } #facts .bars { grid-template-columns: 1fr 1fr; } .screen .vehicles { overflow: visible; padding-right: 0; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); } #kinds { flex-wrap: wrap; } }
   .tabs { display: flex; gap: 10px; margin-bottom: 14px; }
   .tabs button[hidden] { display: none; }
   .tabs button { flex: 1; background: #2a2021; font-size: 24px; font-weight: 700; padding: 12px; border: 3px solid transparent; }
   .tabs button:hover { background: #4d2226; }
   .tabs button[aria-pressed="true"] { background: #191314; border-color: #d01822; }
-  #menu h1 { font-size: 44px; } #menu p { margin-bottom: 12px; }
+  #menu h1 { font-size: 40px; } #menu .tabs { margin-bottom: 10px; } #menu .tabs button { font-size: 21px; padding: 8px; }
   #maps .box { width: min(1200px, 100%); } #maps .cards { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
   #maps .card { padding: 12px; display: flex; flex-direction: column; } #maps .card h2 { font-size: 24px; margin: 8px 0 2px; }
   #maps canvas { position: static; width: 100%; height: 130px; object-fit: cover; border-radius: 4px; }
-  .card .power { margin-top: 7px; } .card .power b { color: #ffc861; }
-  .paint { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-bottom: 22px; }
-  #paint .box { width: min(1700px, 100%); } #paint .paint { grid-template-columns: minmax(300px, 2fr) minmax(280px, 1fr); }
-  @media (max-width: 760px) { #paint .paint { grid-template-columns: 1fr; } #paint .paint canvas { height: 45vh; } }
-  #paint { padding: 14px 24px; } #paint h1 { font-size: 34px; margin: 0; display: inline-block; } #paintNote { display: inline-block; margin: 0 0 10px 16px; } /* leaves more room for the vehicle */
-  #paint .box > .row { position: sticky; bottom: -14px; padding: 2px 0 14px; background: #0d090a; box-shadow: 0 0 0 12px #0d090a; } /* Done stays in view */
-  #closeUp { position: sticky; top: 0; align-self: start; } #closeUp .choices { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; align-items: center; pointer-events: none; } #closeUp button { pointer-events: auto; } #closeUp span { color: #f3f1e7; } #closeUp button:disabled { opacity: 0.45; }
-  .paint canvas { position: static; display: block; width: 100%; height: max(300px, calc(100vh - 250px)); background: radial-gradient(circle at 50% 45%, #857b7c, #2a2223 95%); border-radius: 5px; cursor: grab; touch-action: none; }
-  .paint h2 { font-size: 20px; margin: 16px 0 8px; }
-  .paint div > h2:first-child { margin-top: 0; } .paint #mainRow > h2, .paint #secondRow > h2 { margin-top: 16px; }
+  /* The paint shop and the upgrades: work on the vehicle on the left, and pick one from the grid on the right */
+  .shop { background: rgba(10, 5, 6, .95); padding: 14px 24px 0; } .shop .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-bottom: 8px; } .shop h1 { font-size: 34px; margin: 0; } .shop .head p { margin: 0; }
+  .shop .box { width: min(1700px, 100%); height: 100%; display: flex; flex-direction: column; } .shop .box > * { flex: none; }
+  .shop .halves { flex: 1 1 0; display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 40%; gap: 16px; margin: 0; } .shop .box > .row { padding: 12px 0 16px; }
+  .shopLeft, .shopPick { display: flex; flex-direction: column; min-width: 0; min-height: 0; } .shopLeft > *, .shopPick > * { flex: none; } .shopLeft > :first-child, .shopPick .vehicles { flex: 1 1 0; min-height: 0; }
+  .shopPick .nations { flex-wrap: nowrap; gap: 6px; } .shopPick .nations button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px 0; }
+  #paintTools > div { display: flex; align-items: center; gap: 10px; margin-top: 8px; } #paint h2 { flex: none; width: 104px; font-size: 18px; margin: 0; } #paintTools .swatches { gap: 5px; } #paintTools .swatch, #paintTools .swatches input { width: 27px; height: 27px; } #paintTools .swatches input { width: 40px; } #paintTools .choices button { padding: 6px 14px; }
+  @media (max-width: 860px), (max-height: 600px) { .shop .box { height: auto; } .shop .halves { flex: none; grid-template-columns: 1fr; } .shopLeft > :first-child { flex: none; height: 45vh; } .shopPick .vehicles { flex: none; overflow: visible; } .shop .box > .row { position: sticky; bottom: 0; background: #0d090a; } }
+  #closeUp { position: relative; } #closeUp .choices { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; align-items: center; pointer-events: none; } #closeUp button { pointer-events: auto; } #closeUp span { color: #f3f1e7; } #closeUp button:disabled { opacity: 0.45; }
+  #preview { position: static; display: block; width: 100%; height: 100%; background: radial-gradient(circle at 50% 45%, #857b7c, #2a2223 95%); border-radius: 5px; cursor: grab; touch-action: none; }
   .swatches, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .swatch, .swatches input { width: 36px; height: 36px; padding: 0; border: 2px solid rgba(255, 255, 255, .35); border-radius: 5px; }
   .swatches input { width: 60px; background: none; cursor: pointer; }
   .choices button { background: #2a2021; font-size: 17px; padding: 8px 15px; border: 2px solid transparent; }
   .choices button:hover { background: #4d2226; }
   #side { align-items: center; margin-bottom: 16px; font-size: 19px; } .card .kind { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; }
-  #startFrom { align-items: center; margin-bottom: 14px; font-size: 19px; }
-  #startFrom[hidden] { display: none; }
-  #nations { margin-bottom: 14px; } #nations[hidden], #nations button[hidden] { display: none; }
-  #nations button { display: flex; align-items: center; gap: 8px; } #nations button * { pointer-events: none; }
+  #startFrom, #startBoat { align-items: center; margin-bottom: 10px; font-size: 19px; }
+  #startFrom[hidden], #startBoat[hidden] { display: none; }
+  .nations { margin-bottom: 10px; } .nations[hidden], .nations button[hidden] { display: none; }
+  .nations button { display: flex; align-items: center; gap: 8px; } .nations button * { pointer-events: none; }
   .flag { width: 27px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); vertical-align: -2px; flex: none; } .card h2 .flag { margin-right: 9px; }
   .coin { display: inline-block; width: 18px; height: 18px; margin-right: 7px; border-radius: 50%; background: #ffc861; border: 3px solid #d99a2b; vertical-align: -3px; }
-  .purse { font-size: 24px; font-weight: 700; color: #ffd98a; } #menu .purse { float: right; margin-top: 8px; } #title .purse { margin-bottom: 18px; }
+  .purse { font-size: 24px; font-weight: 700; color: #ffd98a; } #title .purse { margin-bottom: 18px; }
   .card .price { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; } .card .price[hidden] { display: none; }
-  .card.locked { background: #100c0d; } .card.locked:hover { background: #1f1516; } .card.locked h2, .card.locked dd { color: #a89b9b; }
+  .card.locked { background: #100c0d; } .card.locked:hover { background: #1f1516; }
   #unlockAsk { font-size: 20px; } #endCoins b { font-size: 26px; color: #ffd98a; margin-right: 8px; }
   /* Upgrades */
-  #upgrade .box { width: min(1080px, 100%); } #upgrade h1 { font-size: 44px; } #upgrade .purse { float: right; margin-top: 8px; } #upgradeName { font-size: 30px; margin: 20px 0 8px; }
-  #paintKinds { margin: 4px 0 12px; } #paintKinds button { font-size: 20px; padding: 7px; } #paintVehicle button { display: flex; align-items: center; gap: 8px; }
-  @media (max-width: 760px) { #paintKinds { flex-wrap: wrap; } }
-  #upgradeVehicle button * { pointer-events: none; } #upgradeVehicle b { color: #ffc861; margin-left: 5px; }
-  .stat { display: grid; grid-template-columns: 1fr auto 74px 116px; align-items: center; gap: 8px 20px; padding: 12px 16px; margin-bottom: 8px; background: #191314; border-radius: 5px; font-size: 17px; }
-  .stat h2 { font-size: 23px; margin: 0; } .stat .plus { color: #b9f07c; font-size: 21px; text-align: right; } .stat .go { padding: 11px 12px; } .stat .go:disabled { background: #2a2021; opacity: 0.6; cursor: default; }
-  .pips { display: flex; gap: 5px; } .pips i { width: 34px; height: 15px; background: #3a2c2e; border-radius: 2px; } .pips i.on { background: #ffc861; }
-  @media (max-width: 760px) { .stat { grid-template-columns: 1fr auto; } .stat .plus { text-align: left; } }
-  .card .ups { color: #ffc861; margin-top: 5px; } .card .ups:empty { display: none; }
+  #upgrade .head { flex-wrap: nowrap; } #upgradeNote { flex: 1; line-height: 1.25; } #upgrade .purse { white-space: nowrap; } #upgradeStage { border-radius: 5px; } #upgradeName { position: absolute; left: 14px; top: 10px; margin: 0; font-size: 28px; pointer-events: none; text-shadow: 0 1px 4px #000a; } #upgradeName .flag { margin-right: 10px; }
+  @media (max-width: 860px) { #upgrade .head { flex-wrap: wrap; } #upgradeNote { order: 1; flex: 0 0 100%; margin-top: 6px; } #upgrade .purse { margin-left: auto; } }
+  .shop .tabs { margin: 4px 0 10px; } .shop .tabs button { font-size: 20px; padding: 7px; }
+  @media (max-width: 760px) { .shop .tabs { flex-wrap: wrap; } }
+  .screen .vehicles .card .level { position: absolute; top: 6px; right: 6px; padding: 3px 9px; border-radius: 4px; background: rgba(10, 5, 6, .85); font-size: 16px; font-weight: 700; color: #ffc861; } .card .level:empty { display: none; }
+  .stat { display: grid; grid-template-columns: 76px 1fr auto 50px 88px; align-items: center; gap: 4px 14px; padding: 6px 8px 6px 14px; margin-top: 6px; background: #191314; border-radius: 5px; font-size: 16px; line-height: 1.2; color: #b5a5a5; }
+  .stat h2 { font-size: 20px; margin: 0; color: #f3f1e7; } .stat .plus { color: #b9f07c; font-size: 19px; text-align: right; } .stat .go { color: #fff; padding: 9px 10px; font-size: 19px; } .stat .go:disabled { background: #2a2021; opacity: 0.6; cursor: default; }
+  .pips { display: flex; gap: 5px; } .pips i { width: 22px; height: 13px; background: #3a2c2e; border-radius: 2px; } .pips i.on { background: #ffc861; }
+  @media (max-width: 760px) { .stat { grid-template-columns: auto 1fr 88px; } .stat div:not(.pips) { grid-area: 2 / 1 / 3 / 3; } .stat .plus { text-align: left; } .stat .go { grid-area: 1 / 3 / 3 / 4; } }
   /* Play together */
+  #together [hidden] { display: none; }
+  #together .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  #together .ways button { text-align: left; font-size: 18px; padding: 20px 22px; background: #191314; border-left: 6px solid #7d2127; }
+  #together .ways button:hover { background: #4d2226; border-color: #ee2f3a; }
+  #together h2 { font-size: 24px; margin: 0 0 8px; } #games { display: grid; gap: 8px; margin-bottom: 22px; color: #b5a5a5; font-size: 18px; }
+  .game { display: flex; align-items: center; gap: 14px; background: #191314; border-radius: 5px; padding: 8px 14px 8px 8px; font-size: 18px; color: #b5a5a5; } #roomMap { margin-bottom: 18px; }
+  .game canvas { position: static; width: 112px; height: 52px; border-radius: 3px; flex: none; } .game div { flex: 1; min-width: 0; } .game b { display: block; font-size: 21px; color: #f3f1e7; } .game button { background: #d01822; font-size: 18px; font-weight: 700; padding: 9px 20px; } .game button:hover:enabled { background: #ea2f39; }
+  #together .ways b { display: block; font-size: 24px; margin-bottom: 4px; }
+  #together .ways #quickJoin { background: #d01822; border-color: #fff; } #together .ways #quickJoin:hover { background: #ea2f39; }
+  #roomCode { width: 9em; text-transform: uppercase; } #roomCode::placeholder { opacity: .45; }
+  #roomShare { font-size: 20px; margin: 0 0 12px; } #roomShown { display: block; font-size: 64px; line-height: 1.1; letter-spacing: .14em; color: #ffd98a; user-select: text; -webkit-user-select: text; }
+  #together .seats { gap: 6px; }
+  #together .seats div { padding: 8px 12px; }
+  #together .seats b { font-size: 19px; }
+  #together select { font: inherit; }
   #together ol { font-size: 20px; line-height: 1.45; padding-left: 26px; margin: 0 0 22px; } #together li { margin-bottom: 10px; }
   #together .choices { align-items: center; font-size: 19px; margin-bottom: 18px; } #address b { font-size: 26px; color: #ffd98a; user-select: text; -webkit-user-select: text; }
-  #myName, #serverName { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus { outline: 3px solid #fff; }
+  #myName, #serverName, #roomCode, #accountName, #accountRename { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus, #accountName:focus, #accountRename:focus { outline: 3px solid #fff; }
   .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; } .seats div { background: #191314; border-radius: 5px; padding: 16px 20px; font-size: 18px; color: #b5a5a5; } .seats b { display: block; font-size: 28px; color: #f3f1e7; } .seats .on { box-shadow: inset 5px 0 #b9f07c; }
   body.online .ups, body.online #upgradeMenu { display: none; } /* no upgrades when you play together, so it is fair */
   /* Stats. Sizes follow the window's height, so both teams fit without scrolling. */
@@ -124,26 +158,66 @@
   .screen h1 { text-transform: uppercase; letter-spacing: .01em; }
   .screen:not(#title) h1::after { content: ""; display: block; width: 84px; height: 5px; margin-top: 8px; background: #d01822; }
   #paint h1::after { display: none; }
+  .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .who .purse { margin: 0; } #accountOpen { font-size: 18px; font-weight: 700; padding: 8px 16px; }
+  #account [hidden] { display: none; } #account .choices { align-items: center; font-size: 19px; margin-bottom: 14px; } #account .small { font-size: 16px; } #accountNote { color: #ffd98a; } #account .row { margin-bottom: 14px; }
+  img.logo { object-fit: cover; } .logo { flex: none; width: 40px; height: 40px; border-radius: 16%; }
+  #accountOpen { display: flex; align-items: center; gap: 9px; } #accountOpen .logo { width: 28px; height: 28px; margin: -3px 0 -3px -8px; } #together .seats .logo { float: left; margin-right: 12px; }
+  #account #accountLogo { padding: 0; background: none; line-height: 0; } #accountLogo .logo, #accountNewFace .logo { width: 84px; height: 84px; } #accountNewFace { line-height: 0; } .logoTitle { font-size: 19px; margin-bottom: 8px; }
+  .logoPick { margin-bottom: 16px; } .logoPictures, .logoColors { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; } .logoPick button { padding: 0; line-height: 0; border: 3px solid transparent; background: none; } .logoPick .logo { width: 68px; height: 68px; } .logoPictures { max-width: 660px; } .logoColors button { width: 38px; height: 38px; } .logoPick button[aria-pressed="true"] { border-color: #fff; }
+  #accountGoogle { display: flex; align-items: center; gap: 12px; background: #fff; color: #1f1f1f; font-size: 20px; font-weight: 700; padding: 13px 24px; margin-bottom: 16px; } #accountGoogle svg { width: 22px; height: 22px; } #accountGoogle:hover:enabled { background: #e8eaed; }
+  #accountStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; } #accountStats div { background: #191314; border-radius: 5px; padding: 12px 16px; font-size: 17px; color: #b5a5a5; } #accountStats b { display: block; font-size: 28px; color: #f3f1e7; }
+  #accountSure { background: #191314; border-left: 6px solid #d01822; border-radius: 5px; padding: 16px 20px 4px; margin-bottom: 14px; }
   /* Main menu: buttons on the left, the battlefield on the right */
   #title { padding: 0; background: linear-gradient(90deg, #080405 0, rgba(8, 4, 5, .94) min(430px, 60%), rgba(30, 3, 6, .4) min(820px, 100%), rgba(60, 0, 6, .3)); }
   #title .box { width: min(460px, 100%); margin: auto auto auto 0; padding: 28px 24px 28px clamp(24px, 6vw, 90px); }
   #title h1 { font-size: clamp(46px, min(9vw, 13vh), 96px); line-height: .88; margin: 0 0 22px; } #title h1 em { display: block; font-style: normal; color: #ee2f3a; }
-  #title nav { display: grid; gap: 10px; margin-bottom: 20px; }
+  #title nav:not([hidden]) { display: grid; gap: 10px; margin-bottom: 20px; }
   #title nav button { text-align: left; font-size: 22px; font-weight: 700; padding: 13px 20px; background: #191314; border-left: 6px solid #7d2127; }
   #title nav .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
   #title nav button:hover { background: #4d2226; border-color: #ee2f3a; }
   #title nav #start { font-size: 40px; line-height: 1; padding: 20px; background: #d01822; border-color: #fff; text-transform: uppercase; }
   #title nav #start:hover { background: #ea2f39; }
   #title .purse { margin-bottom: 14px; }
+  #version { position: absolute; right: 18px; bottom: 14px; font-size: 16px; color: #fff; opacity: .75; }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
-  <h1>Steel <em>and Sky</em></h1>
-  <div class="purse"></div>
-  <nav><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
+  <h1>Steel<em>storm</em></h1>
+  <div class="who"><div class="purse"></div><button class="plain" id="accountOpen" hidden>Sign in</button></div>
+  <nav hidden><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
+</div><div id="version">Test copy</div></div>
+<div class="screen" id="account" hidden><div class="box">
+  <h1 id="accountTitle">Sign in</h1>
+  <p id="accountNote" role="status" hidden></p>
+  <div id="account-out">
+    <p>Sign in to keep your coins, vehicles, upgrades, and paint on any computer. You can also play without it.</p>
+    <button id="accountGoogle"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.71a5.4 5.4 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>Continue with Google</button>
+    <p class="small">Other players only see the player name you choose, never your Google name, email, or photo.</p>
+  </div>
+  <div id="account-new" hidden><form id="accountForm">
+    <label class="choices">Player name <input id="accountName" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <p class="small">Other players see this name, so don't use your real full name.</p>
+    <div class="choices"><span id="accountNewFace"></span><button type="button" id="accountNewUpload">Add profile picture</button><button type="button" id="accountNewNoPhoto" hidden>Remove picture</button></div>
+    <p class="logoTitle">Pick your logo. Other players see this one, and only you see your profile picture.</p>
+    <div class="logoPick" id="accountNewLogo"></div>
+    <label class="choices" id="accountMoveRow"><input type="checkbox" id="accountMove" checked> <span id="accountMoveText"></span></label>
+    <div class="row"><button class="go">Create profile</button><button type="button" class="plain accountOut">Cancel</button></div>
+  </form></div>
+  <input type="file" id="accountFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+  <div id="account-in" hidden>
+    <div class="choices"><button id="accountLogo" title="Change logo"></button><button id="accountChange">Change logo</button><button id="accountUpload">Add profile picture</button><button id="accountNoPhoto" hidden>Remove picture</button></div>
+    <p class="small" id="accountOnlyYou" hidden>Only you see your profile picture. Other players see your game logo.</p>
+    <div class="logoPick" id="accountPick" hidden></div>
+    <label class="choices">Player name <input id="accountRename" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div id="accountStats"></div>
+    <p class="small" id="accountSaved"></p>
+    <div class="row"><button class="plain accountOut">Sign out</button><button class="plain" id="accountDelete">Delete profile</button></div>
+    <div id="accountSure" hidden><p>Delete your profile? Your coins, vehicles, upgrades, and stats will be gone forever. Google will ask you to sign in again first.</p><div class="row"><button class="go" id="accountKeep">Keep my profile</button><button class="plain" id="accountErase">Yes, delete it</button></div></div>
+  </div>
+  <div class="row"><button class="plain" id="accountBack">Back</button></div>
 </div></div>
 <div class="screen" id="how" hidden><div class="box">
   <h1>How to play</h1>
@@ -161,59 +235,88 @@
   <div class="row"><button class="go" id="creditsBack">Back</button></div>
 </div></div>
 <div class="screen" id="together" hidden><div class="box">
-  <h1>Play together</h1>
-  <p id="togetherNote"></p>
-  <div id="noServer">
-    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
+  <h1 id="togetherTitle">Play together</h1>
+  <div id="roomShare" hidden>Room code <b id="roomShown"></b></div>
+  <p id="togetherNote" role="status"></p>
+  <div id="chooser">
+    <div class="ways">
+      <button id="quickJoin"><b>Quick Join</b>Get into any open game</button>
+      <button id="createPublic"><b>Create public game</b>Pick a map, and anyone can join</button>
+      <button id="createRoom"><b>Create private room</b>Get a code to share with friends</button>
+    </div>
+    <h2>Open games</h2>
+    <div id="games"></div>
+    <form class="choices" id="codeForm"><label for="roomCode">Have a code?</label><input id="roomCode" maxlength="16" placeholder="K7PQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="joinRoom">Join with code</button></form>
     <label class="choices" id="typeServer" hidden>Joining the other computer? Type its address <input id="serverName" placeholder="192.168.1.5" autocomplete="off" spellcheck="false"></label>
   </div>
-  <div id="lobby" hidden>
-    <div class="seats"><div id="seat0"></div><div id="seat1"></div></div>
-    <p id="address"></p>
-    <label class="choices">Your name <input id="myName" maxlength="14" autocomplete="off" spellcheck="false"></label>
-    <div class="choices" id="sides"><span>You two are</span><button data-on="yes">On the same team</button><button data-on="no">Against each other</button></div>
+  <div id="noServer" hidden>
+    <ol><li>On one computer, open the game folder and double-click <b>Play together</b>. A window opens. Leave it open.</li><li>On that computer, come back to this page. It connects by itself.</li><li>On the other computer, open the address the window shows, in a browser. Both computers need the same Wi-Fi.</li></ol>
   </div>
-  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="togetherBack">Back</button></div>
+  <div id="lobby" hidden>
+    <div class="game" id="roomMap" hidden></div>
+    <div id="hostOptions">
+      <div class="choices">
+        <label>Player limit <select id="capacity"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+        <label><input type="checkbox" id="publicRoom"> Anyone can join</label>
+        <label><input type="checkbox" id="lateJoin"> Allow mid-battle joins</label>
+      </div>
+      <div class="choices" id="sides"><button data-on="yes">Co-op against bots</button><button data-on="no">Versus</button></div>
+    </div>
+    <div class="choices" id="teamPick"><span>Choose team</span><button data-team="0">A</button><button data-team="1">B</button></div>
+    <div class="seats" id="roster"></div>
+    <p id="address"></p>
+  </div>
+  <label class="choices" id="nameRow">Your name <input id="myName" maxlength="14" placeholder="Type your name" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button class="go" id="togetherGo" hidden>Choose a map</button><button class="plain" id="changeMap" hidden>Change map</button><button class="plain" id="togetherBack">Back</button></div>
 </div></div>
 <div class="screen" id="maps" hidden><div class="box">
   <h1 id="mapsTitle">Fight bots</h1>
-  <p>Choose a map to start the battle.</p>
+  <p id="mapsNote">Choose a map to start the battle.</p>
   <div class="choices" id="side"><span>On attack and defend maps, you</span><button data-side="attack">Attack</button><button data-side="defend">Defend</button><button data-side="random">Random</button></div>
   <div class="cards" id="mapCards"></div>
   <div class="row"><button class="plain" id="mapBack">Back</button></div>
 </div></div>
 <div class="screen" id="menu" hidden><div class="box">
-  <div class="purse"></div>
-  <h1 id="menuTitle"></h1>
-  <p id="menuNote"></p>
+  <div class="head"><h1 id="menuTitle"></h1><p id="menuNote"></p><div class="purse"></div></div>
   <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
-  <div class="choices" id="nations"></div>
-  <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div>
-  <div class="cards" id="cards"></div>
+  <div class="filters"><div class="choices nations" id="nations"></div>
+  <div class="choices" id="startBoat" hidden><span>Start</span><button data-boat="no">At a camp</button><button data-boat="yes">Transport plane</button></div>
+  <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div></div>
+  <div class="pick"><div class="cards vehicles" id="cards"></div>
+    <div id="detail"><div class="stage" id="stage"><img id="stagePicture" alt=""><canvas id="stageView"></canvas><span>Drag to turn, scroll to zoom</span></div><div id="facts"></div></div></div>
   <div class="row"><span id="unlockAsk" hidden></span><button class="plain" id="unlockNo" hidden>Not now</button><button class="go" id="unlockYes" hidden>Yes, unlock it</button><button class="go" id="deploy">Deploy</button><button class="plain" id="upgradeMenu">Upgrade</button><button class="plain" id="paintMenu">Customize</button><button class="plain" id="back">Back</button><button class="plain openStats">Stats</button><button class="plain quit">Main menu</button></div>
 </div></div>
-<div class="screen" id="upgrade" hidden><div class="box">
-  <div class="purse"></div>
-  <h1>Upgrades</h1>
-  <p id="upgradeNote"></p>
+<div class="screen shop" id="upgrade" hidden><div class="box">
+  <div class="head"><h1>Upgrades</h1><p id="upgradeNote"></p><div class="purse"></div></div>
   <div class="tabs" id="upgradeKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
-  <div class="choices" id="upgradeVehicle"></div>
-  <h2 id="upgradeName"></h2>
-  <div id="upgradeStats"></div>
+  <div class="halves">
+    <div class="shopLeft">
+      <div class="stage" id="upgradeStage"><img id="upgradePicture" alt=""><canvas id="upgradeView"></canvas><h2 id="upgradeName"></h2><span>Drag to turn, scroll to zoom</span></div>
+      <div id="upgradeStats"></div>
+    </div>
+    <div class="shopPick">
+      <div class="choices nations" id="upgradeNations"></div>
+      <div class="cards vehicles" id="upgradeVehicle"></div>
+    </div>
+  </div>
   <div class="row"><button class="go" id="upgradeDone">Done</button></div>
 </div></div>
-<div class="screen" id="paint" hidden><div class="box">
-  <h1>Paint shop</h1>
-  <p id="paintNote"></p>
+<div class="screen shop" id="paint" hidden><div class="box">
+  <div class="head"><h1>Paint shop</h1><p id="paintNote"></p></div>
   <div class="tabs" id="paintKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
-  <div class="paint">
-    <div id="closeUp"><canvas id="preview"></canvas>
-      <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button><span>Drag to turn, scroll to zoom</span></div></div>
-    <div>
-      <h2>Vehicle</h2><div class="choices" id="paintVehicle"></div>
-      <h2>Pattern</h2><div class="choices" id="paintPattern"></div>
-      <div id="mainRow"><h2>Main color</h2><div class="swatches" id="paintBody"></div></div>
-      <div id="secondRow"><h2>Pattern color</h2><div class="swatches" id="paintSecond"></div></div>
+  <div class="halves">
+    <div class="shopLeft">
+      <div id="closeUp"><canvas id="preview"></canvas>
+        <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button><span>Drag to turn, scroll to zoom</span></div></div>
+      <div id="paintTools">
+        <div><h2>Pattern</h2><div class="choices" id="paintPattern"></div></div>
+        <div id="mainRow"><h2>Main color</h2><div class="swatches" id="paintBody"></div></div>
+        <div id="secondRow"><h2>Pattern color</h2><div class="swatches" id="paintSecond"></div></div>
+      </div>
+    </div>
+    <div class="shopPick">
+      <div class="choices nations" id="paintNations"></div>
+      <div class="cards vehicles" id="paintVehicle"></div>
     </div>
   </div>
   <div class="row"><button class="go" id="paintDone">Done</button><button class="plain" id="paintReset">Reset this vehicle</button></div>
@@ -241,6 +344,7 @@
   <div class="tabs" id="settingsTabs"><button data-tab="sound">Sound</button><button data-tab="controls">Controls</button><button data-tab="screen">Screen</button></div>
   <div id="set-sound">
     <label class="slide"><span>Main volume</span><input type="range" data-set="main"><b></b></label>
+    <label class="slide"><span>Music</span><input type="range" data-set="music"><b></b></label>
     <label class="slide"><span>Guns and explosions</span><input type="range" data-set="guns"><b></b></label>
     <label class="slide"><span>Engines</span><input type="range" data-set="engines"><b></b></label>
     <label class="slide"><span>Beeps and alerts</span><input type="range" data-set="beeps"><b></b></label>
@@ -261,82 +365,68 @@
   </div>
   <div class="row"><button class="go" id="settingsBack">Back</button><button class="plain" id="settingsReset">Reset this page</button></div>
 </div></div>
+<div id="notice" role="status" hidden></div>
+<div id="still" role="alertdialog" aria-labelledby="stillTitle" hidden><h2 id="stillTitle">Are you still there?</h2><p id="stillNote"></p><button class="go">I'm here</button></div>
 <div class="screen" id="quit" hidden><div class="box">
   <h1>Leave this battle?</h1>
   <p id="quitNote"></p>
   <div class="row"><button class="go" id="quitNo">Keep fighting</button><button class="plain" id="quitYes">Yes, go to the main menu</button></div>
 </div></div>
-<!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=80"></script>
-<script src="js/config.js?v=80"></script>
-<script src="js/sim.js?v=80"></script>
-<script src="js/net.js?v=80"></script>
-<script src="js/looks.js?v=80"></script>
-<script src="js/models/sherman.js?v=80"></script>
-<script src="js/models/t90.js?v=80"></script>
-<script src="js/models/leopard2.js?v=80"></script>
-<script src="js/models/k1.js?v=80"></script>
-<script src="js/models/t34.js?v=80"></script>
-<script src="js/models/typhoon.js?v=80"></script>
-<script src="js/models/mig29.js?v=80"></script>
-<script src="js/models/b17.js?v=80"></script>
-<script src="js/models/rafale.js?v=80"></script>
-<script src="js/models/f22.js?v=80"></script>
-<script src="js/models/abrams.js?v=80"></script>
-<script src="js/models/battleship.js?v=80"></script>
-<script src="js/models/soldier.js?v=80"></script>
-<script src="js/models/f35.js?v=80"></script>
-<script src="js/models/panzer.js?v=80"></script>
-<script src="js/models/me262.js?v=80"></script>
-<script src="js/models/tornado.js?v=80"></script>
-<script src="js/models/mirage2000.js?v=80"></script>
-<script src="js/models/j20.js?v=80"></script>
-<script src="js/models/harrier.js?v=80"></script>
-<script src="js/models/g4m.js?v=80"></script>
-<script src="js/models/lancaster.js?v=80"></script>
-<script src="js/models/he111.js?v=80"></script>
-<script src="js/models/tu95.js?v=80"></script>
-<script src="js/models/destroyer.js?v=80"></script>
-<script src="js/models/k2.js?v=80"></script>
-<script src="js/models/type96.js?v=80"></script>
-<script src="js/models/challenger1.js?v=80"></script>
-<script src="js/models/amx30.js?v=80"></script>
-<script src="js/models/jagdpanther.js?v=80"></script>
-<script src="js/models/tiger.js?v=80"></script>
-<script src="js/models/is2.js?v=80"></script>
-<script src="js/models/achilles.js?v=80"></script>
-<script src="js/models/type89.js?v=80"></script>
-<script src="js/models/kf21.js?v=80"></script>
-<script src="js/models/j10.js?v=80"></script>
-<script src="js/models/zero.js?v=80"></script>
-<script src="js/models/j35.js?v=80"></script>
-<script src="js/models/kf16.js?v=80"></script>
-<script src="js/models/p51.js?v=80"></script>
-<script src="js/models/cf188.js?v=80"></script>
-<script src="js/models/alphajet.js?v=80"></script>
-<script src="js/models/leo451.js?v=80"></script>
-<script src="js/models/haneul.js?v=80"></script>
-<script src="js/models/challenger2.js?v=80"></script>
-<script src="js/models/challenger3.js?v=80"></script>
-<script src="js/models/leopardc1.js?v=80"></script>
-<script src="js/models/centurion.js?v=80"></script>
-<script src="js/models/hellcat.js?v=80"></script>
-<script src="js/models/type90.js?v=80"></script>
-<script src="js/models/su100.js?v=80"></script>
-<script src="js/models/type99.js?v=80"></script>
-<script src="js/models/su57.js?v=80"></script>
-<script src="js/models/f15j.js?v=80"></script>
-<script src="js/models/h6.js?v=80"></script>
-<script src="js/models/f2.js?v=80"></script>
-<script src="js/models/fa50.js?v=80"></script>
-<script src="js/models/a10.js?v=80"></script>
-<script src="js/models/leclerc.js?v=80"></script>
-<script src="js/models/type10.js?v=80"></script>
-<script src="js/models/scenery.js?v=80"></script>
-<script src="js/flags.js?v=80"></script>
-<script src="js/credits.js?v=80"></script>
-<script src="js/settings.js?v=80"></script>
-<script src="js/render.js?v=80"></script>
-<script src="js/main.js?v=80"></script>
+<div id="loading" role="status"><strong id="waiting"></strong><span>Loading menu…</span><button hidden onclick="location.reload()">Retry</button></div>
+<script>
+"use strict";
+(async () => {
+  const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
+  const V = globalThis.BUILD = "?v=98"; // raise this when files change, so browsers don't keep using old saved copies
+  const slow = setTimeout(() => { retry.hidden = false; }, 20000);
+  function load(src, priority = "auto", attempt = 0) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.fetchPriority = priority;
+      script.src = src + (attempt ? "&retry=" + attempt : "");
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        if (attempt < 2) setTimeout(() => resolve(load(src, priority, attempt + 1)), 500 * (attempt + 1));
+        else reject(new Error("Could not load " + src.split("?")[0]));
+      };
+      document.head.append(script);
+    });
+  }
+  try {
+    // Only the menu dependencies are on the critical path. Keep their execution order.
+    load("js/music.js" + V).catch(error => console.warn(error));
+    const base = load("js/config.js" + V).then(() => load("js/sim.js" + V));
+    const graphics = load("lib/three.min.js" + V).then(() => load("js/looks.js" + V));
+    await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/model-loader.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V))]);
+    await Promise.all([load("js/net.js" + V), load("js/online.js" + V), load("js/render.js" + V)]);
+    await load("js/main.js" + V);
+    if (!window.Game) throw new Error("Could not start the menu");
+    document.querySelector("#title nav").hidden = false;
+
+    // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
+    // Keep this version stable between releases unless the model files themselves change.
+    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=90", priority);
+    const required = ["scenery", "soldier", "destroyer", "battleship"];
+    let done = 0;
+    status.textContent = "Loading battlefield…";
+    await Promise.all(required.map(async id => {
+      await loadModel(id);
+      if (!retry.dataset.failed) status.textContent = "Loading battlefield · " + (++done) + " / " + required.length;
+    }));
+    status.textContent = "Starting graphics…";
+    Game.initGraphics(loadModel);
+    panel.hidden = true;
+  } catch (error) {
+    console.error(error);
+    document.getElementById("waiting").textContent = "";
+    retry.dataset.failed = "true";
+    status.textContent = error.message;
+    retry.hidden = false;
+  } finally {
+    clearTimeout(slow);
+  }
+})();
+</script>
 </body>
 </html>

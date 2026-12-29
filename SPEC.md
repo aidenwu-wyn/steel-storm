@@ -1,4 +1,4 @@
-# Steel and Sky: game spec
+# Steelstorm: game spec
 
 A 3D battle game with tanks, planes, and infantry for the web browser, inspired by War Thunder, with simple blocky graphics.
 
@@ -7,8 +7,8 @@ A 3D battle game with tanks, planes, and infantry for the web browser, inspired 
 |---|---|---|
 | 1 | Bot mode | Built, waiting for playtest feedback |
 | 2 | Unlocks: coins, prices, saved progress | Built, waiting for playtest feedback |
-| 3 | Multiplayer: 2 computers on the same Wi-Fi | Built, waiting for playtest feedback |
-| 4 | Multiplayer over the internet | Not started |
+| 3 | Multiplayer: up to 8 players on the same Wi-Fi | Built, waiting for playtest feedback |
+| 4 | Multiplayer over the internet | Built, waiting for playtest feedback |
 
 Each step needs approval before it is built.
 
@@ -19,20 +19,20 @@ Each step needs approval before it is built.
 - **Vehicles are changed through a menu, never with a single key**
 
 ## Battle
-- Two teams of 20: 10 infantry, 5 planes (1 is a bomber), and 5 tanks each. In bot mode that is you and 19 bots against 20 bots. Bots switch roles when they respawn, so the team keeps this mix whatever you pick. Normandy, Iwo Jima, Okinawa, and Incheon add 2 Destroyers, 2 Battleships, and an aircraft carrier to the attackers only (see Attack and defend). Midway has its own mix (see Maps).
+- Two teams of 20: 10 infantry, 5 planes (1 is a bomber), and 5 tanks each. In bot mode that is you and 19 bots against 20 bots. Bots switch roles when they respawn, so the team keeps this mix whatever you pick. Normandy, Iwo Jima, Okinawa, and Incheon add 2 Destroyers, 2 Battleships, and an aircraft carrier to the attackers, and 2 Submarines to the defenders (see Attack and defend). Midway, Leyte Gulf, Coral Sea, Marne, and Chosin Reservoir have their own mix (see Maps).
 - Three capture points: A, B, and C. Tanks and infantry can capture. Each circle is 100 m across (`pointSize` in `js/config.js` is half of that), and bots spread out over the whole circle.
-- Each team starts with 1150 tickets (1700 on Midway). Holding fewer points than the enemy drains them, and each lost vehicle costs 10 and each lost soldier costs 2 (abandoning is free).
+- Each team starts with 1150 tickets (1700 on Midway, 1900 on Leyte Gulf and Coral Sea). Holding fewer points than the enemy drains them, and each lost vehicle costs 10 and each lost soldier costs 2 (abandoning is free).
 - **Last stand:** a team with no tickets doesn't lose right away. Nobody on that team can come back after being destroyed, except that anyone already waiting gets one last go (25 seconds to use it). The team loses when its last fighter is gone, but it wins if it holds all three points. The top of the screen shows how many are left, and the last 5 show on the enemy's map. If you are out, you watch your team: click to watch someone else.
 - A battle lasts up to 10 minutes. When the clock runs out, the team holding the most points wins (if both hold the same number, the one with more tickets).
-- On seven of the maps, one team attacks and the other defends instead (see Attack and defend).
-- Eleven maps. Bases and airfields are in the same places on all of them.
+- On ten of the maps, one team attacks and the other defends instead (see Attack and defend).
+- Seventeen maps. Bases and airfields are in the same places on all of them, except the two sea maps, which have none.
 - Flak guns protect each base and airfield from enemy planes
 
 ## Attack and defend
-Normandy, Stalingrad, Leningrad, Iwo Jima, Okinawa, The Bulge, and Incheon. Green Hills, Kursk, El Alamein, and Midway stay back and forth, with the rules above. The map page says which kind each map is.
+Normandy, Stalingrad, Leningrad, Iwo Jima, Okinawa, The Bulge, Incheon, Kharkiv, Marne, and Chosin Reservoir. Green Hills, Kursk, El Alamein, Midway, Kabul, Leyte Gulf, and Coral Sea stay back and forth, with the rules above. The map page says which kind each map is.
 - **Your side:** buttons above the maps let you pick Attack, Defend, or Random. The game remembers it.
 - **Points:** the defenders start with all three. The attackers take them in order: A, B, then C. Only the current point can be captured, and a captured point stays captured. The points are in a line, each one farther back behind the last, so A is the closest to the attackers and C is the deepest.
-- **Capturing:** needs more attackers than defenders in the circle, and takes longer than on other maps (65 seconds with at least 2 more attackers, 55 in Normandy, Okinawa, and Incheon, or 45 on Iwo Jima; twice that with only 1 more). Defenders push it back, and it also slowly goes back when nobody is there. Pushing back a point that was more than 40% taken gives each defender in the circle 50 score.
+- **Capturing:** needs more attackers than defenders in the circle, and takes longer than on other maps (65 seconds with at least 2 more attackers, 55 in Normandy and Okinawa, 45 on Iwo Jima, 42 in Incheon, 74 on the Marne, or 84 at Chosin; twice that with only 1 more). Defenders push it back, and it also slowly goes back when nobody is there. Pushing back a point that was more than 40% taken gives each defender in the circle 50 score.
 - **Last stand:** attackers make one when their tickets run out, and they can still win by taking all three points. Defenders make one when C falls: they lose when nobody is left or the clock runs out, but if they take C back they can come back again.
 - **Attackers win** by winning the defenders' last stand, by capturing all three points in their own last stand, or by holding more points than the defenders (2 of the 3) when the clock runs out.
 - **Defenders win** if they still hold at least 2 points when the clock runs out, or if they beat the attackers' last stand. Defenders never run out of tickets, and holding points doesn't drain any.
@@ -40,9 +40,10 @@ Normandy, Stalingrad, Leningrad, Iwo Jima, Okinawa, The Bulge, and Incheon. Gree
 
 | Maps | Clock at the start | Added for each captured point | Attackers' tickets | Defending bots come back after |
 |---|---|---|---|---|
-| Stalingrad, Leningrad | 7:00 | 1:15 | 1100 | 9 s |
+| Stalingrad, Leningrad, Kharkiv | 7:00 | 1:15 | 1100 | 9 s |
 | The Bulge | 7:00 | 1:15 | 1150 | 8 s |
-| Incheon | 7:00 | 1:15 | 1600 | 6 s |
+| Marne, Chosin Reservoir | 7:00 | 1:15 | 1150 | 7 s |
+| Incheon | 7:00 | 1:15 | 1600 | 7 s |
 | Iwo Jima | 7:00 | 1:15 | 1900 | 7 s |
 | Normandy, Okinawa | 7:00 | 1:15 | 1900 | 5 s |
 
@@ -51,7 +52,7 @@ You and the attacking bots always come back after 5 seconds.
 - **Where the attackers start:** all their tanks and soldiers start from one place: the beach on maps with a sea (the quay in Incheon), or the edge of the map on the others. When they capture a point, that point becomes their new starting place.
 - **Where the defenders start:** at the next point behind the one being fought over. For point C, it is their last base behind it.
 - There are no separate camps on these maps. The starting place is where tanks and soldiers can change vehicle, and it has a ring in the team's color.
-- **Ships:** only the attackers have ships and a carrier.
+- **Ships:** only the attackers have Destroyers, Battleships, and a carrier. Only the defenders have Submarines.
 - The attackers always come from the same side of the map and use the airfield there, whichever team they are.
 - **On screen:** the clock takes the place of the defenders' tickets, with a line underneath that says what to do. Points that are not in play are faded.
 
@@ -71,6 +72,14 @@ The game opens on the main menu: Play, Play together, Upgrade vehicles, Customiz
 | Midway | One island for each team, with the ocean all around. The water between them is shallow enough for tanks and soldiers to cross, and sandbars lead to the three points. Each team has 10 planes (2 are bombers), 4 tanks, 6 infantry, 3 destroyers, and 2 battleships, and starts with 1700 tickets. | Planes and ships |
 | The Bulge | A thick snowy forest with roads cut through it, foxholes, and a village with a church at point B | Ambushes |
 | Incheon | A 1950 port city. The attackers start on a stone quay with cranes, warehouses, crates, and a sea wall. Point A is just behind it, point B is among low houses, and point C is on top of Observatory Hill (13 m high). | City fights and ships |
+| Kharkiv | A big city with tall buildings, wide streets, and a giant square | City fights |
+| Kabul | A dusty city between snowy mountains, with steep hills and an old fort in the middle | Hills and ambushes |
+| Leyte Gulf | Open sea with green islands. **Only ships and carrier planes.** Each team has 6 Destroyers, 4 Battleships, 2 Submarines, 4 planes, and a carrier. | Big ship battles |
+| Coral Sea | Open blue sea with small sandy islands. **Only ships and carrier planes.** Each team has 6 Destroyers, 2 Battleships, 3 Submarines, 5 planes, and a carrier. | Submarines and planes |
+| Marne | Trenches, barbed wire, wheat fields, and a river. **Only soldiers and paratroopers**, 20 on each team. | Infantry |
+| Chosin Reservoir | Snowy mountains around a frozen lake. **Only soldiers and paratroopers**, 20 on each team. | Infantry |
+
+- **Sea zones (Leyte Gulf and Coral Sea):** the three points are circles of buoys in the water, and ships capture them by sailing inside. A submarine must be on the surface to capture. Losing ships costs tickets too. Planes always start on the carrier.
 
 - Weather (falling snow, smoke, haze) is only for looks
 - On The Bulge and Leningrad, tanks and anti-tanks can get stuck in the snow. Every 100 m driven in snow has a 10% chance to stop them for 4 seconds. They can still aim, shoot, and repair, but can't drive or turn. The Bulge's roads and foxholes, Leningrad's ice, and each team's base are safe. Leningrad's snowy streets are not.
@@ -101,6 +110,8 @@ Each point has two pillboxes and two anti-air guns just outside its circle. Bot 
 
 ## Vehicle menu
 - Tanks, anti-tank vehicles, planes, bombers, infantry, and ships have separate pages (ships only on maps with a sea), with buttons at the top to switch. Each page remembers your last pick.
+- The left side of a page is a grid of small cards: a picture, flag, and name, and the price if it is locked. The right side shows the vehicle you picked in 3D, in your own paint (drag to turn it, scroll to zoom). It is always as big as the window allows. Below it are what it does, its bonus, and bars for its stats. Every vehicle on a page has the same bars, and the best one on that page fills the bar. In a small window, the big view is above the grid.
+- The battle's points, tickets, and minimap are hidden while this menu is open.
 - Opens at the start and after being destroyed
 - Also available when stopped in your base circle, landed and stopped at your airfield or on your carrier, or standing still at a camp (on attack and defend maps, in your base circle): press Esc, then click "Change vehicle"
 - Not available in the field or in the air
@@ -113,10 +124,12 @@ Harder targets give more points when you destroy them. Points only count for you
 
 | Target | Points |
 |---|---|
-| Soldier | 40 |
+| Soldier or paratrooper | 40 |
 | Tank, anti-tank vehicle, or jet | 100 to 175 |
 | Bomber | 250 to 325 |
+| Transport plane | 300, plus everyone inside |
 | Destroyer | 400 |
+| Submarine | 500 |
 | Battleship | 800 |
 | Aircraft carrier | 1500 |
 
@@ -137,20 +150,58 @@ Your own four numbers are big at the top. Below are all 20 fighters on each team
 The one who gets the kill also gets the damage that was left. Hits that bounce, and hits on buildings, pillboxes, and guns, don't count as damage. Carriers sail by themselves, so they are not on the list.
 
 ## Play together
-Two people on the same Wi-Fi, each on their own computer, with bots filling both teams.
+Up to 8 people on the same Wi-Fi, each on their own computer, with bots filling both teams.
 
 1. On one computer, double-click `Play together.command` in the game folder. It needs Node. A window opens and shows an address. Keep it open.
-2. On that computer, click "Play together" in the game. It connects by itself.
-3. On the other computer, open the address in a browser and click "Play together" too.
+2. On that computer, click "Play together" in the game.
+3. On the other computers, open the address in a browser and click "Play together" too.
 
-- Before each battle, choose "On the same team" or "Against each other". Either player can change it, pick the map, and start. On attack and defend maps, "Attack" and "Defend" mean the team of the player who starts
+The page joins nothing until you choose:
+- **Quick Join:** puts you in a public game with space, or opens a new one
+- **Create public game:** you pick the map first, and then your game is open. You can change the map until the battle starts
+- **Open games:** a live list of the public games: the host's name, the map, co-op or versus, how many players, and if the battle has started. "Join" enters that game. Private rooms are never in the list
+- **Create private room:** makes a room with a 4-letter code to share. The code is only shown for private rooms
+- **Join with code:** enters a friend's room. A wrong code says so, and does not make a new room
+
+Then the room page shows who is there and what it is waiting for. "Leave room" goes back to the choices. If the connection drops, the page gets back into the same room by itself.
+
+- Before each battle, the host chooses "Co-op against bots" or "Versus", picks the map, and starts. It needs at least 2 players. On attack and defend maps, "Attack" and "Defend" mean the team of the player who starts
 - Each player sees their own team in blue and the enemy in red, and sees the other player's paint
+- If the host leaves, the player who has been there longest becomes the host and gets a message. The "Leave this battle?" page tells the host who that will be. The battle goes on
+- **Limits, so nobody can use up the server** (`LIMITS` in `server.js`): 2 battles, 20 rooms, and 200 connections at once. One address can have 10 connections and 1 battle. When something is full, the game says so
+- **Walking away:** after 3 minutes without a key or the mouse, the game asks "Are you still there?". After 30 more seconds you leave the room, and a bot takes over. A host waiting alone gets 10 minutes
 - You both earn coins like in bot mode, but upgrades are off, so it is fair
 - Someone who leaves or loses the connection is replaced by a bot and can come back while the battle lasts. If both are gone for a minute, the battle ends
 - Coins, unlocked vehicles, and paint are saved in each browser, for the address it uses. So the game is shared on its usual address (port 8090, the same as `share/Start server.command`), and only the battle itself uses port 8091. Opening port 8091 sends you on to 8090. If the first part of the address changes, that browser starts fresh
 - A copy of the game opened from a folder can join too: type the other computer's address on the "Play together" page
-- Only computers on the same network can join, only two at a time, and only the game's own files are shared
+- Only computers on the same network can join, up to 8 in each room, and only the game's own files are shared
 - The server runs the whole battle and sends changes 60 times a second (about 200 KB per second for each player). Each computer shows things about 0.03 to 0.05 seconds late, or more on slow Wi-Fi, so movement stays smooth
+
+### Over the internet
+On the website, "Play together" works without a server, for free. The rooms and pages are the same as on Wi-Fi. What is different:
+
+- **The host's browser runs the battle** in a background worker (`js/host.js`), so it keeps going when the host looks at another tab. Friends connect straight to it (WebRTC). The room rules are in `js/room.js`, which the Wi-Fi server uses too
+- **If the host leaves, the game ends for everyone.** The host is warned before leaving, and the others get a message. Nobody else can take over
+- Firebase's Realtime Database keeps the list of open games and introduces players to each other. It never carries the battle. `database.rules.json` says who can write what: one room for each player, and only small, checked values. A closed page takes its game off the list
+- Players get a nameless account for each tab. It is not linked to their Google account or profile
+- Friends get 30 updates a second, about 1 Mbit/s for each friend. With 8 players the host needs 5 to 10 Mbit/s of upload
+- Some networks, like at schools and offices, block direct connections. The game says so
+- Players in the same game connect directly, so their computers can see each other's internet address
+- Everyone needs the same version of the game. If not, it asks to reload
+- The free plan allows 100 database connections at once. Only hosts and players looking at the list use one
+- Try it locally with the Firebase emulator (database, auth) and `?online` at the end of the address
+
+## Profiles
+Signing in with Google is optional. Guests play the same game, and their progress stays in the browser.
+
+- **What a profile has:** a player name, a logo, coins, unlocked vehicles, upgrades, paint, and totals (battles, wins, destroyed, lost). Other players only see the player name and logo. The Google name, email, and photo are never shown or put in the profile
+- **Logos:** 24 pictures of the game's own tanks, planes, ships, guns, and soldiers, on 8 background colors. They show on the main menu, in the profile, in rooms, and in the list of open games. Guests have a gray star
+- **Profile picture:** players can add one, when they create the profile or later. It is cut to a square and made small, and hidden details in the file (like the place) are removed. Only its owner sees it. Other players see the logo, so nobody has to check the pictures
+- **First time:** you pick a player name and a logo, and can move the progress from this browser into the profile
+- **Saving:** first in the browser, then online about 2 seconds later. Without a connection you can keep playing, and it is saved online later
+- **Two computers:** coins and stats earned on both are added together, and every unlocked vehicle and upgrade is kept
+- **Signing out** goes back to the guest's progress. **Deleting a profile** asks first, and then Google asks you to sign in again. It is gone forever
+- **Cheating:** the browser counts the coins, so someone could change their own. It doesn't help them when playing together, where upgrades are off
 
 ## Coins and unlocking
 You start with one tank and one plane from each nation:
@@ -209,8 +260,9 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 | Damage | Shells get through more armor and hit more inside, stronger machine gun | Stronger bullets, and missiles hurt ships more | Bigger bomb blasts, stronger automatic guns | Stronger bullets, rockets get through more armor and have bigger blasts | Stronger shells with bigger blasts |
 | Reload | Cannon and machine gun | Guns, and the wait between missiles | Automatic guns, and the wait between bombs | Shots, reloading, and rockets | Big guns |
 
+- The page looks like the paint shop: the vehicle in 3D with its 4 stats under it, and flags and a grid of picture cards on the right. It only shows vehicles you own, and each card shows how many levels you bought, like 7/20.
 - Buy them with "Upgrade vehicles" on the first screen, or "Upgrade" in the vehicle menu. Upgrades bought during a battle work from the next time you deploy.
-- They belong to one vehicle, last forever, and are saved in the browser. Vehicle cards show how many you have. Locked vehicles must be unlocked first.
+- They belong to one vehicle, last forever, and are saved in the browser. The vehicle menu shows how many the picked vehicle has. Locked vehicles must be unlocked first.
 - Only you have upgrades. Bots never do.
 - The prices and strength are `upgrades` in `js/config.js`.
 
@@ -225,9 +277,11 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 - Open it with "Customize vehicles" on the main menu, or "Customize" in the vehicle menu
 - Vehicles are in the same groups as the vehicle menu: Tanks, Anti-tank, Planes, Bombers, Infantry, and Ships. Each group remembers the last one you painted. You can paint vehicles you haven't unlocked yet
 - Each vehicle has its own main color, pattern (plain, camo, stripes, or digital), and pattern color
-- The Rafale also has "Original": the colors and French circles its model came with
+- Every vehicle except the soldiers starts with "Original": the colors its model came with. It stays that way until you pick a pattern
+- The picture on each card shows your own paint, here, in the vehicle menu, and in the upgrades. "Reset this vehicle" brings back the original
 - 15 ready-made colors, plus a picker for any color, with a spinning 3D preview
-- Look closer with the + and − buttons or by scrolling on the picture. Drag the picture to turn it, or press "Stop turning".
+- Pick a vehicle the same way as in the vehicle menu: buttons at the top for the kind, flags for the nation, and a grid of picture cards. Patterns and colors are right under the vehicle
+- The vehicle is always as big as its window allows. Look closer with the + and − buttons or by scrolling on the picture. Drag the picture to turn it, or press "Stop turning".
 - Designs are saved in the browser. Paint only changes looks, not armor or speed.
 - Team markings stay blue or red, so friends and enemies are easy to tell apart
 - Every vehicle from a real nation has its flag on both sides. The flag never changes with paint or team.
@@ -353,7 +407,7 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 
 **Boost (planes):** hold left Shift to boost for up to 5 seconds, and release to stop early. If any boost is left, it starts refilling right away (7 seconds from empty to full) and can be used again before it is full. Using it all up starts a 7 second cooldown, and then it comes back full. Top speed goes up by about half. It doesn't work with a broken engine. Bot pilots boost to chase planes and escape missiles.
 
-**Infantry:** three soldiers, all free, playable by you and used by bots. You pick one on the Infantry page. On each team about 5 of the 10 soldiers are Riflemen, 3 are Marksmen, and 2 are Snipers. The camera sits behind the right shoulder.
+**Infantry:** four soldiers, all free, playable by you and used by bots. You pick one on the Infantry page. On each team about 40% of the soldiers are Riflemen, 25% are Marksmen, 20% are Paratroopers, and 15% are Snipers. The camera sits behind the right shoulder.
 - Starts at one of the team's three camps, about 230 m from the points, picking one without enemies nearby (attack and defend maps have one starting place instead)
 - Runs at 23 km/h, sprints at 40 km/h with Shift, and jumps with Space
 - 100 health, which heals after 6 seconds without being hit
@@ -370,11 +424,17 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - Bullets never run out, R reloads early, and they barely scratch planes and do nothing to tanks. Hits to the head only count extra for the Marksman and Sniper.
 - Bot Snipers shoot from up to 330 m, stand still to do it, and aim for the body.
 - **Rockets:** 4 seconds between shots. They get through the sides and rear of tanks but not the front, and destroy a plane with a direct hit. One comes back every 5 seconds at a camp or a point your team holds.
+- **Grenades (G) and smoke grenades (Q):** Riflemen and Paratroopers carry 3 grenades and 1 smoke. Marksmen and Snipers carry 1 grenade and 3 smokes. They fly to the spot under the crosshair, up to about 37 m, and bounce. Stand still at a camp or base for 2 seconds to get them all back.
+  - A grenade goes off after 2.6 seconds and hurts enemy soldiers within 8 m, so it can also get people behind walls if it lands past them. Right on a tank (within about 1.6 m) it breaks the tracks, hurts the engine, and knocks out crew: a second one usually finishes the tank. Within 4 m it only hurts the tracks. Four destroy a pillbox. A red "!" shows where an enemy grenade is.
+  - Smoke makes a cloud 7 m in size for 12 seconds. Nobody can see through it: bots can't aim through it and missiles can't lock on.
+  - Bots throw grenades at enemies 11 to 31 m away. They rarely use smoke: at most one every 45 seconds for all the bots together, only when badly hurt, and never within 40 m of a real player.
+- **Paratrooper:** a submachine gun with 40 bullets (6 hits to stop a soldier, but very fast), 2 rockets, and a slightly faster sprint. Only they can parachute. On the Infantry page, "Start" has the transport plane for them.
+- **Transport plane:** each team has one, with 6 seats. A bot flies it across the map. Press Space to jump, then Space again to open the parachute (it also opens by itself near the ground). Steer while you float, and you can shoot. You can't capture until you land. Enemies can shoot the plane down, and everyone still inside is lost. A new one comes after 45 seconds.
 - Explosions hurt soldiers nearby, and tanks can run over enemy soldiers. Planes can't lock missiles onto them.
 - Outside a camp, Esc then "Leave this soldier" gives them up for free, with the normal wait
 - Bot tanks use the machine gun on soldiers. Only your own team has names above it (far soldiers show a small arrow instead). Enemies have no name, distance, or arrow.
 
-**Ships (maps with a sea: Normandy, Iwo Jima, Okinawa, Midway, and Incheon):** two types, playable by you and used by bots. Each team has 2 of each, but on attack and defend maps only the attackers have ships. If you take one, a bot captain moves to another job.
+**Ships (maps with a sea: Normandy, Iwo Jima, Okinawa, Midway, Incheon, Leyte Gulf, and Coral Sea):** Destroyers and Battleships (Submarines are below), playable by you and used by bots. Each team has 2 of each, but on attack and defend maps only the attackers have ships. If you take one, a bot captain moves to another job.
 
 | | Destroyer | Battleship |
 |---|---|---|
@@ -394,6 +454,12 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - Out of 100 hull, other weapons do this to a Destroyer: a plane missile 15, a tank shell 5, and a rocket 4. Bullets do almost nothing. The hull repairs when stopped at the harbor.
 - Leaving a ship away from the harbor is free.
 - Bot ships patrol their half of the sea (more of it on attack and defend maps), fight enemy ships, and shell enemies near the coast, but not at their camps. Destroyers sail in front, and Battleships behind them.
+
+**Submarine (Midway, Leyte Gulf, Coral Sea, and the defenders on the other sea maps):** free, on the Ships page.
+- **Torpedoes:** 4 tubes at the front, 14 seconds to reload each. Very strong against ships but slow (32 m a second), so aim ahead: a circle shows where. Islands stop them, and they pass over submarines that are deep.
+- **Diving (Space):** takes about 3 seconds. Under water nobody can see you and guns can't hurt you. The air lasts 50 seconds and then you come up by yourself. It fills up again in about 18 seconds on the surface.
+- **Periscope (right click):** look around while you are under water.
+- **Destroyers hunt them:** sonar shows submarines within 280 m, even deep ones. Space drops 3 depth charges, every 6 seconds. They hurt submarines within 24 m, so sail over it first. Bot destroyers also search where a torpedo came from.
 
 **Aircraft carriers (maps with a sea):** one for each team (only the attackers on attack and defend maps), at the back of its side of the sea. They sail by themselves, slowly forward and back, so the deck always points at the battle.
 - The Planes page has a "Take off from" choice: the airfield runway or the aircraft carrier. It remembers your choice. Planes start facing the front of the deck, ready to launch. About half of the bot planes start on the carrier.
@@ -418,7 +484,7 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - **Cockpit:** a bullet through the glass over the pilot destroys a plane at once, whoever fires it: planes, tank machine guns, and soldiers. The spot matches the glass on each plane, so aim from the front, the side, or above. From straight behind or below, the plane itself protects the pilot. It works on bombers and on your own plane too, but automatic guns (bombers, bases, and ships) can't do it.
 - Tanks repair by stopping and holding F. Crew only recover at base.
 
-**Buildings:** tank cannons can knock them down; rockets, missiles, and bullets can't. A piece of broken wall, a hedge, sandbags, or a crate takes 1 shell, a house, hut, chimney, crane, or piece of sea wall 2, a church, city building, warehouse, castle wall, or castle hall 3, and a bunker 4. The screen says how many more it needs. A destroyed building leaves flat rubble that everyone can drive, shoot, and see over. Shells from either team count, bot tanks included, but bots don't aim at buildings on purpose. Every building is back at the start of the next battle.
+**Buildings:** tank cannons can knock them down; rockets, missiles, and bullets can't. A piece of broken wall, a hedge, sandbags, or a crate takes 1 shell, a house, hut, chimney, crane, or piece of sea wall 2, a church, city building, warehouse, castle wall, or castle hall 3, and a bunker 4. The screen says how many more it needs. Each shell before the last one leaves cracks where it hit, and from half of the shells on, the other walls crack too. A destroyed building leaves flat rubble that everyone can drive, shoot, and see over. Shells from either team count, bot tanks included, but bots don't aim at buildings on purpose. Every building is back at the start of the next battle.
 
 **When you hit an enemy:** an X pops up at the crosshair, and there is a short sound. Yellow means damage, small gray means the armor stopped it, and big red means destroyed.
 
@@ -434,6 +500,9 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 | Boost | | Hold left Shift | |
 | Flares | | E | |
 | Use a pillbox or anti-air gun | | | E |
+| Grenade, smoke grenade | | | G, Q |
+| Jump out, open the parachute | | | Space |
+| Special | | | | Space: dive or come up (Submarine), depth charges (Destroyer) |
 | Repair | Stop and hold F | Land at your airfield or carrier and stop | Heals by itself, R reloads |
 
 Esc frees the mouse. Hold Tab to see the stats. M turns the sound off and on, and the screen says when it is off.
@@ -444,11 +513,26 @@ Esc frees the mouse. Hold Tab to see the stats. M turns the sound off and on, an
 Opens from the main menu and the Esc screen. Everything is saved in the browser, and "Reset this page" puts one page back to normal.
 | Page | Settings |
 |---|---|
-| Sound | Main volume, guns and explosions, engines, beeps and alerts. Letting go of a slider plays a sound to try it. |
+| Sound | Main volume, music, guns and explosions, engines, beeps and alerts. Music changes as you move its slider. The other sliders play a sample when you let go. |
 | Controls | Mouse speed, mouse speed when zoomed in (both 20% to 300%), and a key for every action |
 | Screen | Graphics, crosshair color (6) and size (4), show FPS |
 
 **Keys:** click a key, then press a new key or mouse button. Esc cancels. Tanks, planes, and soldiers can use the same key for different things. If a key is taken, the two actions swap, so nothing is left without a key. Hints on the screen and "How to play" show your own keys. The keys above are the normal ones. Arrow keys also drive, unless you use them for something else.
+
+## Soundtrack
+
+Music starts with the first click or key press. Music volume defaults to 60% and follows main volume and mute. The main menu plays Solemn Majesty. The workshop plays War Machine. The lobby, map picker and first deployment screen play Orders Received.
+
+| Map setting | Battle tracks |
+|---|---|
+| `open` | Rolling Thunder, Iron Horizon |
+| `winter` | Frozen Front II, Whiteout |
+| `urban` | City of Ashes, Broken Streets |
+| `coastal` | Storm the Shores, Undertow |
+
+Each player picks a random opening track automatically, skipping the previous opening for that category during the same session. Tracks crossfade and rotate during the match. Music softens while respawning, spectating or using the in-battle menus. Either team's last stand switches to Last Stand. Victory Drive and Power Down play once for a win or loss. A draw returns to the menu theme.
+
+For a new map, set `soundtrack: "winter"` or another category in `js/config.js`. A missing setting uses `open`. To add a track, put its MP3 in `music/` and add its filename without the extension to the category in `CONFIG.soundtracks`. Use letters, digits, hyphens or underscores. For a special map, give it its own list, for example `soundtrack: ["Whiteout"]`. Run `node tools/test-music.js` to check the map playlists.
 
 ## Graphics
 Realistic style: a sky with moving clouds and a sun that fit each map, reflections on metal, glass, and water, waves with foam on the beach, textured ground and walls, grass and wheat that move in the wind, leafy trees, panel lines and rivets on vehicles, rounded soldiers, soft smoke and fire, sparks, and burn marks.
@@ -460,18 +544,33 @@ A choice in the settings, remembered for next time. It works in the middle of a 
 | Medium (normal) | 1.5x | Good | About 30 m | Normal |
 | High | 2x | Finest | About 45 m | Most |
 
-It is only for looks. Grass and smoke don't change what bots can see.
+It is only for looks. Grass and smoke from fires don't change what bots can see, but smoke grenades do.
 
 ## Next steps
-**Internet play:** needs online hosting, which may cost money, so check before setting it up.
+**Internet play:** a paid server could replace the host's browser later. Then a battle would go on when the host leaves. See `MULTIPLAYER-DEPLOY.md`.
+
+### Loading models
+
+The game waits for scenery, infantry and the two ships. Tanks and planes use built-in shapes until their detailed models arrive. The title screen preloads up to three recent or starter vehicles, one at a time. On the map screen the list expands to five, with planes first on aircraft-heavy maps. Hidden tabs and browsers reporting Data Saver skip background preloads. The player’s selected vehicle takes priority over bot vehicles. Run `node tools/test-model-loader.js` to check this queue.
 
 ## Files
+- `js/model-loader.js`: queues detailed vehicle downloads
+- `js/music.js` and `music/`: music selection, playback and streaming MP3 files
 - `index.html`: the page, menus, and styles. Double-click to play.
 - `js/config.js`: vehicle stats and battle settings, the easiest place to change things
 - `js/sim.js`: all game rules and bots, with no graphics, so a multiplayer server can reuse it
 - `js/settings.js`: the player's own settings and keys
 - `js/net.js`: playing together: packs the battle to send it, and shows it on the other side
+- `js/room.js`: rooms and battles for playing together, for both `server.js` and `js/host.js`
+- `js/online.js`: playing over the internet: finds games and connects the players
+- `js/host.js`: runs the battle in the host's browser
+- `database.rules.json`: who can read and change the list of open games
+- `js/logos.js`: the player logos
+- `js/logo-pictures.js`: their pictures, made from the 3D models by `tools/make-logos.js`
+- `js/account.js`: signing in, and saving profiles online
+- `firestore.rules`: who can read and change profiles
 - `server.js`: runs the battle for two computers. `Play together.command` starts it
+- `pictures/`: the vehicle pictures on the cards, in their original look, made from the 3D models by `tools/make-pictures.js`. Run it again when you add a vehicle or change how one looks
 - `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. These pictures are made by code; the ones for ready-made models are inside `js/models/`.
 - `js/render.js`: 3D graphics
 - `js/credits.js`: who made each 3D model, for the Credits menu. `tools/make-credits.js` makes it from the notes at the top of the files in `js/models/`

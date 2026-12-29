@@ -1,0 +1,22 @@
+rules_version = '2';
+// Each player can only see, change, and delete their own profile. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /profiles/{uid} {
+      function mine() { return request.auth != null && request.auth.uid == uid && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+      function amount(n) { return n is int && n >= 0 && n <= 100000000; }
+      function good(p) {
+        return p.keys().hasOnly(['name', 'logo', 'photo', 'coins', 'battles', 'wins', 'kills', 'deaths', 'save', 'updated'])
+          && p.keys().hasAll(['name', 'logo', 'photo', 'coins', 'battles', 'wins', 'kills', 'deaths', 'save', 'updated'])
+          && p.name is string && p.name.size() <= 14 && p.name.matches('^[\\p{L}\\p{N}_-][\\p{L}\\p{N} _-]*$')
+          && p.logo is string && p.logo.matches('^[a-z]{1,12}-[a-z]{1,12}$')
+          && p.photo is string && p.photo.size() <= 30000 && (p.photo == '' || p.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'))
+          && amount(p.coins) && amount(p.battles) && amount(p.wins) && amount(p.kills) && amount(p.deaths)
+          && p.save is string && p.save.size() <= 60000
+          && p.updated == request.time;
+      }
+      allow get, delete: if mine();
+      allow create, update: if mine() && good(request.resource.data);
+    }
+  }
+}
