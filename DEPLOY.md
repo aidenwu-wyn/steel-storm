@@ -46,6 +46,7 @@ To replace it: Firebase console > **Project settings** > **Service accounts** > 
 
 ## Before you push
 
+- Browsers can reuse 3D model scripts for 30 days. When changing files in `js/models/`, raise the `?v=` number in `loadModel` in `index.html` so players get fresh models immediately. Leave it unchanged for unrelated releases.
 - **New files are public unless ignored.** Everything in the repo goes on the website except what the `ignore` list in `firebase.json` names. Add new files the game does not need, such as tools and notes, to that list.
 - **The emulator does not use the `ignore` list.** `npx firebase-tools emulators:start --only hosting --project demo-steelstorm` is good for trying the game, but it also serves ignored files. Check those on the live site: they should give a 404.
 - **Do not rename the `steelAndSky...` save names** in `js/main.js`. Players would lose their coins, upgrades, and paint.

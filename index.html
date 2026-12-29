@@ -277,14 +277,15 @@
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
-  function load(src, attempt = 0) {
+  function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
+      script.fetchPriority = priority;
       script.src = src + (attempt ? "&retry=" + attempt : "");
       script.onload = () => resolve();
       script.onerror = () => {
         script.remove();
-        if (attempt < 2) setTimeout(() => resolve(load(src, attempt + 1)), 500 * (attempt + 1));
+        if (attempt < 2) setTimeout(() => resolve(load(src, priority, attempt + 1)), 500 * (attempt + 1));
         else reject(new Error("Could not load " + src.split("?")[0]));
       };
       document.head.append(script);
@@ -295,14 +296,15 @@
     load("js/music.js?v=1").catch(error => console.warn(error));
     const base = load("js/config.js?v=80").then(() => load("js/sim.js?v=79"));
     const graphics = load("lib/three.min.js?v=79").then(() => load("js/looks.js?v=79"));
-    await Promise.all([base, graphics, load("js/flags.js?v=79"), load("js/credits.js?v=79"), load("js/settings.js?v=80")]);
-    await Promise.all([load("js/net.js?v=79"), load("js/render.js?v=80")]);
-    await load("js/main.js?v=82");
+    await Promise.all([base, graphics, load("js/flags.js?v=79"), load("js/credits.js?v=79"), load("js/settings.js?v=80"), load("js/model-loader.js?v=1")]);
+    await Promise.all([load("js/net.js?v=79"), load("js/render.js?v=81")]);
+    await load("js/main.js?v=83");
     if (!window.Game) throw new Error("Could not start the menu");
     document.querySelector("#title nav").hidden = false;
 
     // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
-    const loadModel = id => load("js/models/" + id + ".js?v=79");
+    // Model URLs are cached for 30 days. Bump this version whenever the model data changes.
+    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=79", priority);
     const required = ["scenery", "soldier", "destroyer", "battleship"];
     let done = 0;
     status.textContent = "Loading battlefield…";

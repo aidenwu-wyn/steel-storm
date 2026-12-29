@@ -16,6 +16,7 @@ const files = (req, res) => {
   fs.stat(file, (err, s) => {
     if (err || !s.isFile()) return no(404);
     const tag = `"${s.size}-${Math.round(s.mtimeMs)}"`, head = { "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-cache", ETag: tag };
+    if (url.startsWith("/js/models/") && /[?&]v=\d+(&|$)/.test(req.url)) head["Cache-Control"] = "public, max-age=2592000, immutable";
     if (req.headers["if-none-match"] === tag) { res.writeHead(304, head); return res.end(); }
     // Media players can request just the first bytes or seek within a track.
     let start = 0, end = s.size - 1;

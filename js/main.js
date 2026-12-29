@@ -187,12 +187,17 @@ function show(m) {
   pending = null;
   $("waiting").textContent = "";
   frozen = !mirror && (m === "paused" || (frozen && ["settings", "stats", "quit"].includes(m))); // against bots, the Esc screen and the pages you open from it stop the battle
+  if (m === "title") highlightedMap = undefined;
   mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
   for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
   $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
   if (m === "maps") $("mapsTitle").textContent = lobbyMaps ? "Choose a map" : "Fight bots";
   if (m === "quit") $("quitNote").textContent = mirror ? "The battle goes on, and a bot drives for you. You can come back with \"Play together\" while it lasts. You only get coins if you are there at the end." : "The battle will end, and you won't get any coins for it.";
   if (m !== "play" && document.pointerLockElement) document.exitPointerLock();
+  if (graphicsReady) {
+    if (m === "title" || m === "maps") warmModels();
+    else View.preloadModels([]);
+  }
   if (m === "menu") pickCard(choice);
   if (m === "paused") { $("pausedTitle").textContent = mirror ? "Mouse released" : "Paused"; $("pausedNote").textContent = mirror ? "The battle is still going!" : "The battle waits for you."; }
   if (m === "settings") drawSettings();
@@ -213,7 +218,7 @@ const sails = () => Sim.hasSea() && (!world || Sim.hasShips(world, me.team)); //
 function pickCard(id) {
   $("kinds").querySelector("[data-kind=ship]").hidden = !sails(); // ships need a map with a sea
   if (kindOf(id) === "ship" && !sails()) id = lastPick.tank;
-  View.requestModel(id);
+  View.requestModel(id, "high");
   askUnlock = false; choice = id; const kind = kindOf(id); lastPick[kind] = id;
   const page = onPage(kind), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = has(nation) && CONFIG.vehicles[id].nation === nation ? nation : "all";
   $("nations").hidden = !Object.keys(CONFIG.nations).some(has);
@@ -292,6 +297,7 @@ const choices = (list, on) => list.map(([id, name]) => `<button data-value="${id
 const swatches = (on, label) => Object.entries(PAINT.colors).map(([n, c]) => `<button class="swatch" data-value="${c}" title="${n}" aria-label="${n}" aria-pressed="${c === on}" style="background:${c}"></button>`).join("") +
   `<input type="color" value="${on}" title="Pick any color" aria-label="${label}: pick any color">`;
 function drawPaintShop() {
+  View.requestModel(painting, "high");
   const p = paints[painting];
   const kind = kindOf(painting); paintPick[kind] = painting;
   for (const b of $("paintKinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
@@ -378,6 +384,36 @@ function setSide(s) {
 }
 $("side").onclick = e => { const b = e.target.closest("button"); if (b) setSide(b.dataset.side); };
 setSide(side);
+// Bots pick randomly within a class. Aircraft-heavy maps favor fighters and bombers.
+const recentKey = "steelstormRecentVehicles";
+let recent = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(recentKey));
+  if (Array.isArray(saved)) recent = saved.filter(id => typeof id === "string" && Object.hasOwn(CONFIG.vehicles, id)).slice(0, 3);
+} catch (e) {}
+let highlightedMap;
+function warmModels() {
+  if (!graphicsReady || navigator.connection?.saveData || document.hidden) return;
+  const team = CONFIG.maps[highlightedMap]?.battle?.team || CONFIG.battle.team;
+  const aircraft = team.plane > team.tank;
+  const starters = aircraft ? ["typhoon", "b17", "a10", "f2", "sherman"] : ["sherman", "typhoon", "panzer", "b17", "t34"];
+  const picks = [...new Set([...recent, ...starters])];
+  if (aircraft) picks.sort((a, b) => Number(CONFIG.vehicles[b].kind === "plane") - Number(CONFIG.vehicles[a].kind === "plane"));
+  View.preloadModels(picks.slice(0, mode === "title" ? 3 : 5));
+}
+function highlightMap(e) {
+  const id = e.target.closest(".card")?.dataset.map;
+  if (!id || id === highlightedMap) return;
+  highlightedMap = id;
+  warmModels();
+}
+$("mapCards").addEventListener("pointerover", highlightMap);
+$("mapCards").addEventListener("focusin", highlightMap);
+document.addEventListener("visibilitychange", () => {
+  if (!graphicsReady) return;
+  if (document.hidden) View.preloadModels([]);
+  else if (mode === "title" || mode === "maps") warmModels();
+});
 let lastMap = "";
 $("mapCards").onclick = e => {
   const card = e.target.closest(".card"); if (!card) return;
@@ -487,6 +523,11 @@ $("deploy").onclick = () => {
   startDriving();
 };
 function startDriving() {
+  const type = me.vehicle.type;
+  if (me.vehicle.kind === "plane" || me.vehicle.kind === "tank") {
+    recent = [type, ...recent.filter(id => id !== type)].slice(0, 3);
+    try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch (e) {}
+  }
   hits = []; look = { yaw: me.vehicle.yaw, pitch: { tank: -0.12, soldier: -0.05, plane: 0, ship: -0.1 }[me.vehicle.kind] }; cam = null; play();
   if (me.vehicle.boat) message("You are in the boat. Get ready to land!", true);
   else message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
@@ -1065,6 +1106,7 @@ function initGraphics(loadModel) {
   resize();
   graphicsReady = true;
   if (pending) pending();
+  else if (mode === "title" || mode === "maps") warmModels();
 }
 requestAnimationFrame(frame);
 globalThis.Game = { initGraphics, tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };

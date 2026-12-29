@@ -19,19 +19,11 @@ function tube(parent, r1, r2, l, x, y, z, material, axis = "z") {
   if (axis === "z") m.rotation.x = Math.PI / 2; if (axis === "x") m.rotation.z = Math.PI / 2;
   m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
-let fetchModel;
-const requested = new Set();
-function requestModel(type) {
-  if (!READY[type] || MODELS[type] || requested.has(type)) return;
-  requested.add(type);
-  fetchModel(type).catch(error => {
-    // Keep the built-in shape if the network drops. A later spawn can retry.
-    requested.delete(type);
-    console.warn(error);
-  });
-}
+let loader;
+function requestModel(type, priority) { loader.request(type, priority); }
+function preloadModels(types) { loader.preload(types); }
 function init(canvas, loadModel) {
-  fetchModel = loadModel;
+  loader = createModelLoader(loadModel, id => Object.hasOwn(READY, id), id => !!MODELS[id]);
   renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   scene = new T.Scene(); scene.background = new T.Color(0xa9c6d6); scene.fog = new T.Fog(0xa9c6d6, 350, 1500);
@@ -1282,5 +1274,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { LOOKS, requestModel, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

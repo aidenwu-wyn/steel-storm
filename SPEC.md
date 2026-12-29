@@ -490,7 +490,12 @@ It is only for looks. Grass and smoke don't change what bots can see.
 ## Next steps
 **Internet play:** needs online hosting, which may cost money, so check before setting it up.
 
+### Loading models
+
+The game waits for scenery, infantry and the two ships. Tanks and planes use built-in shapes until their detailed models arrive. The title screen preloads up to three recent or starter vehicles, one at a time. On the map screen the list expands to five, with planes first on aircraft-heavy maps. Hidden tabs and browsers reporting Data Saver skip background preloads. The player’s selected vehicle takes priority over bot vehicles. Run `node tools/test-model-loader.js` to check this queue.
+
 ## Files
+- `js/model-loader.js`: queues detailed vehicle downloads
 - `js/music.js` and `music/`: music selection, playback and streaming MP3 files
 - `index.html`: the page, menus, and styles. Double-click to play.
 - `js/config.js`: vehicle stats and battle settings, the easiest place to change things
