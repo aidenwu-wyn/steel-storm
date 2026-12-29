@@ -82,28 +82,27 @@ drawHelp();
 // ---------- Coins and unlocking ----------
 const purse = { coins: 0, owned: [] }, priceOf = id => CONFIG.prices[id] || 0, isLocked = id => priceOf(id) > 0 && !purse.owned.includes(id);
 function loadCoins() { // read again before every change, in case the game is open in two tabs
-  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyCoins")); } catch (e) {}
-  if (!s) return;
+  const s = Account.read("Coins") || {};
   purse.coins = Number.isFinite(s.coins) ? Math.max(0, Math.floor(s.coins)) : 0; purse.owned = Array.isArray(s.owned) ? [...new Set(s.owned)].filter(id => Object.hasOwn(CONFIG.vehicles, id) || Object.hasOwn(CONFIG.refunds, id)) : [];
   purse.owned = purse.owned.filter(id => { if (priceOf(id)) return true; purse.coins += CONFIG.refunds[id] || 0; return false; }); // now free or gone, so give the coins back
 }
-function saveCoins() { try { localStorage.setItem("steelAndSkyCoins", JSON.stringify(purse)); } catch (e) {} drawCoins(); }
+function saveCoins() { Account.write("Coins", purse); drawCoins(); }
 function drawCoins() {
   for (const e of document.querySelectorAll(".purse")) e.innerHTML = `<i class="coin"></i>${purse.coins} coin${purse.coins === 1 ? "" : "s"}`;
   for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); c.querySelector(".ups").textContent = levelsOf(c.dataset.id) ? `Upgrades: ${levelsOf(c.dataset.id)} of ${Sim.UPGRADES.length * MOST}` : ""; price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)} coins to unlock`; }
 }
 // ---------- Upgrades ----------
-// Levels you bought, saved in the browser: { sherman: { speed: 2 } }
+// Levels you bought: { sherman: { speed: 2 } }
 const upgrades = {};
 function loadUpgrades() {
-  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyUpgrades")); } catch (e) {}
+  const s = Account.read("Upgrades"); for (const id in upgrades) delete upgrades[id];
   if (s && typeof s === "object") for (const id of Object.keys(CONFIG.vehicles)) if (s[id]) upgrades[id] = Object.fromEntries(Sim.UPGRADES.map(u => [u, Sim.upgradeLevel(s[id], u)]));
 }
 const levelsOf = id => Sim.UPGRADES.reduce((n, u) => n + Sim.upgradeLevel(upgrades[id], u), 0), MOST = CONFIG.upgrades.costs.length;
 const upgradeCost = (id, stat) => CONFIG.upgrades.costs[Sim.upgradeLevel(upgrades[id], stat)]; // undefined at the top level
 function buyUpgrade(id, stat) {
   loadCoins(); loadUpgrades(); const cost = upgradeCost(id, stat), ok = !isLocked(id) && cost !== undefined && purse.coins >= cost;
-  if (ok) { purse.coins -= cost; upgrades[id] = { ...upgrades[id], [stat]: Sim.upgradeLevel(upgrades[id], stat) + 1 }; try { localStorage.setItem("steelAndSkyUpgrades", JSON.stringify(upgrades)); } catch (e) {} }
+  if (ok) { purse.coins -= cost; upgrades[id] = { ...upgrades[id], [stat]: Sim.upgradeLevel(upgrades[id], stat) + 1 }; Account.write("Upgrades", upgrades); }
   saveCoins(); return ok;
 }
 // What each upgrade is called and does, for each kind of vehicle
@@ -143,6 +142,8 @@ function payCoins() { // at the end of a battle
   const c = CONFIG.coins, win = world.over.winner === me.team ? c.win : 0, kills = Math.min(c.killMax, me.kills * c.kill);
   const held = world.assault ? Sim.pointsHeld(world)[me.team] : 0, points = held * c.point, all = c.finish + win + kills + points; // points pay only on attack and defend maps
   loadCoins(); purse.coins += all; saveCoins();
+  const past = Account.read("Career") || {}, plus = { battles: 1, wins: win ? 1 : 0, kills: me.kills, deaths: me.deaths };
+  Account.write("Career", Object.fromEntries(Object.keys(plus).map(k => [k, (past[k] || 0) + (plus[k] || 0)])));
   const next = Object.keys(CONFIG.vehicles).filter(isLocked).map(priceOf).sort((a, b) => a - b)[0];
   $("endCoins").innerHTML = `<b><i class="coin"></i>+${all} coins</b> ${c.finish} for finishing${win ? `, ${win} for winning` : ""}${kills ? `, ${kills} for enemies you destroyed` : ""}${points ? `, ${points} for holding ${held} point${held > 1 ? "s" : ""}` : ""}.<br>You have ${purse.coins}. ${next === undefined ? "You unlocked everything!" : next <= purse.coins ? "That is enough to unlock something new! Start a battle and pick it in the menu." : `The next unlock costs ${next}.`}`;
 }
@@ -153,11 +154,11 @@ $("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]
   <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="ups"></span><span class="price"></span></button>`).join("");
 // Gives back the coins spent on upgrades for vehicles that are no longer in the game
 function refundUpgrades() {
-  let s; try { s = JSON.parse(localStorage.getItem("steelAndSkyUpgrades")); } catch (e) {}
+  const s = Account.read("Upgrades");
   if (!s || typeof s !== "object") return;
   const gone = Object.keys(s).filter(id => !Object.hasOwn(CONFIG.vehicles, id) && Object.hasOwn(CONFIG.refunds, id)); if (!gone.length) return;
   let back = 0; for (const id of gone) { for (const u of Sim.UPGRADES) for (let n = Sim.upgradeLevel(s[id], u); n--;) back += CONFIG.upgrades.costs[n]; delete s[id]; }
-  try { localStorage.setItem("steelAndSkyUpgrades", JSON.stringify(s)); purse.coins += back; } catch (e) {}
+  Account.write("Upgrades", s); purse.coins += back;
 }
 loadUpgrades(); loadCoins(); refundUpgrades(); saveCoins();
 // ---------- Stats ----------
@@ -181,7 +182,7 @@ $("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "men
 function show(m) {
   frozen = !mirror && (m === "paused" || (frozen && ["settings", "stats", "quit"].includes(m))); // against bots, the Esc screen and the pages you open from it stop the battle
   mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
-  for (const s of ["title", "how", "credits", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
+  for (const s of ["title", "how", "credits", "account", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
   $("stats").classList.remove("peek"); if (m === "stats") drawStats(); if (m === "together") drawLobby();
   if (m === "maps") {
     $("mapsTitle").textContent = lobbyMaps === "create" ? "Create public game" : lobbyMaps ? "Choose a map" : "Fight bots";
@@ -275,13 +276,14 @@ function refreshScreens() {
 // ---------- Paint shop ----------
 const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
 let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
-{
-  let saved = {}; try { saved = JSON.parse(localStorage.getItem("steelAndSkyPaint")) || {}; } catch (e) {}
+function loadPaint() {
+  const saved = Account.read("Paint") || {};
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
     const s = saved[id] || {}, d = v.paint;
     paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && (globalThis.MODELS[id] || {}).skin)) ? s.pattern : d.pattern };
   }
 }
+loadPaint();
 // Some models came with their own colors, which you can pick instead of a pattern
 const patternsFor = id => ({ ...((globalThis.MODELS[id] || {}).skin ? { original: "Original" } : {}), ...PAINT.patterns });
 const choices = (list, on) => list.map(([id, name]) => `<button data-value="${id}" aria-pressed="${id === on}">${name}</button>`).join("");
@@ -298,7 +300,7 @@ function drawPaintShop() {
 }
 function setPaint(part, value, redraw = true) {
   paints[painting][part] = value;
-  try { localStorage.setItem("steelAndSkyPaint", JSON.stringify(paints)); } catch (e) {}
+  Account.write("Paint", paints);
   sendSoon("paint", () => ({ type: "paint", paint: paints }));
   if (redraw) drawPaintShop();
 }
@@ -411,7 +413,7 @@ function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } la
 // server.js runs the battle. This page sends what you press, and "mirror" shows what the server says is happening.
 let mirror = null, line = null, lobbyInfo = null, lobbyMaps = false, lobbyNote = "", retry = 0, landing = null, wanted = false; // wanted: keep the line open
 const myKey = (() => { let k = ""; try { k = sessionStorage.getItem("steelAndSkyKey") || ""; } catch (e) {} if (!k) { k = Math.random().toString(36).slice(2) + Date.now().toString(36); try { sessionStorage.setItem("steelAndSkyKey", k); } catch (e) {} } return k; })();
-let myName = ""; try { myName = localStorage.getItem("steelAndSkyName") || ""; } catch (e) {} $("myName").value = myName;
+let myName = Account.read("Name"); $("myName").value = myName;
 // For things that change quickly, like dragging a color: sends only the newest, at most 3 times a second
 const soon = {};
 function sendSoon(what, make) { if (!soon[what]) soon[what] = setTimeout(() => { soon[what] = 0; send(make()); }, 330); }
@@ -460,6 +462,7 @@ function drawGames() {
   if (!games || !games.length) { $("games").textContent = games ? "No open games yet. Create one, or click Quick Join." : games === false ? "Can't reach the game server. Trying again..." : "Looking for games..."; return; }
   $("games").replaceChildren(...games.map(g => {
     const row = gameRow(Object.assign(document.createElement("div"), { className: "game" }), g.map, g.map ? CONFIG.maps[g.map].name : "No map chosen yet", [`Host: ${g.host}`, rulesOf(g), `${g.count} of ${g.limit} players`, g.battle ? "In battle" : "Waiting to start"].join(" · "));
+    row.firstChild.insertAdjacentHTML("afterend", Logos.svg(g.logo));
     const join = document.createElement("button"); join.textContent = g.open ? "Join" : g.count >= g.limit ? "Full" : "Closed"; join.disabled = !g.open;
     join.onclick = () => { enterRoom("join", g.room); picked = true; }; row.append(join); return row;
   }));
@@ -480,7 +483,7 @@ function serverAddress() {
 function connect() {
   clearTimeout(retry); if (!wanted || line) return;
   const ws = line = new WebSocket(serverAddress());
-  ws.onopen = () => { lobbyNote = ""; failed = false; send({ type: "hello", ...room, want, room: roomCode, key: myKey, name: myName, paint: paints }); };
+  ws.onopen = () => { lobbyNote = ""; failed = false; send({ type: "hello", ...room, want, room: roomCode, key: myKey, name: myName, logo: Account.read("Logo"), paint: paints }); };
   ws.onmessage = e => { if (ws === line) fromServer(JSON.parse(e.data)); };
   ws.onclose = () => {
     if (ws !== line) return; line = null; lobbyInfo = null; failed = true; $("still").hidden = true;
@@ -574,6 +577,7 @@ function drawLobby() {
     const name = document.createElement("b");
     name.textContent = p.name + (i === L.you ? " (you)" : "");
     box.append(name, "Team " + (p.team ? "B" : "A") + (p.host ? " · Host" : "") + (p.on ? "" : " · Reconnecting"));
+    box.insertAdjacentHTML("afterbegin", Logos.svg(p.logo));
     box.classList.toggle("on", p.on);
     $("roster").append(box);
   });
@@ -592,7 +596,7 @@ $("togetherGo").onclick = () => { startAudio(); if (lobbyInfo.battle) send({ typ
 $("changeMap").onclick = () => { lobbyMaps = "room"; show("maps"); };
 $("sides").onclick = e => { if (e.target.dataset.on) send({ type: "settings", together: e.target.dataset.on === "yes" }); };
 $("serverName").onchange = () => { typed = $("serverName").value; try { localStorage.setItem("steelAndSkyServer", typed); } catch (e) {} const ws = line; line = null; if (ws) ws.close(); connect(); if (watcher) { const old = watcher; watcher = null; old.close(); watchGames(); } };
-$("myName").oninput = () => { myName = $("myName").value; try { localStorage.setItem("steelAndSkyName", myName); } catch (e) {} sendSoon("name", () => ({ type: "name", name: myName })); };
+$("myName").oninput = () => { myName = $("myName").value; Account.write("Name", myName); sendSoon("name", () => ({ type: "name", name: myName })); };
 // Nothing is read from the keys while the page is hidden, so let go of everything
 document.addEventListener("visibilitychange", () => { if (document.hidden && mirror) { keys = {}; send({ type: "input", i: { weapon: me.input.weapon } }); } });
 let quitFrom = "paused"; for (const b of document.querySelectorAll(".quit")) b.onclick = () => { quitFrom = mode; show("quit"); $("quitNo").focus(); };
@@ -1218,5 +1222,11 @@ try { View.init($("view")); } catch (e) {
   $("title").firstElementChild.innerHTML = "<h1>3D graphics are off</h1><p>This game needs WebGL. Try the latest Chrome, Firefox, or Safari.</p>"; throw e;
 }
 addEventListener("resize", resize); resize(); requestAnimationFrame(frame);
+// Signing in or out changes whose coins, upgrades, paint, and name these are
+Account.start({ show, reload() {
+  loadUpgrades(); loadCoins(); refundUpgrades(); saveCoins(); loadPaint();
+  if (document.activeElement !== $("myName")) $("myName").value = myName = Account.read("Name");
+  if (mode === "upgrade") drawUpgrades(); if (mode === "paint") drawPaintShop();
+} });
 globalThis.Game = { tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
 })();

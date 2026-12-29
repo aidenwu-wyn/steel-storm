@@ -5,6 +5,7 @@
       "public": ".",
       "ignore": [
         "firebase.json",
+        "firestore.rules",
         "**/.*",
         "**/.*/**",
         "**/node_modules/**",
@@ -41,5 +42,21 @@
         }
       ]
     }
-  ]
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "auth": {
+      "host": "0.0.0.0",
+      "port": 9099
+    },
+    "firestore": {
+      "host": "0.0.0.0",
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
 }

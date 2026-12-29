@@ -74,6 +74,7 @@ function openLine(req, socket, onText, onClose) {
 // ---------- Multiplayer rooms ----------
 // seats: a player keeps their seat (and their battle) when their connection drops for a moment
 const cleanName = (s, i) => String(s || "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 14) || `Player ${i + 1}`;
+const cleanLogo = s => typeof s === "string" && /^[a-z]{1,12}-[a-z]{1,12}$/.test(s) ? s : ""; // see js/logos.js
 const cleanPaint = p => { const out = {}; for (const id in CFG.vehicles) { const a = p && typeof p === "object" && Object.hasOwn(p, id) ? p[id] : null, hex = c => /^#[0-9a-f]{6}$/i.test(c); if (a && hex(a.body) && hex(a.second) && typeof a.pattern === "string" && /^\w{1,20}$/.test(a.pattern)) out[id] = { body: a.body, second: a.second, pattern: a.pattern }; } return out; };
 const addresses = () => { const ips = Object.values(os.networkInterfaces()).flat().filter(a => a && a.family === "IPv4" && !a.internal && nearby(a.address) && !a.address.startsWith("169.254.")).map(a => `http://${a.address}:${page}`); return ips.sort((a, b) => b.startsWith("http://192.") - a.startsWith("http://192.")); };
 const rooms = new Map();
@@ -168,7 +169,7 @@ function createRoom(code, about) {
     const byAge = [...connected].sort((a, b) => a.order - b.order); // the one who has been here longest becomes the next host
     if (!host?.line) { const old = host; host = byAge[0]; if (old && host && old !== host) host.line.send({ type: "host", left: old.name }); }
     const players = seats.map(s => s && ({
-      name: s.name, on: !!s.line, team: teamOf(s), host: s === host
+      name: s.name, logo: s.logo, on: !!s.line, team: teamOf(s), host: s === host
     }));
     const info = {
       type: "lobby", room: code, ...settings, players, battle: !!battle,
@@ -181,7 +182,7 @@ function createRoom(code, about) {
   // What others see in the list of open games. Private rooms are never in it
   function card() {
     if (!settings.public || !host?.line) return null;
-    return { room: code, host: host.name, map: battle ? battle.world.map : settings.map, together: settings.together, count: seats.filter(Boolean).length, limit: settings.limit, battle: !!battle, open: available() };
+    return { room: code, host: host.name, logo: host.logo, map: battle ? battle.world.map : settings.map, together: settings.together, count: seats.filter(Boolean).length, limit: settings.limit, battle: !!battle, open: available() };
   }
 
   function sit(m, line) {
@@ -205,7 +206,7 @@ function createRoom(code, about) {
       old.send({ type: "moved" });
       old.close();
     }
-    Object.assign(seat, { line, order: ++order, name: cleanName(m.name, i),
+    Object.assign(seat, { line, order: ++order, name: cleanName(m.name, i), logo: cleanLogo(m.logo),
       paint: cleanPaint(m.paint), input: null, pressed: {} });
     if (battle) {
       if (!seat.player) {

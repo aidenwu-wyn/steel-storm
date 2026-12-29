@@ -110,7 +110,7 @@
   #together select { font: inherit; }
   #together ol { font-size: 20px; line-height: 1.45; padding-left: 26px; margin: 0 0 22px; } #together li { margin-bottom: 10px; }
   #together .choices { align-items: center; font-size: 19px; margin-bottom: 18px; } #address b { font-size: 26px; color: #ffd98a; user-select: text; -webkit-user-select: text; }
-  #myName, #serverName, #roomCode { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus { outline: 3px solid #fff; }
+  #myName, #serverName, #roomCode, #accountName, #accountRename { font: inherit; color: inherit; background: #191314; border: 2px solid #7d2127; border-radius: 5px; padding: 7px 12px; width: 210px; margin-left: 8px; } #myName:focus, #serverName:focus, #accountName:focus, #accountRename:focus { outline: 3px solid #fff; }
   .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; } .seats div { background: #191314; border-radius: 5px; padding: 16px 20px; font-size: 18px; color: #b5a5a5; } .seats b { display: block; font-size: 28px; color: #f3f1e7; } .seats .on { box-shadow: inset 5px 0 #b9f07c; }
   body.online .ups, body.online #upgradeMenu { display: none; } /* no upgrades when you play together, so it is fair */
   /* Stats. Sizes follow the window's height, so both teams fit without scrolling. */
@@ -141,6 +141,15 @@
   .screen h1 { text-transform: uppercase; letter-spacing: .01em; }
   .screen:not(#title) h1::after { content: ""; display: block; width: 84px; height: 5px; margin-top: 8px; background: #d01822; }
   #paint h1::after { display: none; }
+  .who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .who .purse { margin: 0; } #accountOpen { font-size: 18px; font-weight: 700; padding: 8px 16px; }
+  #account [hidden] { display: none; } #account .choices { align-items: center; font-size: 19px; margin-bottom: 14px; } #account .small { font-size: 16px; } #accountNote { color: #ffd98a; } #account .row { margin-bottom: 14px; }
+  img.logo { object-fit: cover; } .logo { flex: none; width: 40px; height: 40px; border-radius: 16%; }
+  #accountOpen { display: flex; align-items: center; gap: 9px; } #accountOpen .logo { width: 28px; height: 28px; margin: -3px 0 -3px -8px; } #together .seats .logo { float: left; margin-right: 12px; }
+  #account #accountLogo { padding: 0; background: none; line-height: 0; } #accountLogo .logo, #accountNewFace .logo { width: 84px; height: 84px; } #accountNewFace { line-height: 0; } .logoTitle { font-size: 19px; margin-bottom: 8px; }
+  .logoPick { margin-bottom: 16px; } .logoPictures, .logoColors { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; } .logoPick button { padding: 0; line-height: 0; border: 3px solid transparent; background: none; } .logoPick .logo { width: 68px; height: 68px; } .logoPictures { max-width: 660px; } .logoColors button { width: 38px; height: 38px; } .logoPick button[aria-pressed="true"] { border-color: #fff; }
+  #accountGoogle { display: flex; align-items: center; gap: 12px; background: #fff; color: #1f1f1f; font-size: 20px; font-weight: 700; padding: 13px 24px; margin-bottom: 16px; } #accountGoogle svg { width: 22px; height: 22px; } #accountGoogle:hover:enabled { background: #e8eaed; }
+  #accountStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; } #accountStats div { background: #191314; border-radius: 5px; padding: 12px 16px; font-size: 17px; color: #b5a5a5; } #accountStats b { display: block; font-size: 28px; color: #f3f1e7; }
+  #accountSure { background: #191314; border-left: 6px solid #d01822; border-radius: 5px; padding: 16px 20px 4px; margin-bottom: 14px; }
   /* Main menu: buttons on the left, the battlefield on the right */
   #title { padding: 0; background: linear-gradient(90deg, #080405 0, rgba(8, 4, 5, .94) min(430px, 60%), rgba(30, 3, 6, .4) min(820px, 100%), rgba(60, 0, 6, .3)); }
   #title .box { width: min(460px, 100%); margin: auto auto auto 0; padding: 28px 24px 28px clamp(24px, 6vw, 90px); }
@@ -160,9 +169,39 @@
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
   <h1>Steel<em>storm</em></h1>
-  <div class="purse"></div>
+  <div class="who"><div class="purse"></div><button class="plain" id="accountOpen">Sign in</button></div>
   <nav><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
 </div><div id="version">Test copy</div></div>
+<div class="screen" id="account" hidden><div class="box">
+  <h1 id="accountTitle">Sign in</h1>
+  <p id="accountNote" role="status" hidden></p>
+  <div id="account-out">
+    <p>Sign in to keep your coins, vehicles, upgrades, and paint on any computer. You can also play without it.</p>
+    <button id="accountGoogle"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.71a5.4 5.4 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>Continue with Google</button>
+    <p class="small">Other players only see the player name you choose, never your Google name, email, or photo.</p>
+  </div>
+  <div id="account-new" hidden><form id="accountForm">
+    <label class="choices">Player name <input id="accountName" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <p class="small">Other players see this name, so don't use your real full name.</p>
+    <div class="choices"><span id="accountNewFace"></span><button type="button" id="accountNewUpload">Add profile picture</button><button type="button" id="accountNewNoPhoto" hidden>Remove picture</button></div>
+    <p class="logoTitle">Pick your logo. Other players see this one, and only you see your profile picture.</p>
+    <div class="logoPick" id="accountNewLogo"></div>
+    <label class="choices" id="accountMoveRow"><input type="checkbox" id="accountMove" checked> <span id="accountMoveText"></span></label>
+    <div class="row"><button class="go">Create profile</button><button type="button" class="plain accountOut">Cancel</button></div>
+  </form></div>
+  <input type="file" id="accountFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+  <div id="account-in" hidden>
+    <div class="choices"><button id="accountLogo" title="Change logo"></button><button id="accountChange">Change logo</button><button id="accountUpload">Add profile picture</button><button id="accountNoPhoto" hidden>Remove picture</button></div>
+    <p class="small" id="accountOnlyYou" hidden>Only you see your profile picture. Other players see your game logo.</p>
+    <div class="logoPick" id="accountPick" hidden></div>
+    <label class="choices">Player name <input id="accountRename" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div id="accountStats"></div>
+    <p class="small" id="accountSaved"></p>
+    <div class="row"><button class="plain accountOut">Sign out</button><button class="plain" id="accountDelete">Delete profile</button></div>
+    <div id="accountSure" hidden><p>Delete your profile? Your coins, vehicles, upgrades, and stats will be gone forever. Google will ask you to sign in again first.</p><div class="row"><button class="go" id="accountKeep">Keep my profile</button><button class="plain" id="accountErase">Yes, delete it</button></div></div>
+  </div>
+  <div class="row"><button class="plain" id="accountBack">Back</button></div>
+</div></div>
 <div class="screen" id="how" hidden><div class="box">
   <h1>How to play</h1>
   <p>Capture points A, B, and C with your team. Drive tanks, fly planes, fight on foot, sail warships, and run the enemy out of tickets. Then they make a last stand: nobody can come back, and you win when all of them are gone. Or hold the most points when time runs out. On some maps, one team attacks and the other holds them off.</p>
@@ -308,76 +347,79 @@
   <div class="row"><button class="go" id="quitNo">Keep fighting</button><button class="plain" id="quitYes">Yes, go to the main menu</button></div>
 </div></div>
 <!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=81"></script>
-<script src="js/config.js?v=81"></script>
-<script src="js/sim.js?v=81"></script>
-<script src="js/net.js?v=81"></script>
-<script src="js/looks.js?v=81"></script>
-<script src="js/models/sherman.js?v=81"></script>
-<script src="js/models/t90.js?v=81"></script>
-<script src="js/models/leopard2.js?v=81"></script>
-<script src="js/models/k1.js?v=81"></script>
-<script src="js/models/t34.js?v=81"></script>
-<script src="js/models/typhoon.js?v=81"></script>
-<script src="js/models/mig29.js?v=81"></script>
-<script src="js/models/b17.js?v=81"></script>
-<script src="js/models/rafale.js?v=81"></script>
-<script src="js/models/f22.js?v=81"></script>
-<script src="js/models/abrams.js?v=81"></script>
-<script src="js/models/battleship.js?v=81"></script>
-<script src="js/models/soldier.js?v=81"></script>
-<script src="js/models/f35.js?v=81"></script>
-<script src="js/models/panzer.js?v=81"></script>
-<script src="js/models/me262.js?v=81"></script>
-<script src="js/models/tornado.js?v=81"></script>
-<script src="js/models/mirage2000.js?v=81"></script>
-<script src="js/models/j20.js?v=81"></script>
-<script src="js/models/harrier.js?v=81"></script>
-<script src="js/models/g4m.js?v=81"></script>
-<script src="js/models/lancaster.js?v=81"></script>
-<script src="js/models/he111.js?v=81"></script>
-<script src="js/models/tu95.js?v=81"></script>
-<script src="js/models/destroyer.js?v=81"></script>
-<script src="js/models/k2.js?v=81"></script>
-<script src="js/models/type96.js?v=81"></script>
-<script src="js/models/challenger1.js?v=81"></script>
-<script src="js/models/amx30.js?v=81"></script>
-<script src="js/models/jagdpanther.js?v=81"></script>
-<script src="js/models/tiger.js?v=81"></script>
-<script src="js/models/is2.js?v=81"></script>
-<script src="js/models/achilles.js?v=81"></script>
-<script src="js/models/type89.js?v=81"></script>
-<script src="js/models/kf21.js?v=81"></script>
-<script src="js/models/j10.js?v=81"></script>
-<script src="js/models/zero.js?v=81"></script>
-<script src="js/models/j35.js?v=81"></script>
-<script src="js/models/kf16.js?v=81"></script>
-<script src="js/models/p51.js?v=81"></script>
-<script src="js/models/cf188.js?v=81"></script>
-<script src="js/models/alphajet.js?v=81"></script>
-<script src="js/models/leo451.js?v=81"></script>
-<script src="js/models/haneul.js?v=81"></script>
-<script src="js/models/challenger2.js?v=81"></script>
-<script src="js/models/challenger3.js?v=81"></script>
-<script src="js/models/leopardc1.js?v=81"></script>
-<script src="js/models/centurion.js?v=81"></script>
-<script src="js/models/hellcat.js?v=81"></script>
-<script src="js/models/type90.js?v=81"></script>
-<script src="js/models/su100.js?v=81"></script>
-<script src="js/models/type99.js?v=81"></script>
-<script src="js/models/su57.js?v=81"></script>
-<script src="js/models/f15j.js?v=81"></script>
-<script src="js/models/h6.js?v=81"></script>
-<script src="js/models/f2.js?v=81"></script>
-<script src="js/models/fa50.js?v=81"></script>
-<script src="js/models/a10.js?v=81"></script>
-<script src="js/models/leclerc.js?v=81"></script>
-<script src="js/models/type10.js?v=81"></script>
-<script src="js/models/scenery.js?v=81"></script>
-<script src="js/flags.js?v=81"></script>
-<script src="js/credits.js?v=81"></script>
-<script src="js/settings.js?v=81"></script>
-<script src="js/render.js?v=81"></script>
-<script src="js/main.js?v=81"></script>
+<script src="lib/three.min.js?v=88"></script>
+<script src="js/config.js?v=88"></script>
+<script src="js/sim.js?v=88"></script>
+<script src="js/net.js?v=88"></script>
+<script src="js/looks.js?v=88"></script>
+<script src="js/models/sherman.js?v=88"></script>
+<script src="js/models/t90.js?v=88"></script>
+<script src="js/models/leopard2.js?v=88"></script>
+<script src="js/models/k1.js?v=88"></script>
+<script src="js/models/t34.js?v=88"></script>
+<script src="js/models/typhoon.js?v=88"></script>
+<script src="js/models/mig29.js?v=88"></script>
+<script src="js/models/b17.js?v=88"></script>
+<script src="js/models/rafale.js?v=88"></script>
+<script src="js/models/f22.js?v=88"></script>
+<script src="js/models/abrams.js?v=88"></script>
+<script src="js/models/battleship.js?v=88"></script>
+<script src="js/models/soldier.js?v=88"></script>
+<script src="js/models/f35.js?v=88"></script>
+<script src="js/models/panzer.js?v=88"></script>
+<script src="js/models/me262.js?v=88"></script>
+<script src="js/models/tornado.js?v=88"></script>
+<script src="js/models/mirage2000.js?v=88"></script>
+<script src="js/models/j20.js?v=88"></script>
+<script src="js/models/harrier.js?v=88"></script>
+<script src="js/models/g4m.js?v=88"></script>
+<script src="js/models/lancaster.js?v=88"></script>
+<script src="js/models/he111.js?v=88"></script>
+<script src="js/models/tu95.js?v=88"></script>
+<script src="js/models/destroyer.js?v=88"></script>
+<script src="js/models/k2.js?v=88"></script>
+<script src="js/models/type96.js?v=88"></script>
+<script src="js/models/challenger1.js?v=88"></script>
+<script src="js/models/amx30.js?v=88"></script>
+<script src="js/models/jagdpanther.js?v=88"></script>
+<script src="js/models/tiger.js?v=88"></script>
+<script src="js/models/is2.js?v=88"></script>
+<script src="js/models/achilles.js?v=88"></script>
+<script src="js/models/type89.js?v=88"></script>
+<script src="js/models/kf21.js?v=88"></script>
+<script src="js/models/j10.js?v=88"></script>
+<script src="js/models/zero.js?v=88"></script>
+<script src="js/models/j35.js?v=88"></script>
+<script src="js/models/kf16.js?v=88"></script>
+<script src="js/models/p51.js?v=88"></script>
+<script src="js/models/cf188.js?v=88"></script>
+<script src="js/models/alphajet.js?v=88"></script>
+<script src="js/models/leo451.js?v=88"></script>
+<script src="js/models/haneul.js?v=88"></script>
+<script src="js/models/challenger2.js?v=88"></script>
+<script src="js/models/challenger3.js?v=88"></script>
+<script src="js/models/leopardc1.js?v=88"></script>
+<script src="js/models/centurion.js?v=88"></script>
+<script src="js/models/hellcat.js?v=88"></script>
+<script src="js/models/type90.js?v=88"></script>
+<script src="js/models/su100.js?v=88"></script>
+<script src="js/models/type99.js?v=88"></script>
+<script src="js/models/su57.js?v=88"></script>
+<script src="js/models/f15j.js?v=88"></script>
+<script src="js/models/h6.js?v=88"></script>
+<script src="js/models/f2.js?v=88"></script>
+<script src="js/models/fa50.js?v=88"></script>
+<script src="js/models/a10.js?v=88"></script>
+<script src="js/models/leclerc.js?v=88"></script>
+<script src="js/models/type10.js?v=88"></script>
+<script src="js/models/scenery.js?v=88"></script>
+<script src="js/flags.js?v=88"></script>
+<script src="js/credits.js?v=88"></script>
+<script src="js/settings.js?v=88"></script>
+<script src="js/render.js?v=88"></script>
+<script src="js/logo-pictures.js?v=88"></script>
+<script src="js/logos.js?v=88"></script>
+<script src="js/account.js?v=88"></script>
+<script src="js/main.js?v=88"></script>
 </body>
 </html>

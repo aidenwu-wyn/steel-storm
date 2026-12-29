@@ -176,6 +176,18 @@ Then the room page shows who is there and what it is waiting for. "Leave room" g
 - Only computers on the same network can join, up to 8 in each room, and only the game's own files are shared
 - The server runs the whole battle and sends changes 60 times a second (about 200 KB per second for each player). Each computer shows things about 0.03 to 0.05 seconds late, or more on slow Wi-Fi, so movement stays smooth
 
+## Profiles
+Signing in with Google is optional. Guests play the same game, and their progress stays in the browser.
+
+- **What a profile has:** a player name, a logo, coins, unlocked vehicles, upgrades, paint, and totals (battles, wins, destroyed, lost). Other players only see the player name and logo. The Google name, email, and photo are never shown or put in the profile
+- **Logos:** 24 pictures of the game's own tanks, planes, ships, guns, and soldiers, on 8 background colors. They show on the main menu, in the profile, in rooms, and in the list of open games. Guests have a gray star
+- **Profile picture:** players can add one, when they create the profile or later. It is cut to a square and made small, and hidden details in the file (like the place) are removed. Only its owner sees it. Other players see the logo, so nobody has to check the pictures
+- **First time:** you pick a player name and a logo, and can move the progress from this browser into the profile
+- **Saving:** first in the browser, then online about 2 seconds later. Without a connection you can keep playing, and it is saved online later
+- **Two computers:** coins and stats earned on both are added together, and every unlocked vehicle and upgrade is kept
+- **Signing out** goes back to the guest's progress. **Deleting a profile** asks first, and then Google asks you to sign in again. It is gone forever
+- **Cheating:** the browser counts the coins, so someone could change their own. It doesn't help them when playing together, where upgrades are off
+
 ## Coins and unlocking
 You start with one tank and one plane from each nation:
 
@@ -518,6 +530,10 @@ It is only for looks. Grass and smoke from fires don't change what bots can see,
 - `js/sim.js`: all game rules and bots, with no graphics, so a multiplayer server can reuse it
 - `js/settings.js`: the player's own settings and keys
 - `js/net.js`: playing together: packs the battle to send it, and shows it on the other side
+- `js/logos.js`: the player logos
+- `js/logo-pictures.js`: their pictures, made from the 3D models by `tools/make-logos.js`
+- `js/account.js`: signing in, and saving profiles online
+- `firestore.rules`: who can read and change profiles
 - `server.js`: runs the battle for two computers. `Play together.command` starts it
 - `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. These pictures are made by code; the ones for ready-made models are inside `js/models/`.
 - `js/render.js`: 3D graphics
