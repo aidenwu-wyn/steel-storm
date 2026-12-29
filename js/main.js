@@ -213,16 +213,10 @@ function pickCard(id) {
   for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
   $("menuTitle").textContent = `Choose your ${kind === "antitank" ? "anti-tank vehicle" : kind}`;
   $("startFrom").hidden = kind !== "plane" || !sails();
-  $("startBoat").hidden = !boatType() || !sails();
 }
 // Planes can start at the airfield, or on the carrier while your team has one. Your choice is remembered.
 let startFrom = "airfield";
-// Soldiers and tanks can start in a landing boat while one is waiting for riders. This choice is remembered too.
-let byBoat = false;
-const boatType = () => ({ soldier: "higgins", tank: "lct" })[CONFIG.vehicles[choice].kind];
-const boatReady = () => { if (!world || !boatType() || !sails()) return false; const b = world.boats[me.team][boatType()]; return Sim.canBoard(b) || !!(b && b.mode === "wait" && me.vehicle && me.vehicle.boat === b); };
-$("startBoat").onclick = e => { if (e.target.dataset.boat) { byBoat = e.target.dataset.boat === "yes"; refreshScreens(); } };
-const startNow = () => byBoat && boatReady() ? "boat" : world && world.carriers[me.team] ? startFrom : "airfield";
+const startNow = () => world && world.carriers[me.team] ? startFrom : "airfield";
 $("startFrom").onclick = e => { if (e.target.dataset.from) { startFrom = e.target.dataset.from; refreshScreens(); } };
 let askUnlock = false; // true while asking "unlock this?"
 let askAbandon = false; // true while asking "are you sure?"
@@ -242,12 +236,6 @@ function refreshScreens() {
     const carrier = world.carriers[me.team], [, deckButton] = $("startFrom").querySelectorAll("button");
     deckButton.disabled = !carrier; deckButton.textContent = carrier ? "Aircraft carrier" : `Carrier sunk: new one in ${Math.max(1, Math.ceil(world.carrierBack[me.team] - world.time))}`;
     for (const b of $("startFrom").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.from === startNow());
-    if (boatType() && sails()) {
-      const type = boatType(), b = world.boats[me.team][type], sp = CONFIG.landing[type], [shore, boat] = $("startBoat").querySelectorAll("button"), ready = boatReady(), left = Math.ceil(Sim.boatWait(world, me.team, type));
-      shore.textContent = world.assault ? "On the beach" : type === "lct" ? "At base" : "At a camp"; boat.disabled = !ready;
-      boat.textContent = ready ? `${sp.name}: ${b.riders.length} of ${sp.seats.length} in` : !b ? `${sp.name} sunk: new one in ${left}` : b.mode === "wait" ? `${sp.name} is full` : `${sp.name} is at sea: back in about ${left}`;
-      shore.setAttribute("aria-pressed", startNow() !== "boat"); boat.setAttribute("aria-pressed", startNow() === "boat");
-    }
     $("back").hidden = !me.vehicle || askUnlock;
     const stand = world.stand[me.team], go = Math.ceil((me.lastGo || 0) - world.time);
     $("menuNote").textContent = isOut() ? `Your team is making its last stand, so nobody can come back. Fighters left: ${world.left[me.team]}.` : stand && !me.vehicle ? `Last stand! You get one last go. Deploy in the next ${go} second${go === 1 ? "" : "s"}!` : me.vehicle ? "The battle keeps going while you choose." : me.deaths ? "You lost your vehicle. Pick your next one." : !world.assault ? "Pick a vehicle to join the battle." : world.assault.attacker === me.team ? "You are attacking! Capture A, then B, then C. If time runs out, you need 2 points to win." : "You are defending! Hold the enemy off until they run out of tickets and fighters, or still have 2 points when time runs out.";
@@ -477,8 +465,7 @@ $("deploy").onclick = () => {
 };
 function startDriving() {
   hits = []; look = { yaw: me.vehicle.yaw, pitch: { tank: -0.12, soldier: -0.05, plane: 0, ship: -0.1 }[me.vehicle.kind] }; cam = null; play();
-  if (me.vehicle.boat) message("You are in the boat. Get ready to land!", true);
-  else message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
+  message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
 }
 let locked = false;
 document.addEventListener("pointerlockchange", () => {
@@ -535,7 +522,7 @@ function readInput() {
 }
 
 // Looking through a sniper scope
-const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.boat && !me.vehicle.nest && me.vehicle.weapon !== "rocket");
+const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.nest && me.vehicle.weapon !== "rocket");
 // ---------- Camera ----------
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
 const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
@@ -561,7 +548,7 @@ function moveCamera(dt) {
       const at = Sim.nestPivot(v.nest); pos = v.nest.type === "pillbox" ? add(at, V(Math.sin(look.yaw) * 1.6, 1.5, Math.cos(look.yaw) * 1.6)) : add(add(at, V(0, 1.1, 0)), dir, -2.9); fov = zoom ? 36 : 68; focus = v; lastPos = V(v.x, v.y, v.z);
     } else {
     let back = zoom ? 2 : 4.2; const wall = Sim.raycast({ vehicles: [] }, head, V(-dir.x, -dir.y, -dir.z), back + 0.4, 0); if (!wall.sky) back = Math.max(0.6, wall.dist - 0.4);
-    pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (v.boat) { pos = add(add(v, V(0, 3.2, 0)), dir, zoom ? -3 : -6.5); fov = 68; } else if (scoped()) pos = add(v, V(0, 1.65, 0)); focus = v; lastPos = V(v.x, v.y, v.z);
+    pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (scoped()) pos = add(v, V(0, 1.65, 0)); focus = v; lastPos = V(v.x, v.y, v.z);
     }
   } else {
     const big = v.spec.scale || 1, spot = zoom && !v.ground && Sim.bombSpot(world, v);
@@ -619,7 +606,6 @@ function handle(e) {
   if (e.type === "whistle") tone(1900, 420, 1.8, 0.16 * loud, "guns");
   if (e.type === "cannon" && e.turret !== undefined) shipGun(e.big ? e.boom > 1.2 ? "huge" : "big" : "small", e.big ? Math.min(0.6, 0.45 * e.boom) / (1 + (d / (170 * e.boom)) ** 2) : 0.25 / (1 + (d / 110) ** 2), d); // only ships have numbered turrets
   if (e.type === "cannon") { if (e.turret === undefined) noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
-  if (e.type === "ramp") { noise(0.4, 500, 0.4 * loud, "engines"); tone(180, 90, 0.35, 0.12 * loud, "engines"); }
   if (e.type === "flares") { noise(0.35, 2600, 0.45 * loud); tone(900, 300, 0.4, 0.08 * loud, "guns"); }
   if (e.type === "mg" && e.heavy) noise(0.07, 1300, 0.24 * loud);
   else if (e.type === "mg") {
@@ -703,10 +689,6 @@ function drawHud(dt) {
     text(o.player.name, p.x, p.y - 7, foot ? 13 : 15, COL[o.team], "center");
   }
   if (v) ({ tank: tankHud, plane: planeHud, soldier: soldierHud, ship: shipHud })[v.kind](v);
-  if (v && v.boat) {
-    const b = v.boat, n = `${b.riders.length} of ${b.spec.seats.length} in`; text(b.mode === "wait" ? `${b.spec.name}: ${n}, leaving in ${Math.max(1, Math.ceil(b.leave))}` : b.mode === "go" ? `${b.spec.name}: on the way to the beach` : "Ramp down! Get ready", W / 2, H * 0.3, 26, "#ffd98a", "center");
-    ctx.fillStyle = "rgba(10,5,6,.7)"; ctx.fillRect(W / 2 - 90, H * 0.3 + 12, 180, 9); ctx.fillStyle = b.parts.hull > 50 ? "#b9f07c" : "#ff8a3c"; ctx.fillRect(W / 2 - 88, H * 0.3 + 14, 176 * b.parts.hull / 100, 5);
-  }
   // Small curved marks near the crosshair point to where a hit came from. Red hurt you, white did not.
   hits = hits.filter(h => (h.life -= dt) > 0);
   if (!v && mode === "play" && isOut()) {
@@ -809,7 +791,7 @@ function nestHud(v) {
 }
 function soldierHud(v) {
   if (v.nest) return nestHud(v);
-  const near = !v.boat && Sim.nestNear(world, v);
+  const near = Sim.nestNear(world, v);
   if (near) { const mine = near.point.owner === v.team; text(mine ? `Press E to use the ${near.spec.name.toLowerCase()}` : `Capture point ${near.point.name} to use this ${near.spec.name.toLowerCase()}`, W / 2, H * 0.62, 22, mine ? "#b9f07c" : "#ffc861", "center"); }
   const x = W / 2, y = H / 2, rocket = v.weapon === "rocket", gap = 5 + Math.min(8, v.speed), sp = v.spec, scope = scoped();
   if (scope) { // black around a round view, with thin lines. They turn orange while moving, because then the shot goes wide.
@@ -908,10 +890,10 @@ function minimap(v) {
   Sim.map.BASES.forEach((b, t) => { ctx.fillStyle = COL[t]; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(X(b), Y(b), b.r * k, 0, 7); ctx.fill(); const f = Sim.map.FIELDS[t]; ctx.fillRect(X(f) - f.w * k, Y(f) - f.l * k, f.w * 2 * k, f.l * 2 * k); ctx.globalAlpha = 1; });
   for (const q of world.points) { const c = q.owner < 0 ? "#f3f1e7" : COL[q.owner]; if (q === Sim.frontPoint(world)) ring(X(q), Y(q), q.r * k + 5, "#fff"); ring(X(q), Y(q), q.r * k + 2, c); text(q.name, X(q), Y(q) + 5, 13, c, "center"); }
   for (const n of world.nests) if (!n.dead) { const q = n.point, far = { x: q.x + (n.x - q.x) * 1.9, z: q.z + (n.z - q.z) * 1.9 }, c = X(far), d = Y(far); ctx.fillStyle = n.point.owner < 0 ? "#f3f1e7" : COL[n.point.owner]; ctx.beginPath(); if (n.type === "pillbox") ctx.rect(c - 2.5, d - 2.5, 5, 5); else { ctx.moveTo(c, d - 4); ctx.lineTo(c + 3.5, d + 2.5); ctx.lineTo(c - 3.5, d + 2.5); } ctx.fill(); } // squares are pillboxes, triangles are anti-air guns. Drawn a bit farther out, so the point's circle doesn't cover them
-  for (const o of v && v.boat ? [...world.vehicles, v] : world.vehicles) {
+  for (const o of world.vehicles) {
     if (!spotted.has(o.id) && o !== v && !(world.stand[o.team] && world.left[o.team] <= 5 && world.players.includes(o.player))) continue; // the last few of a last stand can't hide
     ctx.save(); ctx.translate(clamp(X(o), x0 + 6, x0 + s - 6), Y(o)); ctx.rotate(-o.yaw); ctx.fillStyle = o === v ? "#fff" : COL[o.team]; ctx.beginPath();
-    if (o.kind === "soldier") ctx.arc(0, 0, o === v ? 3.5 : 2, 0, 7); else if (o.type === "carrier") ctx.rect(-4, -12, 8, 24); else if (o.kind === "ship") ctx.ellipse(0, 0, o.spec.landing ? 2.5 : o.type === "battleship" ? 5 : 3.5, o.spec.landing ? 5 : o.type === "battleship" ? 13 : 9, 0, 0, 7); else if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
+    if (o.kind === "soldier") ctx.arc(0, 0, o === v ? 3.5 : 2, 0, 7); else if (o.type === "carrier") ctx.rect(-4, -12, 8, 24); else if (o.kind === "ship") ctx.ellipse(0, 0, o.type === "battleship" ? 5 : 3.5, o.type === "battleship" ? 13 : 9, 0, 0, 7); else if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
   }
   ctx.restore();
 }

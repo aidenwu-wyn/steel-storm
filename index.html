@@ -70,8 +70,8 @@
   .choices button { background: #2a2021; font-size: 17px; padding: 8px 15px; border: 2px solid transparent; }
   .choices button:hover { background: #4d2226; }
   #side { align-items: center; margin-bottom: 16px; font-size: 19px; } .card .kind { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; }
-  #startFrom, #startBoat { align-items: center; margin-bottom: 14px; font-size: 19px; }
-  #startFrom[hidden], #startBoat[hidden] { display: none; }
+  #startFrom { align-items: center; margin-bottom: 14px; font-size: 19px; }
+  #startFrom[hidden] { display: none; }
   #nations { margin-bottom: 14px; } #nations[hidden], #nations button[hidden] { display: none; }
   #nations button { display: flex; align-items: center; gap: 8px; } #nations button * { pointer-events: none; }
   .flag { width: 27px; height: 18px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); vertical-align: -2px; flex: none; } .card h2 .flag { margin-right: 9px; }
@@ -188,7 +188,6 @@
   <p id="menuNote"></p>
   <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
   <div class="choices" id="nations"></div>
-  <div class="choices" id="startBoat" hidden><span>Start</span><button data-boat="no">At a camp</button><button data-boat="yes">Landing boat</button></div>
   <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div>
   <div class="cards" id="cards"></div>
   <div class="row"><span id="unlockAsk" hidden></span><button class="plain" id="unlockNo" hidden>Not now</button><button class="go" id="unlockYes" hidden>Yes, unlock it</button><button class="go" id="deploy">Deploy</button><button class="plain" id="upgradeMenu">Upgrade</button><button class="plain" id="paintMenu">Customize</button><button class="plain" id="back">Back</button><button class="plain openStats">Stats</button><button class="plain quit">Main menu</button></div>
@@ -268,76 +267,76 @@
   <div class="row"><button class="go" id="quitNo">Keep fighting</button><button class="plain" id="quitYes">Yes, go to the main menu</button></div>
 </div></div>
 <!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=79"></script>
-<script src="js/config.js?v=79"></script>
-<script src="js/sim.js?v=79"></script>
-<script src="js/net.js?v=79"></script>
-<script src="js/looks.js?v=79"></script>
-<script src="js/models/sherman.js?v=79"></script>
-<script src="js/models/t90.js?v=79"></script>
-<script src="js/models/leopard2.js?v=79"></script>
-<script src="js/models/k1.js?v=79"></script>
-<script src="js/models/t34.js?v=79"></script>
-<script src="js/models/typhoon.js?v=79"></script>
-<script src="js/models/mig29.js?v=79"></script>
-<script src="js/models/b17.js?v=79"></script>
-<script src="js/models/rafale.js?v=79"></script>
-<script src="js/models/f22.js?v=79"></script>
-<script src="js/models/abrams.js?v=79"></script>
-<script src="js/models/battleship.js?v=79"></script>
-<script src="js/models/soldier.js?v=79"></script>
-<script src="js/models/f35.js?v=79"></script>
-<script src="js/models/panzer.js?v=79"></script>
-<script src="js/models/me262.js?v=79"></script>
-<script src="js/models/tornado.js?v=79"></script>
-<script src="js/models/mirage2000.js?v=79"></script>
-<script src="js/models/j20.js?v=79"></script>
-<script src="js/models/harrier.js?v=79"></script>
-<script src="js/models/g4m.js?v=79"></script>
-<script src="js/models/lancaster.js?v=79"></script>
-<script src="js/models/he111.js?v=79"></script>
-<script src="js/models/tu95.js?v=79"></script>
-<script src="js/models/destroyer.js?v=79"></script>
-<script src="js/models/k2.js?v=79"></script>
-<script src="js/models/type96.js?v=79"></script>
-<script src="js/models/challenger1.js?v=79"></script>
-<script src="js/models/amx30.js?v=79"></script>
-<script src="js/models/jagdpanther.js?v=79"></script>
-<script src="js/models/tiger.js?v=79"></script>
-<script src="js/models/is2.js?v=79"></script>
-<script src="js/models/achilles.js?v=79"></script>
-<script src="js/models/type89.js?v=79"></script>
-<script src="js/models/kf21.js?v=79"></script>
-<script src="js/models/j10.js?v=79"></script>
-<script src="js/models/zero.js?v=79"></script>
-<script src="js/models/j35.js?v=79"></script>
-<script src="js/models/kf16.js?v=79"></script>
-<script src="js/models/p51.js?v=79"></script>
-<script src="js/models/cf188.js?v=79"></script>
-<script src="js/models/alphajet.js?v=79"></script>
-<script src="js/models/leo451.js?v=79"></script>
-<script src="js/models/haneul.js?v=79"></script>
-<script src="js/models/challenger2.js?v=79"></script>
-<script src="js/models/challenger3.js?v=79"></script>
-<script src="js/models/leopardc1.js?v=79"></script>
-<script src="js/models/centurion.js?v=79"></script>
-<script src="js/models/hellcat.js?v=79"></script>
-<script src="js/models/type90.js?v=79"></script>
-<script src="js/models/su100.js?v=79"></script>
-<script src="js/models/type99.js?v=79"></script>
-<script src="js/models/su57.js?v=79"></script>
-<script src="js/models/f15j.js?v=79"></script>
-<script src="js/models/h6.js?v=79"></script>
-<script src="js/models/f2.js?v=79"></script>
-<script src="js/models/fa50.js?v=79"></script>
-<script src="js/models/a10.js?v=79"></script>
-<script src="js/models/leclerc.js?v=79"></script>
-<script src="js/models/type10.js?v=79"></script>
-<script src="js/models/scenery.js?v=79"></script>
-<script src="js/flags.js?v=79"></script>
-<script src="js/credits.js?v=79"></script>
-<script src="js/settings.js?v=79"></script>
-<script src="js/render.js?v=79"></script>
-<script src="js/main.js?v=79"></script>
+<script src="lib/three.min.js?v=80"></script>
+<script src="js/config.js?v=80"></script>
+<script src="js/sim.js?v=80"></script>
+<script src="js/net.js?v=80"></script>
+<script src="js/looks.js?v=80"></script>
+<script src="js/models/sherman.js?v=80"></script>
+<script src="js/models/t90.js?v=80"></script>
+<script src="js/models/leopard2.js?v=80"></script>
+<script src="js/models/k1.js?v=80"></script>
+<script src="js/models/t34.js?v=80"></script>
+<script src="js/models/typhoon.js?v=80"></script>
+<script src="js/models/mig29.js?v=80"></script>
+<script src="js/models/b17.js?v=80"></script>
+<script src="js/models/rafale.js?v=80"></script>
+<script src="js/models/f22.js?v=80"></script>
+<script src="js/models/abrams.js?v=80"></script>
+<script src="js/models/battleship.js?v=80"></script>
+<script src="js/models/soldier.js?v=80"></script>
+<script src="js/models/f35.js?v=80"></script>
+<script src="js/models/panzer.js?v=80"></script>
+<script src="js/models/me262.js?v=80"></script>
+<script src="js/models/tornado.js?v=80"></script>
+<script src="js/models/mirage2000.js?v=80"></script>
+<script src="js/models/j20.js?v=80"></script>
+<script src="js/models/harrier.js?v=80"></script>
+<script src="js/models/g4m.js?v=80"></script>
+<script src="js/models/lancaster.js?v=80"></script>
+<script src="js/models/he111.js?v=80"></script>
+<script src="js/models/tu95.js?v=80"></script>
+<script src="js/models/destroyer.js?v=80"></script>
+<script src="js/models/k2.js?v=80"></script>
+<script src="js/models/type96.js?v=80"></script>
+<script src="js/models/challenger1.js?v=80"></script>
+<script src="js/models/amx30.js?v=80"></script>
+<script src="js/models/jagdpanther.js?v=80"></script>
+<script src="js/models/tiger.js?v=80"></script>
+<script src="js/models/is2.js?v=80"></script>
+<script src="js/models/achilles.js?v=80"></script>
+<script src="js/models/type89.js?v=80"></script>
+<script src="js/models/kf21.js?v=80"></script>
+<script src="js/models/j10.js?v=80"></script>
+<script src="js/models/zero.js?v=80"></script>
+<script src="js/models/j35.js?v=80"></script>
+<script src="js/models/kf16.js?v=80"></script>
+<script src="js/models/p51.js?v=80"></script>
+<script src="js/models/cf188.js?v=80"></script>
+<script src="js/models/alphajet.js?v=80"></script>
+<script src="js/models/leo451.js?v=80"></script>
+<script src="js/models/haneul.js?v=80"></script>
+<script src="js/models/challenger2.js?v=80"></script>
+<script src="js/models/challenger3.js?v=80"></script>
+<script src="js/models/leopardc1.js?v=80"></script>
+<script src="js/models/centurion.js?v=80"></script>
+<script src="js/models/hellcat.js?v=80"></script>
+<script src="js/models/type90.js?v=80"></script>
+<script src="js/models/su100.js?v=80"></script>
+<script src="js/models/type99.js?v=80"></script>
+<script src="js/models/su57.js?v=80"></script>
+<script src="js/models/f15j.js?v=80"></script>
+<script src="js/models/h6.js?v=80"></script>
+<script src="js/models/f2.js?v=80"></script>
+<script src="js/models/fa50.js?v=80"></script>
+<script src="js/models/a10.js?v=80"></script>
+<script src="js/models/leclerc.js?v=80"></script>
+<script src="js/models/type10.js?v=80"></script>
+<script src="js/models/scenery.js?v=80"></script>
+<script src="js/flags.js?v=80"></script>
+<script src="js/credits.js?v=80"></script>
+<script src="js/settings.js?v=80"></script>
+<script src="js/render.js?v=80"></script>
+<script src="js/main.js?v=80"></script>
 </body>
 </html>

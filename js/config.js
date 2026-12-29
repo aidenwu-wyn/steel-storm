@@ -82,15 +82,6 @@ globalThis.CONFIG = {
   carrier: { kind: "ship", carrier: true, names: ["Carrier Bluebird", "Carrier Redwing"], armor: 0.35, wait: 120, lossCost: 60, points: 1500, speed: 4, catapult: 34, cable: 45, tall: 40, keel: 65, wide: 31, reach: 85, flak: { x: 17, y: 14, z: 40, range: 330 },
     // Small guns that shoot at enemy ships by themselves. spots: where they are [across, up, forward]. back: how far they can hit back at a ship that just hurt the carrier.
     guns: { spots: [[21, 9, 25], [21, 9, -35], [-21, 9, 25], [-21, 9, -35]], range: 700, back: 1000, reload: 5, turn: 0.8, speed: 150, miss: 0.02, ship: 0.7, pen: 40, penLoss: 0.02 } },
-  // Landing boats on maps with a sea. Each team has one of each, and they sail by themselves. seats: where everyone stands [across, forward]. floor: how high above the water.
-  // armor: how much of the usual ship damage they take (over 1 is weaker than a Destroyer). wait: seconds until a new one comes. start and off: where it waits, in meters from the middle of the coast and off the coast.
-  // leave: seconds until it sails after the first one gets in, and hurry: the same once you are in it.
-  landing: {
-    higgins: { kind: "ship", landing: true, carries: "soldier", name: "Higgins boat", seats: [[-0.8, 4], [0.8, 4], [-0.8, 2.3], [0.8, 2.3], [-0.8, 0.6], [0.8, 0.6], [0, -1.2]], floor: 0.35, gap: 0.35,
-      speed: 13, reverse: 6, accel: 4, turn: 0.9, armor: 3.5, wait: 45, leave: 22, hurry: 10, lossCost: 5, points: 200, start: 330, off: 52, long: 6.5, beam: 2.1, tall: 6, keel: 4, wide: 6, reach: 8, turrets: [] },
-    lct: { kind: "ship", landing: true, carries: "tank", name: "Tank landing boat", seats: [[0, 10], [0, 1.5], [0, -7]], floor: 0.5, gap: 1.6,
-      speed: 11, reverse: 5, accel: 3, turn: 0.6, armor: 1.8, wait: 60, leave: 22, hurry: 10, lossCost: 10, points: 300, start: 410, off: 76, long: 17, beam: 3.7, tall: 12, keel: 12, wide: 8, reach: 19, turrets: [] },
-  },
   // Where the glass over the pilot is on each plane: [back, front, bottom, top], measured from the middle of the plane. It matches the 3D models. A bullet in there takes the plane down at once.
   // width: from the middle to each side. deep: how many meters of plane a bullet can go through and still reach the pilot.
   cockpit: { width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],

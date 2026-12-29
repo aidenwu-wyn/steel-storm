@@ -9,7 +9,7 @@ const xyz = a => [round(a.x), round(a.y), round(a.z)];
 const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock"]);
 // Things the rules remember that nobody has to see
 const SKIP = new Set(["Y", "born", "hitTime", "hurtTime", "leakTold", "mgHint", "inSnow", "fireSafe", "player", "spec", "missileKey", "fireKey", "flareKey", "boostKey", "dodgeKey", "useKey", "pulled", "wing"]);
-const LISTS = new Set(["parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "ramp", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
+const LISTS = new Set(["parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
 
 // One value of a vehicle, made small enough to send. undefined means "not sent".
 function small(key, a) {
@@ -17,8 +17,7 @@ function small(key, a) {
   if (typeof a === "number") return round(a);
   if (a === null || typeof a !== "object") return typeof a === "function" ? undefined : a;
   if (key === "X" || key === "Z") return xyz(a);
-  if (key === "boat" || key === "nest" || key === "deck") return a.id;
-  if (key === "riders") return a.map(r => r.id);
+  if (key === "nest" || key === "deck") return a.id;
   if (key === "lock") return [a.target.id, round(a.time), a.ready];
   if (key === "fire") return { dive: round(a.dive), time: round(a.time) };
   if (LISTS.has(key)) return Array.isArray(a) ? a.map(round) : Object.fromEntries(Object.entries(a).map(([k, n]) => [k, typeof n === "number" ? round(n) : n]));
@@ -30,7 +29,7 @@ class Packer { // one for each player, because each one gets different timers an
   part(out, key, value) { const s = JSON.stringify(value); if (this.last[key] !== s) { this.last[key] = s; out[key] = value; } }
   pack(events) {
     const w = this.w, me = this.me, out = { t: round(w.time) }, v0 = me.vehicle, seen = new Set(), vs = [], gone = [];
-    for (const v of [...w.vehicles, ...S.riders(w)]) {
+    for (const v of w.vehicles) {
       if (v.dead || seen.has(v.id)) continue;
       seen.add(v.id);
       let old = this.sent.get(v.id); const d = {}; let changed = false;
@@ -68,8 +67,7 @@ class Packer { // one for each player, because each one gets different timers an
     if (w.assault) this.part(out, "assault", [w.assault.now, Math.ceil(w.assault.left * 10) / 10]);
     this.part(out, "stand", [w.stand, w.left]);
     this.part(out, "carriers", w.carriers.map(c => c && c.id));
-    this.part(out, "boats", w.boats.map(b => Object.fromEntries(Object.entries(b).map(([k, o]) => [k, o ? o.id : null]))));
-    this.part(out, "back", [w.carrierBack.map(round), w.boatBack]);
+    this.part(out, "back", w.carrierBack.map(round));
     this.part(out, "nests", w.nests.map(n => [n.dead ? 1 : 0, round(n.yaw), round(n.pitch), n.belt, n.user === v0 && v0 ? round(n.reload) : 0, n.h.hits, n.user ? n.user.id : 0]));
     const key = `${S.map.houses.length} ${w.rubble.length} ${w.nests.map(n => n.dead ? 1 : 0).join("")}`; // which buildings are gone
     if (key !== this.houses) { this.houses = key; const up = new Set(S.map.houses); out.down = S.map.plan.houses.filter(h => !up.has(h)).map(h => h.n); out.rubble = w.rubble.map(h => h.n); }
@@ -91,7 +89,7 @@ const mix = (a, b, k, turns) => typeof b !== "number" || typeof a !== "number" ?
 class Mirror {
   constructor(start, now = () => performance.now() / 1000) {
     const w = this.world = S.createWorld(start.map, start.attacker);
-    Object.assign(w, { vehicles: [], carriers: [null, null], boats: [{}, {}], players: start.players.map(p => ({ kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, wait: 0, vehicle: null, input: {}, ...p })) });
+    Object.assign(w, { vehicles: [], carriers: [null, null], players: start.players.map(p => ({ kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, wait: 0, vehicle: null, input: {}, ...p })) });
     this.me = w.players.find(p => p.id === start.you);
     this.now = now; this.queue = []; this.units = new Map(); this.shells = new Map(); this.time = null; this.ahead = null; this.late = 0.02; this.shown = null;
   }
@@ -117,31 +115,29 @@ class Mirror {
       let u = this.units.get(id);
       if (!u) {
         const player = d.p ? w.players.find(p => p.id === d.p) : { name: d.who, team: d.team, bot: true, input: {} };
-        const spec = d.type === "carrier" ? CFG.carrier : CFG.landing[d.type] || CFG.vehicles[d.type];
+        const spec = d.type === "carrier" ? CFG.carrier : CFG.vehicles[d.type];
         this.units.set(id, u = { v: { id, spec, player, team: d.team, X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1) }, pose: {}, from: null });
       }
       for (const k in d) {
         if (k === "p" || k === "who") continue;
         if (POSE.includes(k)) u.pose[k] = d[k];
-        else if (k === "boat" || k === "nest" || k === "deck" || k === "riders" || k === "lock") linked.push([u, k, d[k]]);
+        else if (k === "nest" || k === "deck" || k === "lock") linked.push([u, k, d[k]]);
         else u.v[k] = d[k];
       }
     }
     const find = id => id && this.units.has(id) ? this.units.get(id).v : null;
-    if (snap.carriers) this.carriers = snap.carriers; if (snap.boats) this.boats = snap.boats;
-    if (snap.back) [w.carrierBack, w.boatBack] = snap.back;
+    if (snap.carriers) this.carriers = snap.carriers;
+    if (snap.back) w.carrierBack = snap.back;
     w.carriers = (this.carriers || [null, null]).map(find);
-    w.boats = (this.boats || [{}, {}]).map(b => Object.fromEntries(Object.entries(b).map(([k, id]) => [k, find(id)])));
     for (const [u, k, a] of linked) u.link = { ...u.link, [k]: a };
     for (const u of this.units.values()) if (u.link) for (const k in u.link) {
       const a = u.link[k];
-      if (k === "riders") u.v.riders = a.map(find).filter(Boolean);
-      else if (k === "lock") { const target = a && find(a[0]); u.v.lock = target ? { target, time: a[1], ready: a[2] } : null; }
+      if (k === "lock") { const target = a && find(a[0]); u.v.lock = target ? { target, time: a[1], ready: a[2] } : null; }
       else u.v[k] = k === "nest" ? w.nests.find(n => n.id === a) || null : find(a);
     }
     for (const p of w.players) p.vehicle = null;
     for (const { v } of this.units.values()) if (w.players.includes(v.player)) v.player.vehicle = v;
-    w.vehicles = [...this.units.values()].map(u => u.v).filter(v => !v.boat);
+    w.vehicles = [...this.units.values()].map(u => u.v);
     // Shells
     for (const [id, kind, team, x, y, z, a, b, c, drop, boom, bomb] of snap.shells || []) this.shells.set(id, { t: snap.t, from: V(x, y, z), go: V(a, b, c), drop, s: { id, kind, team, x, y, z, v: V(a, b, c), big: !!boom, boom, bomb: !!bomb } });
     for (const id of snap.ended || []) this.shells.delete(id);

@@ -460,21 +460,6 @@ function battleshipModel(team, body) {
   });
   return { g, turrets };
 }
-// Landing boats: an open box with a ramp at the front, and the driver at the back
-function landingModel(team, body, type) {
-  const g = new T.Group(), ramp = new T.Group(), mark = M.teams[team], big = type === "lct", L = big ? 17 : 6.5, B = big ? 3.7 : 2.1, top = big ? 3 : 1.9, floor = CONFIG.landing[type].floor, end = big ? -11.5 : -2.6;
-  box(g, B * 2 - 0.2, 0.9, L * 2 - 1.4, 0, floor - 0.5, -0.5, body); box(g, B * 2 - 0.5, 0.06, L + -end - 0.4, 0, floor - 0.03, (L + end) / 2 - 0.2, big ? M.deck : M.wood);
-  for (const s of [-1, 1]) {
-    box(g, 0.22, top + 0.6, L * 2 - 0.4, s * (B - 0.11), top / 2 - 0.3, -0.2, body); box(g, 0.4, 0.14, L * 2 - 0.4, s * (B - 0.1), top, -0.2, M.track); box(g, 0.06, 0.55, big ? 5 : 2.2, s * (B + 0.02), top * 0.62, big ? 4 : 1.5, mark);
-    for (let z = end + 1; z < L - 1; z += big ? 2.6 : 1.5) box(g, 0.12, top - floor, 0.16, s * (B - 0.27), (top + floor) / 2, z, body);
-    tube(g, 0.09, 0.09, big ? 1.6 : 0.9, s * (B - 0.35), big ? 4 : 2.3, big ? -10 : -4.6, M.steel); box(g, big ? 1.1 : 0.7, 0.5, 0.1, s * (B - 0.4), big ? 3.9 : 2.15, big ? -9.6 : -4.4, M.steel); // small guns
-  }
-  box(g, B * 2 - 0.1, top + 0.5, 0.25, 0, top / 2 - 0.25, -L + 0.2, body); box(g, B * 2 - 0.4, 0.16, L + end, 0, top - 0.3, (end - L) / 2, big ? M.deck : body); box(g, B * 2 - 0.4, top - floor - 0.2, 0.16, 0, (top + floor) / 2, end, body);
-  if (big) { box(g, 4.4, 2.4, 3.6, 0, 3.9, -14.2, body); box(g, 4.5, 0.6, 3.7, 0, 4.6, -14.2, M.glass); box(g, 4.8, 0.2, 4, 0, 5.2, -14.2, body); tube(g, 0.07, 0.1, 5, 0, 7.6, -14.8, M.steel, "y"); box(g, 0.06, 0.8, 1.3, 0, 9.4, -15.5, mark); }
-  else { box(g, 1.7, 0.7, 1.6, 0.4, 1.9, -4.9, body); tube(g, 0.24, 0.27, 0.75, -0.9, 2.05, -3.5, M.tent, "y"); tube(g, 0.2, 0.22, 0.3, -0.9, 2.62, -3.5, M.steel, "y"); tube(g, 0.28, 0.28, 0.05, -0.9, 2.15, -3, M.steel); tube(g, 0.04, 0.05, 2.2, 1.5, 3, -6, M.steel, "y"); box(g, 0.05, 0.5, 0.8, 1.5, 3.8, -6.4, mark); } // the driver, wheel, and flag
-  ramp.position.set(0, floor - 0.1, L - 0.2); g.add(ramp); const tall = big ? 4 : 2.6; box(ramp, B * 2 - 0.5, tall, 0.16, 0, tall / 2, 0, body); for (let y = 0.4; y < tall; y += 0.5) box(ramp, B * 2 - 0.8, 0.08, 0.08, 0, y, -0.11, M.track);
-  return { g, ramp, turrets: [] };
-}
 function carrierModel(team, body) {
   const g = new T.Group(), mark = M.teams[team], top = Sim.DECK.top;
   const hull = [[-10, -76], [10, -76], [13, -50], [13, 35], [8, 60], [0, 78], [-8, 60], [-13, 35], [-13, -50]];
@@ -519,7 +504,7 @@ function soldierModel(team, body, type) {
   return { g, legs, arms, rifle, launcher, stride: 0 };
 }
 function makeModel(type, team, paint) {
-  const kind = (CONFIG.vehicles[type] || CONFIG.carrier).kind, body = paint ? paintMaterial(paint, type) : (kind === "tank" ? M.bodies : M.planes)[team], m = kind === "tank" ? tankModel(team, body, type) : kind === "soldier" ? soldierModel(team, body, type) : type === "carrier" ? carrierModel(team, body) : CONFIG.landing[type] ? landingModel(team, body, type) : type === "battleship" ? battleshipModel(team, body) : kind === "ship" ? shipModel(team, body) : planeModel(team, body, type);
+  const kind = (CONFIG.vehicles[type] || CONFIG.carrier).kind, body = paint ? paintMaterial(paint, type) : (kind === "tank" ? M.bodies : M.planes)[team], m = kind === "tank" ? tankModel(team, body, type) : kind === "soldier" ? soldierModel(team, body, type) : type === "carrier" ? carrierModel(team, body) : type === "battleship" ? battleshipModel(team, body) : kind === "ship" ? shipModel(team, body) : planeModel(team, body, type);
   m.key = paintKey(paint);
   if (paint) m.own = body; addFlags(m, type, body);
   if (paint && !body.userData.original) { fitPattern(m.g, body, { soldier: 1.6, ship: 14 }[kind] || 5); }
@@ -1055,7 +1040,7 @@ const basis = new T.Matrix4(), v3 = a => new T.Vector3(a.x, a.y, a.z);
 const nearCarrier = (w, v) => { const c = w.carriers[v.team]; return !!c && v.speed < 66 && v.y < 70 && Math.hypot(c.x - v.x, c.z - v.z) < 420; };
 function syncVehicles(w, dt, hideId, myId) {
   const seen = new Set();
-  for (const v of [...w.vehicles, ...Sim.riders(w)]) {
+  for (const v of w.vehicles) {
     seen.add(v.id);
     let m = models.get(v.id);
     const paint = v.player.paint && v.player.paint[v.type];
@@ -1078,11 +1063,10 @@ function syncVehicles(w, dt, hideId, myId) {
       continue;
     }
     if (v.kind === "ship") {
-      const bob = Math.sin(performance.now() / 1300 + v.id); const calm = v.spec.landing ? 0.5 : 30 / v.spec.long, L = v.spec.long, B = v.spec.beam; m.big = !!v.spec.flak;
+      const bob = Math.sin(performance.now() / 1300 + v.id); const calm = 30 / v.spec.long, L = v.spec.long, B = v.spec.beam; m.big = !!v.spec.flak;
       m.g.position.y += bob * 0.18 * calm; m.g.rotateX(bob * 0.006 * calm); m.g.rotateZ(Math.sin(performance.now() / 1700 + v.id) * 0.012 * calm);
-      if (m.ramp) m.ramp.rotation.x = 0.12 + v.ramp * 1.62;
       m.turrets.forEach((t, n) => { t.kick *= Math.exp(-4 * dt); t.t.rotation.y = v.turrets[n]; t.guns.rotation.x = -v.up; t.guns.position.z = (t.rest || 1.4) - t.kick; });
-      const side = v.spec.landing ? 1.5 : 0.75; if (Math.abs(v.speed) > 2 && Math.random() < dt * 22) for (const [s, z] of [[rnd(B * 0.6), v.spec.landing ? -L - 1.5 : -L], [-B * side - Math.random(), L * 0.6], [B * side + Math.random(), L * 0.6]]) puff(v.x + v.X.x * s + v.Z.x * z, v.y + 0.2, v.z + v.X.z * s + v.Z.z * z, 0xe6eef0, 0.9, 1.8, 0.2, v.X.x * s * 0.5, 0, v.X.z * s * 0.5);
+      const side = 0.75; if (Math.abs(v.speed) > 2 && Math.random() < dt * 22) for (const [s, z] of [[rnd(B * 0.6), -L], [-B * side - Math.random(), L * 0.6], [B * side + Math.random(), L * 0.6]]) puff(v.x + v.X.x * s + v.Z.x * z, v.y + 0.2, v.z + v.X.z * s + v.Z.z * z, 0xe6eef0, 0.9, 1.8, 0.2, v.X.x * s * 0.5, 0, v.X.z * s * 0.5);
       if (v.parts.hull < 50 && Math.random() < dt * (v.parts.hull < 25 ? 14 : 6)) puff(v.x + rnd(2) - v.Z.x * L * 0.14, v.y + L * 0.3, v.z + rnd(2) - v.Z.z * L * 0.14, Math.random() < 0.25 ? 0xff8a34 : 0x3b3a38, 1.8, 3, 5);
       continue;
     }

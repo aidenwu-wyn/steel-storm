@@ -51,7 +51,7 @@ You and the attacking bots always come back after 5 seconds.
 - **Where the attackers start:** all their tanks and soldiers start from one place: the beach on maps with a sea (the quay in Incheon), or the edge of the map on the others. When they capture a point, that point becomes their new starting place.
 - **Where the defenders start:** at the next point behind the one being fought over. For point C, it is their last base behind it.
 - There are no separate camps on these maps. The starting place is where tanks and soldiers can change vehicle, and it has a ring in the team's color.
-- **Ships:** only the attackers have ships, a carrier, and landing boats. Attacking bots use the boats only for point A.
+- **Ships:** only the attackers have ships and a carrier.
 - The attackers always come from the same side of the map and use the airfield there, whichever team they are.
 - **On screen:** the clock takes the place of the defenders' tickets, with a line underneath that says what to do. Points that are not in play are faded.
 
@@ -115,9 +115,7 @@ Harder targets give more points when you destroy them. Points only count for you
 |---|---|
 | Soldier | 40 |
 | Tank, anti-tank vehicle, or jet | 100 to 175 |
-| Higgins boat | 200, plus everyone inside |
 | Bomber | 250 to 325 |
-| Tank landing boat | 300, plus the tanks inside |
 | Destroyer | 400 |
 | Battleship | 800 |
 | Aircraft carrier | 1500 |
@@ -136,7 +134,7 @@ Your own four numbers are big at the top. Below are all 20 fighters on each team
 | Assists | You damaged an enemy, and a teammate destroyed it within 60 seconds. Hits stop counting once the enemy is fully repaired or healed |
 | Damage | How much harm you did. Destroying a healthy target is worth its points before the price bonus (soldier 40, tank or jet 100, bomber 250, carrier 1500), and partial damage counts for part of that |
 
-The one who gets the kill also gets the damage that was left. Hits that bounce, and hits on buildings, pillboxes, and guns, don't count as damage. Carriers and landing boats sail by themselves, so they are not on the list.
+The one who gets the kill also gets the damage that was left. Hits that bounce, and hits on buildings, pillboxes, and guns, don't count as damage. Carriers sail by themselves, so they are not on the list.
 
 ## Play together
 Two people on the same Wi-Fi, each on their own computer, with bots filling both teams.
@@ -396,14 +394,6 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 - Out of 100 hull, other weapons do this to a Destroyer: a plane missile 15, a tank shell 5, and a rocket 4. Bullets do almost nothing. The hull repairs when stopped at the harbor.
 - Leaving a ship away from the harbor is free.
 - Bot ships patrol their half of the sea (more of it on attack and defend maps), fight enemy ships, and shell enemies near the coast, but not at their camps. Destroyers sail in front, and Battleships behind them.
-
-**Landing boats (maps with a sea):** each team (only the attackers on attack and defend maps) has a Higgins boat for 7 soldiers and a Tank landing boat for 3 tanks. They sail by themselves.
-- The Infantry, Tanks, and Anti-tank pages have a "Start" choice: a camp (or base) or the landing boat. It remembers your choice. The button shows how many are in, or how long until the boat is back. Without a boat you start at the camp or base.
-- The boat waits off your end of the coast. It leaves when it is full, 10 seconds after you get in, or 22 seconds after the first bot gets in. Until then you can still press Esc and change.
-- It lands 40 to 150 m from the middle of the beach (40 to 55 m on Midway), picking a way without obstacles, drops its ramp, lets everyone out, and goes back for more.
-- You can look around inside but not shoot, and nobody inside can be hit. If the boat sinks, everyone in it is lost.
-- About 5 Destroyer shells sink a Higgins boat, and about 8 sink a Tank landing boat. Bullets do almost nothing. A Higgins boat costs 5 tickets and is replaced after 45 seconds, and a Tank landing boat costs 10 and takes 60. Everyone lost inside costs their usual tickets too.
-- Bots use the boats about half the time while one is waiting, and leave one seat free for you.
 
 **Aircraft carriers (maps with a sea):** one for each team (only the attackers on attack and defend maps), at the back of its side of the sea. They sail by themselves, slowly forward and back, so the deck always points at the battle.
 - The Planes page has a "Take off from" choice: the airfield runway or the aircraft carrier. It remembers your choice. Planes start facing the front of the deck, ready to launch. About half of the bot planes start on the carrier.

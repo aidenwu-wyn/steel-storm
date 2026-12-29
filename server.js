@@ -86,7 +86,7 @@ function bot(seat, on) { const p = seat.player; p.bot = on; p.brain = {}; p.next
 function hear(seat, m) {
   const p = battle && seat.inBattle ? seat.player : null, w = battle && battle.world;
   if (m.type === "input") { if (p) { seat.input = Net.cleanInput(m.i); for (const k of Net.KEYS) if (seat.input[k]) seat.pressed[k] = true; } }
-  else if (m.type === "deploy") { if (!p) return; const from = ["airfield", "carrier", "boat"].includes(m.from) ? m.from : "airfield", ok = typeof m.vehicle === "string" && Object.hasOwn(CFG.vehicles, m.vehicle), r = ok ? Sim.deploy(w, p, m.vehicle, from) : { ok: false, reason: "Unknown vehicle" }; if (r.ok) { seat.input = null; seat.pressed = {}; } seat.line.send({ type: "deployed", ok: r.ok, reason: r.reason, id: p.vehicle ? p.vehicle.id : 0 }); }
+  else if (m.type === "deploy") { if (!p) return; const from = ["airfield", "carrier"].includes(m.from) ? m.from : "airfield", ok = typeof m.vehicle === "string" && Object.hasOwn(CFG.vehicles, m.vehicle), r = ok ? Sim.deploy(w, p, m.vehicle, from) : { ok: false, reason: "Unknown vehicle" }; if (r.ok) { seat.input = null; seat.pressed = {}; } seat.line.send({ type: "deployed", ok: r.ok, reason: r.reason, id: p.vehicle ? p.vehicle.id : 0 }); }
   else if (m.type === "abandon") { if (p) Sim.abandon(w, p); }
   else if (m.type === "paint") { seat.paint = cleanPaint(m.paint); if (battle && seat.player) for (const o of seats) if (o && o !== seat && o.line && o.inBattle) o.line.send({ type: "paint", id: seat.player.id, paint: seat.paint }); }
   else if (m.type === "name") { seat.name = cleanName(m.name, seats.indexOf(seat)); lobby(); }
