@@ -50,20 +50,20 @@
   #menu .filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; }
   #menu .pick { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 60%; gap: 14px; }
   .screen .vehicles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; gap: 10px; align-content: start; margin: 0; padding: 0 6px 12px 0; overflow-y: auto; scrollbar-color: #7d2127 #120d0e; }
-  .screen .vehicles .card { position: relative; padding: 0; font-size: 18px; line-height: 1.2; overflow: hidden; }
+  .screen .vehicles .card { display: flex; flex-direction: column; position: relative; padding: 0; font-size: 18px; line-height: 1.2; overflow: hidden; }
   .screen .vehicles .card[hidden] { display: none; } .screen .vehicles .card:focus-visible { outline-offset: -3px; }
   .screen .vehicles .card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #2b2425; }
   .screen .vehicles .card .name { display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-weight: 700; } .screen .vehicles .card .flag { width: 24px; height: 16px; }
   .screen .vehicles .card .price { position: absolute; top: 6px; right: 6px; margin: 0; padding: 3px 9px 3px 6px; border-radius: 4px; background: rgba(10, 5, 6, .85); font-size: 16px; } .screen .vehicles .card .coin { width: 14px; height: 14px; margin-right: 5px; border-width: 2px; vertical-align: -2px; }
   .screen .vehicles .card.locked img { filter: grayscale(.7) brightness(.5); } .screen .vehicles .card.locked .name { color: #a89b9b; }
   #detail { display: flex; flex-direction: column; margin-bottom: 12px; background: #191314; border-radius: 5px; overflow-y: auto; scrollbar-color: #7d2127 #120d0e; }
-  #stage { position: relative; flex: 1 1 210px; min-height: 130px; background: #6b6061; overflow: hidden; cursor: grab; touch-action: none; } #stage:active { cursor: grabbing; } #stage span { position: absolute; left: 12px; bottom: 8px; font-size: 16px; opacity: .8; pointer-events: none; }
-  #stage img, #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; } #stage img { object-fit: cover; } #stage canvas { visibility: hidden; } #stage.ready canvas { visibility: visible; } #stage.ready img { visibility: hidden; }
+  .stage { position: relative; flex: 1 1 210px; min-height: 130px; background: #6b6061; overflow: hidden; cursor: grab; touch-action: none; } .stage:active { cursor: grabbing; } .stage span { position: absolute; left: 12px; bottom: 8px; font-size: 16px; opacity: .8; pointer-events: none; }
+  .stage img, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .stage img { object-fit: cover; } .stage canvas { visibility: hidden; } .stage.ready canvas { visibility: visible; } .stage.ready img { visibility: hidden; }
   #facts { flex: none; padding: 12px 18px 14px; font-size: 17px; line-height: 1.3; } #facts h2 { font-size: 30px; line-height: 1.1; margin: 0; } #facts h2 .flag { margin-right: 10px; } #facts .role { color: #b5a5a5; font-size: 18px; font-weight: 400; margin-left: 12px; }
   #facts .bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px 20px; margin-top: 10px; } #facts .bars div { display: flex; flex-wrap: wrap; justify-content: space-between; } #facts .bars span { color: #b5a5a5; }
   #facts .bars i { flex: 0 0 100%; height: 6px; margin-top: 3px; border-radius: 3px; background: #3a2c2e; overflow: hidden; } #facts .bars i::before { content: ""; display: block; width: var(--full); height: 100%; background: #d01822; }
   #facts .more { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 9px; } #facts .more span { color: #b5a5a5; } #facts .power { margin-top: 9px; } #facts .power b { color: #ffc861; } #facts .ups { color: #ffc861; margin-top: 7px; } #facts .ups:empty { display: none; }
-  @media (max-width: 860px), (max-height: 600px) { #menu .box { height: auto; } #menu .head { flex-wrap: wrap; } #menu .head p { order: 1; flex: 0 0 100%; } #menu .head .purse { margin-left: auto; } #menu .pick { flex: none; grid-template-columns: 1fr; } #detail { order: -1; } #stage { flex: none; height: 45vh; touch-action: pan-y; } #facts .bars { grid-template-columns: 1fr 1fr; } .screen .vehicles { overflow: visible; padding-right: 0; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); } #kinds { flex-wrap: wrap; } }
+  @media (max-width: 860px), (max-height: 600px) { #menu .box { height: auto; } #menu .head { flex-wrap: wrap; } #menu .head p { order: 1; flex: 0 0 100%; } #menu .head .purse { margin-left: auto; } #menu .pick { flex: none; grid-template-columns: 1fr; } #detail { order: -1; } .stage { flex: none; height: 45vh; touch-action: pan-y; } #facts .bars { grid-template-columns: 1fr 1fr; } .screen .vehicles { overflow: visible; padding-right: 0; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); } #kinds { flex-wrap: wrap; } }
   .tabs { display: flex; gap: 10px; margin-bottom: 14px; }
   .tabs button[hidden] { display: none; }
   .tabs button { flex: 1; background: #2a2021; font-size: 24px; font-weight: 700; padding: 12px; border: 3px solid transparent; }
@@ -73,17 +73,16 @@
   #maps .box { width: min(1200px, 100%); } #maps .cards { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
   #maps .card { padding: 12px; display: flex; flex-direction: column; } #maps .card h2 { font-size: 24px; margin: 8px 0 2px; }
   #maps canvas { position: static; width: 100%; height: 130px; object-fit: cover; border-radius: 4px; }
-  .paint { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-bottom: 22px; }
-  /* The paint shop: paint the vehicle on the left, and pick one from the grid on the right */
-  #paint { background: rgba(10, 5, 6, .95); padding: 14px 24px 0; } #paint .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-bottom: 8px; } #paint h1 { font-size: 34px; margin: 0; } #paintNote { margin: 0; }
-  #paint .box { width: min(1700px, 100%); height: 100%; display: flex; flex-direction: column; } #paint .box > * { flex: none; }
-  #paint .paint { flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1fr) 40%; gap: 16px; margin: 0; } #paint .box > .row { padding: 12px 0 16px; }
-  #paintLeft, #paintPick { display: flex; flex-direction: column; min-width: 0; min-height: 0; } #paintLeft > *, #paintPick > * { flex: none; } #paintLeft #closeUp, #paintPick #paintVehicle { flex: 1 1 0; min-height: 0; }
-  #paintPick .nations { flex-wrap: nowrap; gap: 6px; } #paintPick .nations button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px 0; }
+  /* The paint shop and the upgrades: work on the vehicle on the left, and pick one from the grid on the right */
+  .shop { background: rgba(10, 5, 6, .95); padding: 14px 24px 0; } .shop .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-bottom: 8px; } .shop h1 { font-size: 34px; margin: 0; } .shop .head p { margin: 0; }
+  .shop .box { width: min(1700px, 100%); height: 100%; display: flex; flex-direction: column; } .shop .box > * { flex: none; }
+  .shop .halves { flex: 1 1 0; display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 40%; gap: 16px; margin: 0; } .shop .box > .row { padding: 12px 0 16px; }
+  .shopLeft, .shopPick { display: flex; flex-direction: column; min-width: 0; min-height: 0; } .shopLeft > *, .shopPick > * { flex: none; } .shopLeft > :first-child, .shopPick .vehicles { flex: 1 1 0; min-height: 0; }
+  .shopPick .nations { flex-wrap: nowrap; gap: 6px; } .shopPick .nations button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px 0; }
   #paintTools > div { display: flex; align-items: center; gap: 10px; margin-top: 8px; } #paint h2 { flex: none; width: 104px; font-size: 18px; margin: 0; } #paintTools .swatches { gap: 5px; } #paintTools .swatch, #paintTools .swatches input { width: 27px; height: 27px; } #paintTools .swatches input { width: 40px; } #paintTools .choices button { padding: 6px 14px; }
-  @media (max-width: 860px), (max-height: 600px) { #paint .box { height: auto; } #paint .paint { flex: none; grid-template-columns: 1fr; } #paintLeft #closeUp { flex: none; height: 45vh; } #paintPick #paintVehicle { flex: none; overflow: visible; } #paint .box > .row { position: sticky; bottom: 0; background: #0d090a; } }
+  @media (max-width: 860px), (max-height: 600px) { .shop .box { height: auto; } .shop .halves { flex: none; grid-template-columns: 1fr; } .shopLeft > :first-child { flex: none; height: 45vh; } .shopPick .vehicles { flex: none; overflow: visible; } .shop .box > .row { position: sticky; bottom: 0; background: #0d090a; } }
   #closeUp { position: relative; } #closeUp .choices { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; align-items: center; pointer-events: none; } #closeUp button { pointer-events: auto; } #closeUp span { color: #f3f1e7; } #closeUp button:disabled { opacity: 0.45; }
-  .paint canvas { position: static; display: block; width: 100%; height: 100%; background: radial-gradient(circle at 50% 45%, #857b7c, #2a2223 95%); border-radius: 5px; cursor: grab; touch-action: none; }
+  #preview { position: static; display: block; width: 100%; height: 100%; background: radial-gradient(circle at 50% 45%, #857b7c, #2a2223 95%); border-radius: 5px; cursor: grab; touch-action: none; }
   .swatches, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .swatch, .swatches input { width: 36px; height: 36px; padding: 0; border: 2px solid rgba(255, 255, 255, .35); border-radius: 5px; }
   .swatches input { width: 60px; background: none; cursor: pointer; }
@@ -101,14 +100,15 @@
   .card.locked { background: #100c0d; } .card.locked:hover { background: #1f1516; }
   #unlockAsk { font-size: 20px; } #endCoins b { font-size: 26px; color: #ffd98a; margin-right: 8px; }
   /* Upgrades */
-  #upgrade .box { width: min(1080px, 100%); } #upgrade h1 { font-size: 44px; } #upgrade .purse { float: right; margin-top: 8px; } #upgradeName { font-size: 30px; margin: 20px 0 8px; }
-  #paintKinds { margin: 4px 0 10px; } #paintKinds button { font-size: 20px; padding: 7px; }
-  @media (max-width: 760px) { #paintKinds { flex-wrap: wrap; } }
-  #upgradeVehicle button * { pointer-events: none; } #upgradeVehicle b { color: #ffc861; margin-left: 5px; }
-  .stat { display: grid; grid-template-columns: 1fr auto 74px 116px; align-items: center; gap: 8px 20px; padding: 12px 16px; margin-bottom: 8px; background: #191314; border-radius: 5px; font-size: 17px; }
-  .stat h2 { font-size: 23px; margin: 0; } .stat .plus { color: #b9f07c; font-size: 21px; text-align: right; } .stat .go { padding: 11px 12px; } .stat .go:disabled { background: #2a2021; opacity: 0.6; cursor: default; }
-  .pips { display: flex; gap: 5px; } .pips i { width: 34px; height: 15px; background: #3a2c2e; border-radius: 2px; } .pips i.on { background: #ffc861; }
-  @media (max-width: 760px) { .stat { grid-template-columns: 1fr auto; } .stat .plus { text-align: left; } }
+  #upgrade .head { flex-wrap: nowrap; } #upgradeNote { flex: 1; line-height: 1.25; } #upgrade .purse { white-space: nowrap; } #upgradeStage { border-radius: 5px; } #upgradeName { position: absolute; left: 14px; top: 10px; margin: 0; font-size: 28px; pointer-events: none; text-shadow: 0 1px 4px #000a; } #upgradeName .flag { margin-right: 10px; }
+  @media (max-width: 860px) { #upgrade .head { flex-wrap: wrap; } #upgradeNote { order: 1; flex: 0 0 100%; margin-top: 6px; } #upgrade .purse { margin-left: auto; } }
+  .shop .tabs { margin: 4px 0 10px; } .shop .tabs button { font-size: 20px; padding: 7px; }
+  @media (max-width: 760px) { .shop .tabs { flex-wrap: wrap; } }
+  .screen .vehicles .card .level { position: absolute; top: 6px; right: 6px; padding: 3px 9px; border-radius: 4px; background: rgba(10, 5, 6, .85); font-size: 16px; font-weight: 700; color: #ffc861; } .card .level:empty { display: none; }
+  .stat { display: grid; grid-template-columns: 76px 1fr auto 50px 88px; align-items: center; gap: 4px 14px; padding: 6px 8px 6px 14px; margin-top: 6px; background: #191314; border-radius: 5px; font-size: 16px; line-height: 1.2; color: #b5a5a5; }
+  .stat h2 { font-size: 20px; margin: 0; color: #f3f1e7; } .stat .plus { color: #b9f07c; font-size: 19px; text-align: right; } .stat .go { color: #fff; padding: 9px 10px; font-size: 19px; } .stat .go:disabled { background: #2a2021; opacity: 0.6; cursor: default; }
+  .pips { display: flex; gap: 5px; } .pips i { width: 22px; height: 13px; background: #3a2c2e; border-radius: 2px; } .pips i.on { background: #ffc861; }
+  @media (max-width: 760px) { .stat { grid-template-columns: auto 1fr 88px; } .stat div:not(.pips) { grid-area: 2 / 1 / 3 / 3; } .stat .plus { text-align: left; } .stat .go { grid-area: 1 / 3 / 3 / 4; } }
   /* Play together */
   #together [hidden] { display: none; }
   #together .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
@@ -283,24 +283,29 @@
   <div class="choices" id="startBoat" hidden><span>Start</span><button data-boat="no">At a camp</button><button data-boat="yes">Landing boat</button></div>
   <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div></div>
   <div class="pick"><div class="cards vehicles" id="cards"></div>
-    <div id="detail"><div id="stage"><img id="stagePicture" alt=""><canvas id="stageView"></canvas><span>Drag to turn, scroll to zoom</span></div><div id="facts"></div></div></div>
+    <div id="detail"><div class="stage" id="stage"><img id="stagePicture" alt=""><canvas id="stageView"></canvas><span>Drag to turn, scroll to zoom</span></div><div id="facts"></div></div></div>
   <div class="row"><span id="unlockAsk" hidden></span><button class="plain" id="unlockNo" hidden>Not now</button><button class="go" id="unlockYes" hidden>Yes, unlock it</button><button class="go" id="deploy">Deploy</button><button class="plain" id="upgradeMenu">Upgrade</button><button class="plain" id="paintMenu">Customize</button><button class="plain" id="back">Back</button><button class="plain openStats">Stats</button><button class="plain quit">Main menu</button></div>
 </div></div>
-<div class="screen" id="upgrade" hidden><div class="box">
-  <div class="purse"></div>
-  <h1>Upgrades</h1>
-  <p id="upgradeNote"></p>
+<div class="screen shop" id="upgrade" hidden><div class="box">
+  <div class="head"><h1>Upgrades</h1><p id="upgradeNote"></p><div class="purse"></div></div>
   <div class="tabs" id="upgradeKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
-  <div class="choices" id="upgradeVehicle"></div>
-  <h2 id="upgradeName"></h2>
-  <div id="upgradeStats"></div>
+  <div class="halves">
+    <div class="shopLeft">
+      <div class="stage" id="upgradeStage"><img id="upgradePicture" alt=""><canvas id="upgradeView"></canvas><h2 id="upgradeName"></h2><span>Drag to turn, scroll to zoom</span></div>
+      <div id="upgradeStats"></div>
+    </div>
+    <div class="shopPick">
+      <div class="choices nations" id="upgradeNations"></div>
+      <div class="cards vehicles" id="upgradeVehicle"></div>
+    </div>
+  </div>
   <div class="row"><button class="go" id="upgradeDone">Done</button></div>
 </div></div>
-<div class="screen" id="paint" hidden><div class="box">
+<div class="screen shop" id="paint" hidden><div class="box">
   <div class="head"><h1>Paint shop</h1><p id="paintNote"></p></div>
   <div class="tabs" id="paintKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
-  <div class="paint">
-    <div id="paintLeft">
+  <div class="halves">
+    <div class="shopLeft">
       <div id="closeUp"><canvas id="preview"></canvas>
         <div class="choices"><button id="zoomOut" aria-label="Zoom out">−</button><button id="zoomIn" aria-label="Zoom in">+</button><button id="spin">Stop turning</button><span>Drag to turn, scroll to zoom</span></div></div>
       <div id="paintTools">
@@ -309,7 +314,7 @@
         <div id="secondRow"><h2>Pattern color</h2><div class="swatches" id="paintSecond"></div></div>
       </div>
     </div>
-    <div id="paintPick">
+    <div class="shopPick">
       <div class="choices nations" id="paintNations"></div>
       <div class="cards vehicles" id="paintVehicle"></div>
     </div>
@@ -372,7 +377,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=95"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=96"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {

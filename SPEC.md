@@ -261,8 +261,9 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 | Damage | Shells get through more armor and hit more inside, stronger machine gun | Stronger bullets, and missiles hurt ships more | Bigger bomb blasts, stronger automatic guns | Stronger bullets, rockets get through more armor and have bigger blasts | Stronger shells with bigger blasts |
 | Reload | Cannon and machine gun | Guns, and the wait between missiles | Automatic guns, and the wait between bombs | Shots, reloading, and rockets | Big guns |
 
+- The page looks like the paint shop: the vehicle in 3D with its 4 stats under it, and flags and a grid of picture cards on the right. It only shows vehicles you own, and each card shows how many levels you bought, like 7/20.
 - Buy them with "Upgrade vehicles" on the first screen, or "Upgrade" in the vehicle menu. Upgrades bought during a battle work from the next time you deploy.
-- They belong to one vehicle, last forever, and are saved in the browser. Vehicle cards show how many you have. Locked vehicles must be unlocked first.
+- They belong to one vehicle, last forever, and are saved in the browser. The vehicle menu shows how many the picked vehicle has. Locked vehicles must be unlocked first.
 - Only you have upgrades. Bots never do.
 - The prices and strength are `upgrades` in `js/config.js`.
 

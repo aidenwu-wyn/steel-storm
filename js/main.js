@@ -114,24 +114,32 @@ const UPGRADE_TEXT = {
   submarine: { speed: ["Speed", "Sails faster, on the surface and underwater"], armor: ["Armor", "The hull takes less damage"], damage: ["Damage", "Torpedoes hit harder"], reload: ["Reload", "Torpedoes load faster"] },
   ship: { speed: ["Speed", "Sails and speeds up faster"], armor: ["Armor", "The hull takes less damage"], damage: ["Damage", "Shells hit harder, with bigger blasts"], reload: ["Reload", "Big guns fire more often"] },
 };
-let upgrading = "sherman", upgradeKind = "tank", upgradeFrom = "title";
+let upgrading = "sherman", upgradeFrom = "title"; const upgradePick = {}; // the last one you looked at on each page
+const owned = kind => onPage(kind).filter(id => !isLocked(id));
+function pickUpgrade(kind, id) { // stay with the nation you picked, if you own something from it on this page
+  const all = owned(kind), mine = all.filter(i => CONFIG.vehicles[i].nation === nation), list = mine.length ? mine : all;
+  upgrading = list.includes(id) ? id : list[0]; drawUpgrades(); showCard($("upgradeVehicle"), upgrading);
+}
 function drawUpgrades() {
-  const page = onPage(upgradeKind).filter(id => !isLocked(id)); if (!page.includes(upgrading)) upgrading = page.includes(lastPick[upgradeKind]) ? lastPick[upgradeKind] : page[0];
-  for (const b of $("upgradeKinds").children) { b.hidden = !onPage(b.dataset.kind).some(id => !isLocked(id)); b.setAttribute("aria-pressed", b.dataset.kind === upgradeKind); }
-  $("upgradeVehicle").innerHTML = page.map(id => `<button data-value="${id}" aria-pressed="${id === upgrading}">${CONFIG.vehicles[id].name}${levelsOf(id) ? ` <b>${levelsOf(id)}</b>` : ""}</button>`).join("");
+  if (isLocked(upgrading)) upgrading = owned(kindOf(upgrading))[0] || "sherman"; // you signed in or out, and this one isn't yours now
+  View.requestModel(upgrading, "high");
+  const kind = kindOf(upgrading); upgradePick[kind] = upgrading;
+  for (const b of $("upgradeKinds").children) { b.hidden = !owned(b.dataset.kind).length; b.setAttribute("aria-pressed", b.dataset.kind === kind); }
+  filterCards("upgradeNations", "upgradeVehicle", owned(kind), upgrading);
+  for (const c of $("upgradeVehicle").children) { const n = levelsOf(c.dataset.id), e = c.querySelector(".level"); e.textContent = n ? `${n}/${Sim.UPGRADES.length * MOST}` : ""; e.title = `${n} upgrades bought`; }
   const v = CONFIG.vehicles[upgrading], words = UPGRADE_TEXT[v.bombs ? "bomber" : v.sub ? "submarine" : v.kind], percent = n => Math.round(n * CONFIG.upgrades.step * 100);
-  $("upgradeName").textContent = v.name;
+  $("upgradeName").innerHTML = flag(v.nation) + v.name; $("upgradePicture").src = pictureOf(upgrading);
   $("upgradeStats").innerHTML = Sim.UPGRADES.map(u => {
     const n = Sim.upgradeLevel(upgrades[upgrading], u), cost = upgradeCost(upgrading, u), short = cost - purse.coins, [name, about] = words[u];
-    return `<div class="stat"><div><h2>${name}</h2>${about}</div><div class="pips" role="img" aria-label="Level ${n} of ${MOST}">${Array.from({ length: MOST }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</div><b class="plus">${n ? `+${percent(n)}%` : ""}</b>` +
+    return `<div class="stat"><h2>${name}</h2><div>${about}</div><div class="pips" role="img" aria-label="Level ${n} of ${MOST}">${Array.from({ length: MOST }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</div><b class="plus">${n ? `+${percent(n)}%` : ""}</b>` +
       `<button class="go" data-stat="${u}" ${cost === undefined || short > 0 ? "disabled" : ""} aria-label="${name}: ${cost === undefined ? "all levels bought" : `level ${n + 1} for ${cost} coins`}">${cost === undefined ? "Max" : `<i class="coin"></i>${cost}`}</button></div>`;
   }).join("");
 }
 const UPGRADE_NOTE = "Each level makes a stat 5% better, up to 5 levels. Upgrades last forever, and bots don't get any.".replace("5%", `${Math.round(CONFIG.upgrades.step * 100)}%`).replace("5 levels", `${MOST} levels`);
 function openUpgrades(from) {
   loadCoins(); loadUpgrades(); drawCoins(); upgradeFrom = from;
-  if (from === "menu") { upgradeKind = kindOf(choice); if (!isLocked(choice)) upgrading = choice; }
-  $("upgradeNote").textContent = UPGRADE_NOTE + (from === "menu" ? " They start working the next time you deploy. The battle keeps going!" : ""); drawUpgrades(); show("upgrade");
+  if (from === "menu") upgrading = isLocked(choice) ? owned(kindOf(choice))[0] || upgrading : choice;
+  $("upgradeNote").textContent = UPGRADE_NOTE + (from === "menu" ? " They start working the next time you deploy. The battle keeps going!" : ""); drawUpgrades(); show("upgrade"); showCard($("upgradeVehicle"), upgrading);
 }
 function unlock(id) {
   loadCoins(); const ok = isLocked(id) && purse.coins >= priceOf(id);
@@ -154,6 +162,7 @@ const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf
 const pictureOf = id => `pictures/${id}.webp?v=1`; // raise this when the pictures change
 const cardOf = id => `<button class="card" data-id="${id}"><img src="${pictureOf(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(CONFIG.vehicles[id].nation)}${CONFIG.vehicles[id].name}</span><span class="price" hidden></span></button>`;
 $("cards").innerHTML = $("paintVehicle").innerHTML = byPrice.map(cardOf).join("");
+$("upgradeVehicle").innerHTML = byPrice.map(cardOf).join("").replaceAll('<span class="price" hidden></span>', '<span class="level"></span>');
 // The bars for the vehicle you picked. Every vehicle on a page has the same ones, and the best on that page fills the bar.
 // Each line: name, the number to compare, what to write, and which of its "stats" in config.js the bar already tells you.
 const kmh = v => (v.stats.Speed || `${Math.round(v.speed * 3.6)} km/h`).replace("Sprints at ", ""), count = s => parseInt(s) || 0;
@@ -242,7 +251,7 @@ const kindOf = id => CONFIG.vehicles[id].page || CONFIG.vehicles[id].kind, lastP
 for (const id in CONFIG.vehicles) { const k = kindOf(id); if (!lastPick[k] || (isLocked(lastPick[k]) && !isLocked(id))) lastPick[k] = id; } // start on one you own
 // Nation buttons: show one nation's vehicles, or all of them. If that nation has nothing on this page, the page shows everything.
 let nation = "all";
-$("nations").innerHTML = $("paintNations").innerHTML = `<button data-nation="all">All</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}" title="${name}">${flag(n)}</button>`).join("");
+$("nations").innerHTML = $("paintNations").innerHTML = $("upgradeNations").innerHTML = `<button data-nation="all">All</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}" title="${name}">${flag(n)}</button>`).join("");
 const onPage = kind => byPrice.filter(id => kindOf(id) === kind);
 $("nations").onclick = e => {
   if (!e.target.dataset.nation) return; nation = e.target.dataset.nation;
@@ -250,6 +259,12 @@ $("nations").onclick = e => {
 };
 const usable = id => world ? Sim.canUse(world, me.team, id) : CONFIG.vehicles[id].kind !== "ship"; // can my team use this on this map?
 const sails = () => Sim.hasSea() && (!world || Sim.hasShips(world, me.team)); // does my team have a carrier and landing boats?
+function filterCards(flags, cards, page, id) { // show the cards on this page for the nation you picked, and the flags that have something here
+  const from = i => CONFIG.vehicles[i].nation, has = n => page.some(i => from(i) === n), only = from(id) === nation && has(nation) ? nation : "all";
+  $(flags).hidden = !Object.keys(CONFIG.nations).some(has);
+  for (const b of $(flags).children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
+  for (const c of $(cards).children) { c.hidden = !page.includes(c.dataset.id) || (only !== "all" && from(c.dataset.id) !== only); c.setAttribute("aria-pressed", c.dataset.id === id); }
+}
 function showCard(list, id) { // scroll the list, not the page, until the card shows
   const a = list.querySelector(`[data-id="${id}"]`).getBoundingClientRect(), z = list.getBoundingClientRect();
   if (a.top < z.top) list.scrollTop += a.top - z.top; else if (a.bottom > z.bottom) list.scrollTop += a.bottom - z.bottom + 10;
@@ -259,10 +274,7 @@ function pickCard(id) {
   if (!usable(id)) { const k = kindOf(id), list = onPage(k).filter(usable); id = list[0] || [lastPick.tank, lastPick.ship, lastPick.soldier].find(usable) || byPrice.find(usable) || id; }
   View.requestModel(id, "high");
   askUnlock = false; choice = id; const kind = kindOf(id); lastPick[kind] = id;
-  const page = onPage(kind).filter(usable), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = has(nation) && CONFIG.vehicles[id].nation === nation ? nation : "all";
-  $("nations").hidden = !Object.keys(CONFIG.nations).some(has);
-  for (const b of $("nations").children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
-  for (const c of $("cards").children) { c.hidden = kindOf(c.dataset.id) !== kind || !usable(c.dataset.id) || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === id); }
+  filterCards("nations", "cards", onPage(kind).filter(usable), id);
   for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
   drawFacts(id);
   showCard($("cards"), id);
@@ -344,10 +356,7 @@ function drawPaintShop() {
   const p = paints[painting];
   const kind = kindOf(painting); paintPick[kind] = painting;
   for (const b of $("paintKinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
-  const page = onPage(kind), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = CONFIG.vehicles[painting].nation === nation ? nation : "all";
-  $("paintNations").hidden = !Object.keys(CONFIG.nations).some(has);
-  for (const b of $("paintNations").children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
-  for (const c of $("paintVehicle").children) { c.hidden = !page.includes(c.dataset.id) || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === painting); }
+  filterCards("paintNations", "paintVehicle", onPage(kind), painting);
   $("paintPattern").innerHTML = choices(Object.entries(patternsFor(painting)), p.pattern);
   $("paintBody").innerHTML = swatches(p.body, "Main color"); $("paintSecond").innerHTML = swatches(p.second, "Pattern color");
   $("secondRow").style.visibility = p.pattern === "plain" || p.pattern === "original" ? "hidden" : "visible"; $("mainRow").style.visibility = p.pattern === "original" ? "hidden" : "visible";
@@ -366,8 +375,9 @@ function openPaintShop(from) {
   $("paintNote").textContent = from === "menu" ? "The battle keeps going while you paint." : "Your designs are saved for next time."; drawPaintShop(); show("paint"); showCard($("paintVehicle"), painting);
 }
 $("upgradeTitle").onclick = () => openUpgrades("title"); $("upgradeMenu").onclick = () => openUpgrades("menu");
-$("upgradeKinds").onclick = e => { if (e.target.dataset.kind) { upgradeKind = e.target.dataset.kind; drawUpgrades(); } };
-$("upgradeVehicle").onclick = e => { const b = e.target.closest("button"); if (b) { upgrading = b.dataset.value; drawUpgrades(); } };
+$("upgradeKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) pickUpgrade(kind, upgradePick[kind] || lastPick[kind]); };
+$("upgradeNations").onclick = e => { if (e.target.dataset.nation) { nation = e.target.dataset.nation; pickUpgrade(kindOf(upgrading), upgrading); } };
+$("upgradeVehicle").onclick = e => { const b = e.target.closest("button"); if (b) pickUpgrade(kindOf(b.dataset.id), b.dataset.id); };
 $("upgradeStats").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const stat = b.dataset.stat, ok = buyUpgrade(upgrading, stat); drawUpgrades(); if (ok) tone(500, 1000, 0.3, 0.12);
   const again = $("upgradeStats").querySelector(`[data-stat=${stat}]`); if (!again.disabled) again.focus();
@@ -391,9 +401,17 @@ function turnable(box, view, zoomTo, hold) { // drag to turn, scroll to zoom
     view.drag += (e.clientX - view.x) / box.clientWidth * Math.PI * 2 / slow; view.tilt = clamp(view.tilt + (e.clientY - view.y) / box.clientHeight * Math.PI / slow, -1.5, 1.5); view.x = e.clientX; view.y = e.clientY; };
 }
 turnable($("preview"), closeUp, zoomTo, () => setStill(true));
-// The big view in the vehicle menu does the same. It starts turning by itself again when you pick another vehicle.
-const stage = { zoom: 1, still: false, drag: 0, tilt: 0, x: 0, y: 0, id: "" }, STAGE_TILT = { tank: 0.22, plane: 0.2, soldier: 0.12, ship: 0.13 }; // how high it looks from at first
-turnable($("stage"), stage, z => { stage.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); }, () => { stage.still = true; });
+// The big views in the vehicle menu and the upgrades do the same. They start turning by themselves again when you pick another vehicle.
+const STAGE_TILT = { tank: 0.22, plane: 0.2, soldier: 0.12, ship: 0.13 }; // how high it looks from at first
+function makeStage(box, canvas) {
+  const view = { zoom: 1, still: false, drag: 0, tilt: 0, x: 0, y: 0, id: "" };
+  turnable(box, view, z => { view.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); }, () => { view.still = true; });
+  return (id, dt) => { // draws it. Until the detailed model is here, the picture shows.
+    if (view.id !== id) Object.assign(view, { zoom: 1, still: false, drag: 0, tilt: STAGE_TILT[CONFIG.vehicles[id].kind], id });
+    box.classList.toggle("ready", !!View.preview(canvas, id, paints[id], dt, { fit: true, zoom: view.zoom, turn: view.drag + (view.still ? 0 : dt * 0.5), tilt: view.tilt })); view.drag = 0;
+  };
+}
+const drawStage = makeStage($("stage"), $("stageView")), drawUpgradeStage = makeStage($("upgradeStage"), $("upgradeView"));
 for (const [id, part] of [["paintPattern", "pattern"], ["paintBody", "body"], ["paintSecond", "second"]]) {
   $(id).onclick = e => { if (e.target.dataset.value) setPaint(part, e.target.dataset.value); };
   $(id).oninput = e => { if (e.target.type === "color") setPaint(part, e.target.value, false); }; // live while dragging
@@ -921,7 +939,7 @@ function text(s, x, y, size, color, align = "left", bold = true) {
 function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
 function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
-  if (!me || mode === "title" || mode === "menu" || mode === "paint") return; // these pages cover the battle
+  if (!me || mode === "title" || mode === "menu" || mode === "paint" || mode === "upgrade") return; // these pages cover the battle
   const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
@@ -1277,10 +1295,8 @@ function tick(dt) {
   updateMusic(dt);
   if (!graphicsReady) return;
   moveCamera(dt);
-  if (mode === "menu") {
-    if (stage.id !== choice) Object.assign(stage, { zoom: 1, still: false, drag: 0, tilt: STAGE_TILT[CONFIG.vehicles[choice].kind], id: choice });
-    $("stage").classList.toggle("ready", !!View.preview($("stageView"), choice, paints[choice], dt, { fit: true, zoom: stage.zoom, turn: stage.drag + (stage.still ? 0 : dt * 0.5), tilt: stage.tilt })); stage.drag = 0;
-  }
+  if (mode === "menu") drawStage(choice, dt);
+  if (mode === "upgrade") drawUpgradeStage(upgrading, dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
