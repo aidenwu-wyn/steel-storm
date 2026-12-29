@@ -166,6 +166,7 @@
   .logoPick { margin-bottom: 16px; } .logoPictures, .logoColors { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; } .logoPick button { padding: 0; line-height: 0; border: 3px solid transparent; background: none; } .logoPick .logo { width: 68px; height: 68px; } .logoPictures { max-width: 660px; } .logoColors button { width: 38px; height: 38px; } .logoPick button[aria-pressed="true"] { border-color: #fff; }
   #accountGoogle { display: flex; align-items: center; gap: 12px; background: #fff; color: #1f1f1f; font-size: 20px; font-weight: 700; padding: 13px 24px; margin-bottom: 16px; } #accountGoogle svg { width: 22px; height: 22px; } #accountGoogle:hover:enabled { background: #e8eaed; }
   #accountStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; } #accountStats div { background: #191314; border-radius: 5px; padding: 12px 16px; font-size: 17px; color: #b5a5a5; } #accountStats b { display: block; font-size: 28px; color: #f3f1e7; }
+  #fileSure { background: #191314; border-left: 6px solid #d01822; border-radius: 5px; padding: 16px 20px; margin-bottom: 14px; } #fileSure[hidden] { display: none; } #set-file .choices { margin-bottom: 14px; } #fileNote { color: #ffd98a; }
   #accountSure { background: #191314; border-left: 6px solid #d01822; border-radius: 5px; padding: 16px 20px 4px; margin-bottom: 14px; }
   /* Main menu: buttons on the left, the battlefield on the right */
   #title { padding: 0; background: linear-gradient(90deg, #080405 0, rgba(8, 4, 5, .94) min(430px, 60%), rgba(30, 3, 6, .4) min(820px, 100%), rgba(60, 0, 6, .3)); }
@@ -341,7 +342,7 @@
 </div></div>
 <div class="screen" id="settings" hidden><div class="box">
   <h1>Settings</h1>
-  <div class="tabs" id="settingsTabs"><button data-tab="sound">Sound</button><button data-tab="controls">Controls</button><button data-tab="screen">Screen</button></div>
+  <div class="tabs" id="settingsTabs"><button data-tab="sound">Sound</button><button data-tab="controls">Controls</button><button data-tab="screen">Screen</button><button data-tab="file">Save file</button></div>
   <div id="set-sound">
     <label class="slide"><span>Main volume</span><input type="range" data-set="main"><b></b></label>
     <label class="slide"><span>Music</span><input type="range" data-set="music"><b></b></label>
@@ -363,6 +364,14 @@
     <canvas id="crossPreview" aria-label="Your crosshairs: tank, soldier, and plane"></canvas>
     <div class="choices" id="fpsChoice"><span>Show FPS</span><button data-fps="on">On</button><button data-fps="off">Off</button></div>
   </div>
+  <div id="set-file" hidden>
+    <p>Put your progress in a file, then load it on another computer, browser, or copy of the game. It has your coins, vehicles, upgrades, paint, and totals.</p>
+    <p id="fileHas"></p>
+    <div class="choices"><button id="fileSave">Save to a file</button><button id="fileLoad">Load a file</button></div>
+    <input type="file" id="filePick" accept=".json,application/json" hidden>
+    <p id="fileNote" role="status"></p>
+    <div id="fileSure" hidden><p id="fileSureText"></p><div class="row"><button class="go" id="fileYes">Yes, load it</button><button class="plain" id="fileNo">Cancel</button></div></div>
+  </div>
   <div class="row"><button class="go" id="settingsBack">Back</button><button class="plain" id="settingsReset">Reset this page</button></div>
 </div></div>
 <div id="notice" role="status" hidden></div>
@@ -377,7 +386,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=99"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=100"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {
@@ -398,7 +407,7 @@
     load("js/music.js" + V).catch(error => console.warn(error));
     const base = load("js/config.js" + V).then(() => load("js/sim.js" + V));
     const graphics = load("lib/three.min.js" + V).then(() => load("js/looks.js" + V));
-    await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/model-loader.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V))]);
+    await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/model-loader.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V)), load("js/saves.js" + V)]);
     await Promise.all([load("js/net.js" + V), load("js/online.js" + V), load("js/render.js" + V)]);
     await load("js/main.js" + V);
     if (!window.Game) throw new Error("Could not start the menu");

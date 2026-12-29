@@ -191,6 +191,8 @@ On the website, "Play together" works without a server, for free. The rooms and 
 - The free plan allows 100 database connections at once. Only hosts and players looking at the list use one
 - Try it locally with the Firebase emulator (database, auth) and `?online` at the end of the address
 
+**Save file:** a guest's progress belongs to one browser at one address, so this is how to move it, for example from a copy on your own computer to the website. The file has coins, unlocked vehicles, upgrades, paint, and totals, but no name or picture. Loading shows what the file has and what it replaces, and asks first. A file that isn't a Steelstorm save changes nothing. It works for signed-in players too; their profile keeps any upgrade that is higher than the one in the file.
+
 ## Profiles
 Signing in with Google is optional. Guests play the same game, and their progress stays in the browser.
 
@@ -519,6 +521,7 @@ Opens from the main menu and the Esc screen. Everything is saved in the browser,
 | Sound | Main volume, music, guns and explosions, engines, beeps and alerts. Music changes as you move its slider. The other sliders play a sample when you let go. |
 | Controls | Mouse speed, mouse speed when zoomed in (both 20% to 300%), and a key for every action |
 | Screen | Graphics, crosshair color (6) and size (4), show FPS |
+| Save file | Save your progress to a `.json` file, or load one |
 
 **Keys:** click a key, then press a new key or mouse button. Esc cancels. Tanks, planes, and soldiers can use the same key for different things. If a key is taken, the two actions swap, so nothing is left without a key. Hints on the screen and "How to play" show your own keys. The keys above are the normal ones. Arrow keys also drive, unless you use them for something else.
 
@@ -571,6 +574,7 @@ The game waits for scenery, infantry and the two ships. Tanks and planes use bui
 - `js/logos.js`: the player logos
 - `js/logo-pictures.js`: their pictures, made from the 3D models by `tools/make-logos.js`
 - `js/account.js`: signing in, and saving profiles online
+- `js/saves.js`: progress in a file
 - `firestore.rules`: who can read and change profiles
 - `server.js`: runs the battle for two computers. `Play together.command` starts it
 - `pictures/`: the vehicle pictures on the cards, in their original look, made from the 3D models by `tools/make-pictures.js`. Run it again when you add a vehicle or change how one looks

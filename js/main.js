@@ -1334,6 +1334,21 @@ let settingsFrom = "title", settingsTab = "sound";
 for (const b of document.querySelectorAll(".openSettings")) b.onclick = () => { settingsFrom = mode; show("settings"); $("settingsBack").focus(); };
 $("settingsBack").onclick = () => show(settingsFrom === "paused" && !me.vehicle ? "menu" : settingsFrom);
 $("settingsTabs").onclick = e => { const t = e.target.dataset.tab; if (t) { settingsTab = t; stopListening(); drawSettings(); } };
+// Progress in a file (js/saves.js)
+let loadedFile = null;
+const some = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const progressWords = p => { const ups = Object.values(p.upgrades).reduce((n, u) => n + Object.values(u).reduce((a, b) => a + b, 0), 0); return `${some(p.coins, "coin")}, ${some(p.owned.length, "unlocked vehicle")}, ${some(ups, "upgrade")}, and ${some(p.career.wins, "win")}`; };
+$("fileSave").onclick = () => { $("fileNote").textContent = `Saved as ${Saves.download()}. Look in your Downloads folder.`; };
+$("fileLoad").onclick = () => $("filePick").click();
+$("filePick").onchange = async () => {
+  const file = $("filePick").files[0]; $("filePick").value = ""; if (!file) return;
+  loadedFile = null; $("fileSure").hidden = true; $("fileNote").textContent = "";
+  try { loadedFile = Saves.read(file.size <= Saves.MOST ? await file.text() : ""); } catch (e) { $("fileNote").textContent = e.message; return; }
+  $("fileSureText").textContent = `This file has ${progressWords(loadedFile)}. It will replace what you have now: ${progressWords(Saves.now())}.`;
+  $("fileSure").hidden = false; $("fileNo").focus();
+};
+$("fileNo").onclick = () => { loadedFile = null; $("fileSure").hidden = true; };
+$("fileYes").onclick = () => { if (!loadedFile) return; Saves.use(loadedFile); reloadProgress(); photoWait = 0.3; drawSettings(); $("fileNote").textContent = "Your progress is loaded!"; };
 $("settingsReset").onclick = () => { Settings.resetPart(settingsTab); if (settingsTab === "screen") setGraphics("medium"); if (settingsTab === "sound") muted = false; stopListening(); changedSettings(); };
 function changedSettings() { Settings.save(); setVolumes(); drawHelp(); drawSettings(); }
 $("keyRows").innerHTML = Object.entries(Settings.GROUPS).map(([g, title]) => `<section><h2>${title}</h2>${Object.entries(Settings.ACTIONS).filter(([, a]) => a[0] === g).map(([id, a]) => `<div><span>${a[1]}</span><button data-action="${id}" aria-label="${a[1]}"></button></div>`).join("")}</section>`).join("");
@@ -1342,6 +1357,7 @@ $("crossSizes").innerHTML = Object.keys(Settings.SIZES).map(s => `<button data-s
 function drawSettings() {
   const S = Settings.now;
   for (const b of $("settingsTabs").children) { const on = b.dataset.tab === settingsTab; b.setAttribute("aria-pressed", on); $(`set-${b.dataset.tab}`).hidden = !on; }
+  $("settingsReset").hidden = settingsTab === "file"; loadedFile = null; $("fileSure").hidden = true; $("fileNote").textContent = ""; $("fileHas").textContent = `You have ${progressWords(Saves.now())}.`;
   for (const r of document.querySelectorAll("#settings input[type=range]")) { r.value = S[r.dataset.set]; r.nextElementSibling.textContent = `${S[r.dataset.set]}%`; }
   $("mutedNote").textContent = muted ? `The sound is off. Press ${Settings.key("mute")} or move a slider to turn it on.` : "";
   for (const b of $("keyRows").querySelectorAll("button")) { const on = b.dataset.action === listening; b.textContent = on ? "Press a key..." : Settings.key(b.dataset.action); b.classList.toggle("listening", on); }
@@ -1405,10 +1421,11 @@ function initGraphics(loadModel) {
 }
 requestAnimationFrame(frame);
 // Signing in or out changes whose coins, upgrades, paint, and name these are
-Account.start({ show, reload() {
+function reloadProgress() {
   loadUpgrades(); loadCoins(); refundUpgrades(); saveCoins(); loadPaint();
   if (document.activeElement !== $("myName")) $("myName").value = myName = Account.read("Name");
   if (mode === "upgrade") drawUpgrades(); if (mode === "paint") drawPaintShop();
-} });
+}
+Account.start({ show, reload: reloadProgress });
 globalThis.Game = { initGraphics, tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
 })();
