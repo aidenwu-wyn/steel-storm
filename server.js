@@ -11,14 +11,14 @@ const LIMITS = { battles: 2, lines: 200, each: 10, rooms: 20, joins: 60, hello: 
 // idle: time without a key or the mouse. alone: the same for a host waiting alone. answer: time to answer "Are you still there?"
 
 // ---------- The game's files, for the other computer's browser ----------
-const TYPES = { ".mp3": "audio/mpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
+const TYPES = { ".mp3": "audio/mpeg", ".webp": "image/webp", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
 const files = (req, res) => {
   const no = code => { res.writeHead(code); res.end(); };
   if (ONLINE) return no(req.url === "/" ? 204 : 404); // the website has the files, so nobody can download them from here again and again
   let url; try { url = decodeURIComponent(req.url.split("?")[0]); } catch (e) { return no(400); }
   if (req.method !== "GET" && req.method !== "HEAD") return no(405);
   if (url === "/") url = "/index.html";
-  if (!/^\/(index\.html|music\/[\w-]+\.mp3|js\/(models\/)?[\w-]+\.js|lib\/[\w.-]+\.js)$/.test(url)) return no(404); // only the game, nothing else on this computer
+  if (!/^\/(index\.html|music\/[\w-]+\.mp3|pictures\/[\w-]+\.webp|js\/(models\/)?[\w-]+\.js|lib\/[\w.-]+\.js)$/.test(url)) return no(404); // only the game, nothing else on this computer
   const file = path.join(HOME, url);
   fs.stat(file, (err, s) => {
     if (err || !s.isFile()) return no(404);

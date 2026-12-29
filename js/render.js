@@ -596,9 +596,44 @@ function dropModel(m) {
   if (m.glow) m.glow.forEach(f => f.material.dispose());
   if (m.own) { if (m.own.map && !m.own.map.userData.shared) m.own.map.dispose(); m.own.dispose(); }
 }
-// The spinning vehicle in the paint shop.
+// How much room a model needs while it turns: its middle, and how far it reaches from there at each height.
+function roomFor(m, kind) {
+  const spots = [], p = new T.Vector3(), at = new T.Matrix4(), one = new T.Matrix4();
+  m.g.updateMatrixWorld(true); const home = m.g.matrixWorld.clone().invert();
+  m.g.traverseVisible(o => {
+    const v = o.isMesh && o.geometry.attributes.position; if (!v) return;
+    for (let n = 0; n < (o.isInstancedMesh ? o.count : 1); n++) {
+      at.multiplyMatrices(home, o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(n, one); at.multiply(one); }
+      for (let i = 0; i < v.count; i++) { p.fromBufferAttribute(v, i).applyMatrix4(at); spots.push([p.x, p.y, p.z]); }
+    }
+  });
+  const ends = (list, k) => list.reduce((e, s) => [Math.min(e[0], s[k]), Math.max(e[1], s[k])], [Infinity, -Infinity]), middle = e => (e[0] + e[1]) / 2;
+  let [low, high] = ends(spots, 1);
+  if (kind === "tank") for (; high > low + 1; high -= 0.1) { // a thin antenna may stick out of the picture
+    const slice = spots.filter(s => s[1] <= high && s[1] > high - 0.25), wide = k => { const e = ends(slice, k); return e[1] - e[0]; };
+    if (slice.length && Math.max(wide(0), wide(2)) > 0.2) break;
+  }
+  const x = middle(ends(spots, 0)), z = middle(ends(spots, 2)), y = (low + high) / 2, rings = [], step = (high - low) / 24 || 1;
+  for (const s of spots) if (s[1] <= high) { const i = Math.min(23, Math.floor((s[1] - low) / step)), r = Math.hypot(s[0] - x, s[2] - z); const g = rings[i] = rings[i] || { r: 0, from: s[1] - y, to: s[1] - y }; g.r = Math.max(g.r, r); g.from = Math.min(g.from, s[1] - y); g.to = Math.max(g.to, s[1] - y); }
+  return { x, y, z, rings: rings.filter(Boolean).flatMap(({ r, from, to }) => [{ r, y: from }, { r, y: to }]) };
+}
+// How far away the camera must be to see all of it, whichever way it is turned, and how much to move the picture so it is in the middle.
+// up: how high the camera looks from.
+function farEnough(room, up, aspect) {
+  const tall = Math.tan(shop.c.fov * Math.PI / 360) * 0.94, wide = tall * aspect, sin = Math.sin(up), cos = Math.cos(up), spots = []; // 0.94 leaves a small edge
+  for (const { r, y } of room.rings) for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, z = Math.cos(a) * r; spots.push([Math.abs(Math.sin(a) * r), y * cos - z * sin, y * sin + z * cos]); }
+  let near = Math.max(...spots.map(s => s[2])) + 0.2, far = near + 2000, shift = 0;
+  for (let n = 0; n < 24; n++) { // try closer and farther until it just fits
+    const mid = (near + far) / 2; let side = 0, top = -Infinity, low = Infinity;
+    for (const [x, y, z] of spots) { const d = mid - z; side = Math.max(side, x / d); top = Math.max(top, y / d); low = Math.min(low, y / d); }
+    if (side <= wide && top - low <= tall * 2) { far = mid; shift = (top + low) / 2; } else near = mid;
+  }
+  return { far, shift };
+}
+// The spinning vehicle in the paint shop and the vehicle menu.
 let shop = null;
-// close: zoom (1 is normal), turn, how far to turn it now, and tilt, how high to look from (0 is level, less is from below)
+// close: zoom (1 is normal), turn, how far to turn it now, and tilt, how high to look from (0 is level, less is from below). fit: make it as big as the canvas allows
+// Gives back true once the detailed model is showing, not just the simple shape used while it downloads.
 function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
   const kind = CONFIG.vehicles[type].kind;
   if (!shop) {
@@ -606,13 +641,20 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     l.position.set(6, 10, 8); s.add(new T.HemisphereLight(0xdcecf5, 0xb8b4a0, 1.9), l); l.intensity = 4; shop = { ctx, s, c, spin: 0.7 };
   }
   const key = type + paintKey(paint);
-  if (shop.key !== key || (shop.m.temporary && MODELS[type])) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.key = key; shop.s.add(shop.m.g); }
+  if (shop.key !== key || (shop.m.temporary && MODELS[type])) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.room = null; shop.key = key; shop.s.add(shop.m.g); }
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   shop.c.aspect = w / h; shop.c.zoom = close.zoom;
   shop.c.updateProjectionMatrix();
   shop.spin += close.turn; shop.m.g.rotation.y = shop.spin;
   const up = close.tilt ?? 0.44, d = { tank: 16, plane: BOMBERS[type] ? 31 : 18, soldier: 5.2, ship: type === "battleship" ? 205 : type === "submarine" ? 100 : 112 }[kind], mid = { tank: 1.3, plane: BOMBERS[type] ? 1 : 0, soldier: 0.95, ship: type === "battleship" ? 10 : type === "submarine" ? 1 : 5 }[kind]; shop.c.position.set(0, mid + Math.sin(up) * d, Math.cos(up) * d); shop.c.lookAt(0, mid, 0);
+  shop.m.g.position.set(0, 0, 0);
+  if (close.fit) {
+    const room = shop.room = shop.room || roomFor(shop.m, kind), { far, shift } = farEnough(room, up, shop.c.aspect), sin = Math.sin(shop.spin), cos = Math.cos(shop.spin);
+    shop.m.g.position.set(-room.x * cos - room.z * sin, -room.y, room.x * sin - room.z * cos); // turn around its middle
+    shop.c.position.set(0, Math.sin(up) * far, Math.cos(up) * far); shop.c.lookAt(0, 0, 0);
+    const see = shop.c.projectionMatrix; see.elements[9] += shift * see.elements[5]; shop.c.projectionMatrixInverse.copy(see).invert();
+  }
   // Share the battle's WebGL context and copy the preview before the frame ends.
   const view = renderer.domElement;
   const ratio = Math.min(renderer.getPixelRatio(), view.width / w, view.height / h);
@@ -638,6 +680,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     renderer.setScissor(scissor);
     renderer.setScissorTest(enabled);
   }
+  return !shop.m.temporary;
 }
 
 // ---------------- Vehicles ----------------

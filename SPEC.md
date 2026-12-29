@@ -110,6 +110,8 @@ Each point has two pillboxes and two anti-air guns just outside its circle. Bot 
 
 ## Vehicle menu
 - Tanks, anti-tank vehicles, planes, bombers, infantry, and ships have separate pages (ships only on maps with a sea), with buttons at the top to switch. Each page remembers your last pick.
+- The left side of a page is a grid of small cards: a picture, flag, and name, and the price if it is locked. The right side shows the vehicle you picked in 3D, in your own paint (drag to turn it, scroll to zoom). It is always as big as the window allows. Below it are what it does, its bonus, and bars for its stats. Every vehicle on a page has the same bars, and the best one on that page fills the bar. In a small window, the big view is above the grid.
+- The battle's points, tickets, and minimap are hidden while this menu is open.
 - Opens at the start and after being destroyed
 - Also available when stopped in your base circle, landed and stopped at your airfield or on your carrier, or standing still at a camp (on attack and defend maps, in your base circle): press Esc, then click "Change vehicle"
 - Not available in the field or in the air
@@ -556,6 +558,7 @@ The game waits for scenery, infantry and the two ships. Tanks and planes use bui
 - `js/account.js`: signing in, and saving profiles online
 - `firestore.rules`: who can read and change profiles
 - `server.js`: runs the battle for two computers. `Play together.command` starts it
+- `pictures/`: the vehicle pictures in the menu, made from the 3D models by `tools/make-pictures.js`. Run it again when you add a vehicle or change how one looks
 - `js/looks.js`: textures, sky, water, grass, trees, smoke, and the graphics levels. These pictures are made by code; the ones for ready-made models are inside `js/models/`.
 - `js/render.js`: 3D graphics
 - `js/credits.js`: who made each 3D model, for the Credits menu. `tools/make-credits.js` makes it from the notes at the top of the files in `js/models/`

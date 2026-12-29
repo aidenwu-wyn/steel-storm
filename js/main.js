@@ -89,7 +89,7 @@ function loadCoins() { // read again before every change, in case the game is op
 function saveCoins() { Account.write("Coins", purse); drawCoins(); }
 function drawCoins() {
   for (const e of document.querySelectorAll(".purse")) e.innerHTML = `<i class="coin"></i>${purse.coins} coin${purse.coins === 1 ? "" : "s"}`;
-  for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); c.querySelector(".ups").textContent = levelsOf(c.dataset.id) ? `Upgrades: ${levelsOf(c.dataset.id)} of ${Sim.UPGRADES.length * MOST}` : ""; price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)} coins to unlock`; }
+  for (const c of $("cards").children) { const price = c.querySelector(".price"); c.classList.toggle("locked", isLocked(c.dataset.id)); price.hidden = !isLocked(c.dataset.id); price.innerHTML = `<i class="coin"></i>${priceOf(c.dataset.id)}`; price.title = `${priceOf(c.dataset.id)} coins to unlock`; }
 }
 // ---------- Upgrades ----------
 // Levels you bought: { sherman: { speed: 2 } }
@@ -150,8 +150,35 @@ function payCoins() { // at the end of a battle
 const flag = n => n ? `<svg class="flag" viewBox="0 0 30 20" role="img" aria-label="${CONFIG.nations[n]}">${FLAGS[n]}</svg>` : "";
 const dotSize = s => s <= 0.5 ? "Tiny" : s <= 0.75 ? "Small" : s < 1 ? "Medium" : s < 1.3 ? "Big" : "Huge";
 const byPrice = Object.keys(CONFIG.vehicles).sort((a, b) => priceOf(a) - priceOf(b)); // cheapest first
-$("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><h2>${flag(v.nation)}${v.name}</h2>${v.role}<br>${v.about}
-  <dl>${Object.entries(v.kind === "plane" ? { ...v.stats, "Radar dot": dotSize(CONFIG.radar.size[id] || 1) } : v.stats).map(([k, s]) => `<dt>${k}</dt><dd>${s}</dd>`).join("")}</dl>${v.bonus ? `<span class="power"><b>Bonus:</b> ${v.bonus}</span>` : ""}<span class="ups"></span><span class="price"></span></button>`).join("");
+// tools/make-pictures.js makes the pictures from the game's own models. Run it again when you add or change a vehicle.
+const pictureOf = id => `pictures/${id}.webp?v=1`; // raise this when the pictures change
+$("cards").innerHTML = byPrice.map(id => [id, CONFIG.vehicles[id]]).map(([id, v]) => `<button class="card" data-id="${id}"><img src="${pictureOf(id)}" alt="" loading="lazy" draggable="false"><span class="name">${flag(v.nation)}${v.name}</span><span class="price"></span></button>`).join("");
+// The bars for the vehicle you picked. Every vehicle on a page has the same ones, and the best on that page fills the bar.
+// Each line: name, the number to compare, what to write, and which of its "stats" in config.js the bar already tells you.
+const kmh = v => (v.stats.Speed || `${Math.round(v.speed * 3.6)} km/h`).replace("Sprints at ", ""), count = s => parseInt(s) || 0;
+const FLYING = [["Speed", v => parseInt(kmh(v)), kmh, "Speed"], ["Turning", v => v.turn, v => v.stats.Turning, "Turning"]], DOT = ["Radar dot", (v, id) => CONFIG.radar.size[id] || 1, (v, id) => dotSize(CONFIG.radar.size[id] || 1)];
+const DRIVING = [
+  ["Front armor", v => v.armor.front, v => `${v.armor.front} mm`, "Armor"], ["Side armor", v => v.armor.side, v => `${v.armor.side} mm`],
+  ["Cannon", v => v.gun.pen, v => `${v.gun.pen} mm`], ["Reload", v => 1 / v.gun.reload, v => `${v.gun.reload} s`, "Reload"],
+  ["Speed", v => v.speed, kmh, "Speed"], ["Turning", v => v.turn, v => v.turn > 1.15 ? "Very good" : v.turn > 1 ? "Good" : v.turn > 0.9 ? "Normal" : "Slow", "Turning"],
+  ["Shells carried", v => v.gun.ammo, v => v.gun.ammo], ["Extra damage", v => v.gun.extraHit || 0, v => v.gun.extraHit ? `${Math.round(v.gun.extraHit * 100)}% chance` : "None", "Damage"],
+];
+const BARS = {
+  tank: DRIVING, antitank: DRIVING,
+  plane: [...FLYING, ["Missiles", v => v.missiles, v => v.stats.Missiles, "Missiles"], DOT],
+  bomber: [...FLYING, ["Bombs", v => v.bombs, v => v.bombs, "Bombs"], DOT],
+  soldier: [["Sprint", v => parseInt(kmh(v)), kmh, "Speed"], ["Fire rate", v => 1 / v.gun.delay, v => `${+(1 / v.gun.delay).toFixed(1)} a second`], ["Power", v => v.gun.hurt, v => `${v.gun.hurt}% per hit`], ["Rockets", v => count(v.stats.Rockets), v => count(v.stats.Rockets) || "None", "Rockets"]],
+  ship: [["Speed", v => v.speed, kmh, "Speed"], ["Reload", v => 1 / v.gun.reload, v => `${v.gun.reload} s`]],
+};
+function drawFacts(id) {
+  const v = CONFIG.vehicles[id], kind = kindOf(id), bars = BARS[kind], told = bars.map(b => b[3]);
+  const more = Object.entries(v.stats).filter(([k, s]) => !told.includes(k) && !String(s).startsWith("Gets through"));
+  $("stagePicture").src = pictureOf(id);
+  $("facts").innerHTML = `<h2>${flag(v.nation)}${v.name}<span class="role">${v.role}</span></h2>${v.about}<div class="bars">${bars.map(([name, size, words]) => {
+    const most = Math.max(...onPage(kind).map(i => size(CONFIG.vehicles[i], i)));
+    return `<div><span>${name}</span><b>${words(v, id)}</b><i style="--full:${Math.round(size(v, id) / most * 100)}%"></i></div>`;
+  }).join("")}</div>${more.length ? `<div class="more">${more.map(([k, s]) => `<div><span>${k}:</span> ${s}</div>`).join("")}</div>` : ""}${v.bonus ? `<div class="power"><b>Bonus:</b> ${v.bonus}</div>` : ""}<div class="ups">${levelsOf(id) ? `Upgrades: ${levelsOf(id)} of ${Sim.UPGRADES.length * MOST}` : ""}</div>`;
+}
 // Gives back the coins spent on upgrades for vehicles that are no longer in the game
 function refundUpgrades() {
   const s = Account.read("Upgrades");
@@ -214,7 +241,7 @@ const kindOf = id => CONFIG.vehicles[id].page || CONFIG.vehicles[id].kind, lastP
 for (const id in CONFIG.vehicles) { const k = kindOf(id); if (!lastPick[k] || (isLocked(lastPick[k]) && !isLocked(id))) lastPick[k] = id; } // start on one you own
 // Nation buttons: show one nation's vehicles, or all of them. If that nation has nothing on this page, the page shows everything.
 let nation = "all";
-$("nations").innerHTML = `<button data-nation="all">All nations</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}">${flag(n)}${name}</button>`).join("");
+$("nations").innerHTML = `<button data-nation="all">All</button>` + Object.entries(CONFIG.nations).map(([n, name]) => `<button data-nation="${n}" title="${name}">${flag(n)}</button>`).join("");
 const onPage = kind => byPrice.filter(id => kindOf(id) === kind);
 $("nations").onclick = e => {
   if (!e.target.dataset.nation) return; nation = e.target.dataset.nation;
@@ -232,6 +259,9 @@ function pickCard(id) {
   for (const b of $("nations").children) { b.hidden = b.dataset.nation !== "all" && !has(b.dataset.nation); b.setAttribute("aria-pressed", b.dataset.nation === only); }
   for (const c of $("cards").children) { c.hidden = kindOf(c.dataset.id) !== kind || !usable(c.dataset.id) || (only !== "all" && CONFIG.vehicles[c.dataset.id].nation !== only); c.setAttribute("aria-pressed", c.dataset.id === id); }
   for (const b of $("kinds").children) b.setAttribute("aria-pressed", b.dataset.kind === kind);
+  drawFacts(id);
+  const list = $("cards"), card = list.querySelector(`[data-id="${id}"]`), a = card.getBoundingClientRect(), z = list.getBoundingClientRect(); // scroll the list, not the page, until the card shows
+  if (a.top < z.top) list.scrollTop += a.top - z.top; else if (a.bottom > z.bottom) list.scrollTop += a.bottom - z.bottom + 10;
   $("menuTitle").textContent = `Choose your ${kind === "antitank" ? "anti-tank vehicle" : kind}`;
   $("startFrom").hidden = kind !== "plane" || !sails(); $("startFrom").querySelector("[data-from=airfield]").hidden = Sim.isOpenSea();
   $("startBoat").hidden = !rides();
@@ -343,10 +373,16 @@ const closeUp = { zoom: 1, still: false, drag: 0, tilt: 0.44, x: 0, y: 0 }, LEAS
 function zoomTo(z) { closeUp.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); $("zoomOut").disabled = closeUp.zoom <= LEAST_ZOOM; $("zoomIn").disabled = closeUp.zoom >= MOST_ZOOM; }
 function setStill(still) { closeUp.still = still; $("spin").textContent = still ? "Keep turning" : "Stop turning"; }
 $("zoomIn").onclick = () => zoomTo(closeUp.zoom * 1.35); $("zoomOut").onclick = () => zoomTo(closeUp.zoom / 1.35); $("spin").onclick = () => setStill(!closeUp.still); zoomTo(1);
-$("preview").addEventListener("wheel", e => { e.preventDefault(); zoomTo(closeUp.zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.005)); }, { passive: false });
-$("preview").onpointerdown = e => { $("preview").setPointerCapture(e.pointerId); closeUp.x = e.clientX; closeUp.y = e.clientY; setStill(true); };
-$("preview").onpointermove = e => { if (!(e.buttons & 1)) return; const c = $("preview"), slow = Math.sqrt(closeUp.zoom); // dragging across the whole window turns it once around
-  closeUp.drag += (e.clientX - closeUp.x) / c.clientWidth * Math.PI * 2 / slow; closeUp.tilt = clamp(closeUp.tilt + (e.clientY - closeUp.y) / c.clientHeight * Math.PI / slow, -1.5, 1.5); closeUp.x = e.clientX; closeUp.y = e.clientY; };
+function turnable(box, view, zoomTo, hold) { // drag to turn, scroll to zoom
+  box.addEventListener("wheel", e => { e.preventDefault(); zoomTo(view.zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.005)); }, { passive: false });
+  box.onpointerdown = e => { e.preventDefault(); box.setPointerCapture(e.pointerId); view.x = e.clientX; view.y = e.clientY; hold(); };
+  box.onpointermove = e => { if (!(e.buttons & 1)) return; const slow = Math.sqrt(view.zoom); // dragging across the whole window turns it once around
+    view.drag += (e.clientX - view.x) / box.clientWidth * Math.PI * 2 / slow; view.tilt = clamp(view.tilt + (e.clientY - view.y) / box.clientHeight * Math.PI / slow, -1.5, 1.5); view.x = e.clientX; view.y = e.clientY; };
+}
+turnable($("preview"), closeUp, zoomTo, () => setStill(true));
+// The big view in the vehicle menu does the same. It starts turning by itself again when you pick another vehicle.
+const stage = { zoom: 1, still: false, drag: 0, tilt: 0, x: 0, y: 0, id: "" }, STAGE_TILT = { tank: 0.22, plane: 0.2, soldier: 0.12, ship: 0.13 }; // how high it looks from at first
+turnable($("stage"), stage, z => { stage.zoom = clamp(z, LEAST_ZOOM, MOST_ZOOM); }, () => { stage.still = true; });
 for (const [id, part] of [["paintPattern", "pattern"], ["paintBody", "body"], ["paintSecond", "second"]]) {
   $(id).onclick = e => { if (e.target.dataset.value) setPaint(part, e.target.dataset.value); };
   $(id).oninput = e => { if (e.target.type === "color") setPaint(part, e.target.value, false); }; // live while dragging
@@ -870,7 +906,7 @@ function text(s, x, y, size, color, align = "left", bold = true) {
 function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
 function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
-  if (!me || mode === "title") return;
+  if (!me || mode === "title" || mode === "menu") return; // the vehicle menu covers the battle
   const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
@@ -1226,6 +1262,10 @@ function tick(dt) {
   updateMusic(dt);
   if (!graphicsReady) return;
   moveCamera(dt);
+  if (mode === "menu") {
+    if (stage.id !== choice) Object.assign(stage, { zoom: 1, still: false, drag: 0, tilt: STAGE_TILT[CONFIG.vehicles[choice].kind], id: choice });
+    $("stage").classList.toggle("ready", !!View.preview($("stageView"), choice, paints[choice], dt, { fit: true, zoom: stage.zoom, turn: stage.drag + (stage.still ? 0 : dt * 0.5), tilt: stage.tilt })); stage.drag = 0;
+  }
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
