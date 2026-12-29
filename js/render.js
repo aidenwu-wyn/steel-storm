@@ -19,7 +19,19 @@ function tube(parent, r1, r2, l, x, y, z, material, axis = "z") {
   if (axis === "z") m.rotation.x = Math.PI / 2; if (axis === "x") m.rotation.z = Math.PI / 2;
   m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
-function init(canvas) {
+let fetchModel;
+const requested = new Set();
+function requestModel(type) {
+  if (!READY[type] || MODELS[type] || requested.has(type)) return;
+  requested.add(type);
+  fetchModel(type).catch(error => {
+    // Keep the built-in shape if the network drops. A later spawn can retry.
+    requested.delete(type);
+    console.warn(error);
+  });
+}
+function init(canvas, loadModel) {
+  fetchModel = loadModel;
   renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   scene = new T.Scene(); scene.background = new T.Color(0xa9c6d6); scene.fog = new T.Fog(0xa9c6d6, 350, 1500);
@@ -36,7 +48,7 @@ function init(canvas) {
   Object.assign(M, { ground: Looks.ground(), concrete: plain(0x9a9a94, "stone"), hay: plain(0xd2ae55, "leaf"), sea: Looks.water(), deck: shiny(0x4d5356, "body", 0.7, 0.2), red: plain(0x9c3a2c, "wall") });
   skyMesh = Looks.sky(); scene.add(skyMesh); grass = Looks.grass(); scene.add(grass.mesh); burns = Looks.burns(); scene.add(burns.mesh); setLevel(level);
   buildSnow(); buildLand(); buildPuffs(); buildRubble(); resize();
-  Object.keys(FLAGS).forEach(flagMaterial); for (const id in MODELS) if (MODELS[id].skin) skin(id); Object.keys(SCENERY.pics).forEach(n => sceneryPicture(n)); ["forest", "house", "rocks"].forEach(n => sceneryPicture(n, true)); // get the pictures ready
+  Object.keys(FLAGS).forEach(flagMaterial); Object.keys(SCENERY.pics).forEach(n => sceneryPicture(n)); ["forest", "house", "rocks"].forEach(n => sceneryPicture(n, true)); // get the pictures ready
 }
 // ---------------- How each map looks ----------------
 // low, high, steep: ground colors. fog: where it starts and ends. Everything else changes a material's color.
@@ -299,11 +311,23 @@ function sceneryPaint(name, color = 0xffffff, snowy = !!look_.snow) {
   const m = new T.MeshLambertMaterial({ color: new T.Color(color).multiplyScalar((BRIGHT[name] || 1) * (leafy && snowy ? 0.7 : 1)), map: sceneryPicture(name, snowy), side: T.DoubleSide, ...(leafy ? { alphaMap: sceneryPicture(name + "_see"), alphaTest: 0.4 } : {}) });
   if (leafy) { m.onBeforeCompile = Looks.leafy; m.customProgramCacheKey = () => "leafy"; } return sceneryPaints[key] = m;
 }
+// Avoid allocating an intermediate array of characters for every geometry attribute.
+function bytes(text) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text).buffer;
+  const raw = atob(text), data = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+  return data.buffer;
+}
+function unpack(text, Type, scale) {
+  const values = new Type(bytes(text)), result = new Float32Array(values.length);
+  for (let i = 0; i < values.length; i++) result[i] = values[i] / scale;
+  return result;
+}
 function piece(name) {
   if (sceneryShapes[name]) return sceneryShapes[name];
   if (name === "stump") return sceneryShapes[name] = new T.CylinderGeometry(0.25, 0.4, 3, 6).translate(0, 1.5, 0); // all that is left of a burnt tree
-  const d = SCENERY.parts[name], bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer, g = new T.BufferGeometry();
-  g.setAttribute("position", new T.BufferAttribute(Float32Array.from(new Int16Array(bytes(d.p)), a => a / 32767 * d.most), 3)); g.setAttribute("normal", new T.BufferAttribute(Float32Array.from(new Int8Array(bytes(d.n)), a => a / 127), 3)); g.setAttribute("uv", new T.BufferAttribute(Float32Array.from(new Uint16Array(bytes(d.u)), a => a / 65535), 2));
+  const d = SCENERY.parts[name], g = new T.BufferGeometry();
+  g.setAttribute("position", new T.BufferAttribute(Float32Array.from(new Int16Array(bytes(d.p)), a => a / 32767 * d.most), 3)); g.setAttribute("normal", new T.BufferAttribute(unpack(d.n, Int8Array, 127), 3)); g.setAttribute("uv", new T.BufferAttribute(unpack(d.u, Uint16Array, 65535), 2));
   return sceneryShapes[name] = g;
 }
 // One building part: how big before it is turned, where, and turned a quarter or not
@@ -315,7 +339,7 @@ function put(name, [w, h, d], x, y, z, turned, color) {
 // Draws a pattern tile that repeats without visible edges.
 function paintMaterial(p, type) {
   if (p.pattern === "original" && MODELS[type] && MODELS[type].skin) { const m = paintBody(0xffffff, { map: skin(type), alphaTest: 0.5 }); m.userData.original = true; return m; }
-  if (p.pattern === "plain") return paintBody(p.body);
+  if (p.pattern === "plain" || p.pattern === "original") return paintBody(p.body);
   const S = 256, c = document.createElement("canvas"); c.width = c.height = S;
   const x = c.getContext("2d"); x.fillStyle = p.body; x.fillRect(0, 0, S, S); x.fillStyle = p.second;
   let n = 11; const r = () => (n = n * 16807 % 2147483647) / 2147483647;
@@ -519,9 +543,12 @@ function soldierModel(team, body, type) {
   return { g, legs, arms, rifle, launcher, stride: 0 };
 }
 function makeModel(type, team, paint) {
+  requestModel(type);
   const kind = (CONFIG.vehicles[type] || CONFIG.carrier).kind, body = paint ? paintMaterial(paint, type) : (kind === "tank" ? M.bodies : M.planes)[team], m = kind === "tank" ? tankModel(team, body, type) : kind === "soldier" ? soldierModel(team, body, type) : type === "carrier" ? carrierModel(team, body) : CONFIG.landing[type] ? landingModel(team, body, type) : type === "battleship" ? battleshipModel(team, body) : kind === "ship" ? shipModel(team, body) : planeModel(team, body, type);
   m.key = paintKey(paint);
-  if (paint) m.own = body; addFlags(m, type, body);
+  m.temporary = !!READY[type] && !MODELS[type];
+  if (paint) m.own = body;
+  if (!m.temporary) addFlags(m, type, body); // flag positions are cached from the detailed geometry
   if (paint && !body.userData.original) { fitPattern(m.g, body, { soldier: 1.6, ship: 14 }[kind] || 5); }
   join(m.g); m.kind = kind;
   return m;
@@ -541,7 +568,7 @@ function preview(canvas, type, paint, dt, close = { zoom: 1, turn: dt * 0.5 }) {
     l.position.set(6, 10, 8); s.add(new T.HemisphereLight(0xdcecf5, 0xb8b4a0, 1.9), l); l.intensity = 4; shop = { ctx, s, c, spin: 0.7 };
   }
   const key = type + paintKey(paint);
-  if (shop.key !== key) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.key = key; shop.s.add(shop.m.g); }
+  if (shop.key !== key || (shop.m.temporary && MODELS[type])) { if (shop.m) dropModel(shop.m); shop.m = makeModel(type, 0, { ...paint }); shop.key = key; shop.s.add(shop.m.g); }
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   shop.c.aspect = w / h; shop.c.zoom = close.zoom;
@@ -728,8 +755,8 @@ const READY = {
 // Builds a vehicle from a ready-made model (see tools/convert-model.js). The hull, turret, and gun still move on their own.
 const unpacked = {};
 function ready(id, g, turret, gun, body, mark, more) { // more: groups for other parts
-  const R = READY[id], data = MODELS[id], bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer;
-  const parts = unpacked[id] ||= Object.keys(data).filter(k => k !== "unit" && k !== "skin").flatMap(where => Object.entries(data[where]).map(([paint, [p, n, u]]) => ({ where, paint, u: u && Float32Array.from(new Uint16Array(bytes(u)), a => a / 65535), p: Float32Array.from(new Int16Array(bytes(p)), a => a / data.unit), n: Float32Array.from(new Int8Array(bytes(n)), a => a / 127) })));
+  const R = READY[id], data = MODELS[id];
+  const parts = unpacked[id] ||= Object.keys(data).filter(k => k !== "unit" && k !== "skin").flatMap(where => Object.entries(data[where]).map(([paint, [p, n, u]]) => ({ where, paint, u: u && unpack(u, Uint16Array, 65535), p: unpack(p, Int16Array, data.unit), n: unpack(n, Int8Array, 127) })));
   const own = R && R.roll ? null : modelTracks[id] ??= findTracks(parts); if (own) loops(g, own.rounds, own.x, own.about, () => shape(own.link), shape(own.wheel), own.turning, M.rubber);
   const original = body.userData.original, places = more || { hull: g, turret, gun };
   if (R && R.roll) {
@@ -848,7 +875,7 @@ for (const [id, D] of Object.entries(MODERN)) TANKS[id] = (g, turret, gun, body,
 function tankModel(team, body, type) {
   const g = new T.Group(), turret = new T.Group(), gun = new T.Group();
   turret.position.y = 2.5; g.add(turret); turret.add(gun);
-  const R = READY[type], mark = M.teams[team], barrel = R ? ready(type, g, turret, gun, body) : (TANKS[type] || TANKS.medium)(g, turret, gun, body, mark), antenna = R ? R.antenna : [-0.75, 0, -1.45];
+  const R = MODELS[type] && READY[type], mark = M.teams[team], barrel = R ? ready(type, g, turret, gun, body) : (TANKS[type] || TANKS.medium)(g, turret, gun, body, mark), antenna = R ? R.antenna : [-0.75, 0, -1.45];
   if (R && R.up) turret.position.y = R.up;
   if (R && R.tracks) tracks(g, ...R.tracks);
   if (R) for (const s of [-1, 1]) { box(g, 0.1, 0.32, 1.1, s * R.hull[0], R.hull[1], R.hull[2], mark); if (R.turret) box(turret, 0.1, 0.3, 0.55, s * R.turret[0], R.turret[1], R.turret[2], mark); }
@@ -972,8 +999,8 @@ function readyPlane(team, body, type) {
   const model = { g, glow, gear: wheels(g, R.wheels), missiles, engines, swivel, props: (R.props || []).map(([x, y, z]) => propeller(g, x, y, z, mark, R.propSize)) }; setGlow(model, 0.6); return model;
 }
 function planeModel(team, body, type) {
-  if (BOMBERS[type]) return (READY[type] ? readyBomber : bomberModel)(team, body, type);
-  if (READY[type]) return readyPlane(team, body, type);
+  if (BOMBERS[type]) return (MODELS[type] && READY[type] ? readyBomber : bomberModel)(team, body, type);
+  if (MODELS[type] && READY[type]) return readyPlane(team, body, type);
   const g = new T.Group(), mark = M.teams[team], J = JETS[type] || JETS.fighter, W = J.bodyW || 2.2, H = J.bodyH || 0.8, wingY = J.wingY ?? 0.12;
   const round = (a, b, l, z, material, x = 0, y = 0) => tube(g, a, b, l, x, y, z, material), n = J.noseLong || 0;
   round(0.03, 0.26, 1.1, 5.25 + n, J.bigGun ? body : M.steel); round(0.26, 0.66, 2 + n, 3.7 + n / 2, body); round(0.66, 0.8, 2.4, 1.5, body);
@@ -1055,10 +1082,14 @@ const basis = new T.Matrix4(), v3 = a => new T.Vector3(a.x, a.y, a.z);
 const nearCarrier = (w, v) => { const c = w.carriers[v.team]; return !!c && v.speed < 66 && v.y < 70 && Math.hypot(c.x - v.x, c.z - v.z) < 420; };
 function syncVehicles(w, dt, hideId, myId) {
   const seen = new Set();
+  let upgraded = false; // Spread geometry work over frames when several downloads finish at once.
   for (const v of [...w.vehicles, ...Sim.riders(w)]) {
     seen.add(v.id);
     let m = models.get(v.id);
     const paint = v.player.paint && v.player.paint[v.type];
+    if (m && m.temporary && MODELS[v.type] && (!upgraded || v.id === myId)) {
+      dropModel(m); m = null; upgraded = true;
+    }
     if (m && m.key !== paintKey(paint)) { dropModel(m); m = null; } // repainted
     if (!m) { m = makeModel(v.type, v.team, paint); models.set(v.id, m); scene.add(m.g); }
     m.g.visible = v.id !== hideId && (v.kind !== "soldier" || camera.position.distanceTo(m.g.position) < 700);
@@ -1251,5 +1282,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { LOOKS, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { LOOKS, requestModel, findFlag, setLevel, get level() { return level; }, init, preview, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

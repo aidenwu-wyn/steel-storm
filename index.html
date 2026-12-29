@@ -296,28 +296,22 @@
     const base = load("js/config.js?v=80").then(() => load("js/sim.js?v=79"));
     const graphics = load("lib/three.min.js?v=79").then(() => load("js/looks.js?v=79"));
     await Promise.all([base, graphics, load("js/flags.js?v=79"), load("js/credits.js?v=79"), load("js/settings.js?v=80")]);
-    await Promise.all([load("js/net.js?v=79"), load("js/render.js?v=79")]);
-    await load("js/main.js?v=81");
+    await Promise.all([load("js/net.js?v=79"), load("js/render.js?v=80")]);
+    await load("js/main.js?v=82");
     if (!window.Game) throw new Error("Could not start the menu");
     document.querySelector("#title nav").hidden = false;
 
-    // Vehicle files are independent. Limit concurrent requests on slower connections.
-    const models = "sherman t90 leopard2 k1 t34 typhoon mig29 b17 rafale f22 abrams battleship soldier f35 panzer me262 tornado mirage2000 j20 harrier g4m lancaster he111 tu95 destroyer k2 type96 challenger1 amx30 jagdpanther tiger is2 achilles type89 kf21 j10 zero j35 kf16 p51 cf188 alphajet leo451 haneul challenger2 challenger3 leopardc1 centurion hellcat type90 su100 type99 su57 f15j h6 f2 fa50 a10 leclerc type10 scenery".split(" ");
+    // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
+    const loadModel = id => load("js/models/" + id + ".js?v=79");
+    const required = ["scenery", "soldier", "destroyer", "battleship"];
     let done = 0;
-    const progress = () => { status.textContent = "Loading 3D models · " + done + " / " + models.length; };
-    progress();
-    let next = 0;
-    async function worker() {
-      while (next < models.length) {
-        await load("js/models/" + models[next++] + ".js?v=79");
-        done++;
-        if (retry.dataset.failed) return;
-        progress();
-      }
-    }
-    await Promise.all(Array.from({ length: 6 }, worker));
+    status.textContent = "Loading battlefield…";
+    await Promise.all(required.map(async id => {
+      await loadModel(id);
+      if (!retry.dataset.failed) status.textContent = "Loading battlefield · " + (++done) + " / " + required.length;
+    }));
     status.textContent = "Starting graphics…";
-    Game.initGraphics();
+    Game.initGraphics(loadModel);
     panel.hidden = true;
   } catch (error) {
     console.error(error);

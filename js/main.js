@@ -213,6 +213,7 @@ const sails = () => Sim.hasSea() && (!world || Sim.hasShips(world, me.team)); //
 function pickCard(id) {
   $("kinds").querySelector("[data-kind=ship]").hidden = !sails(); // ships need a map with a sea
   if (kindOf(id) === "ship" && !sails()) id = lastPick.tank;
+  View.requestModel(id);
   askUnlock = false; choice = id; const kind = kindOf(id); lastPick[kind] = id;
   const page = onPage(kind), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = has(nation) && CONFIG.vehicles[id].nation === nation ? nation : "all";
   $("nations").hidden = !Object.keys(CONFIG.nations).some(has);
@@ -276,15 +277,17 @@ function refreshScreens() {
 // ---------- Paint shop ----------
 const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
 let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
+// Tank and plane textures may still be downloading when saved paint is read.
+const hasOriginal = id => CONFIG.vehicles[id].kind !== "soldier";
 function loadPaints() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem("steelAndSkyPaint")) || {}; } catch (e) {}
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
     const s = saved[id] || {}, d = v.paint;
-    paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && (globalThis.MODELS[id] || {}).skin)) ? s.pattern : d.pattern };
+    paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && hasOriginal(id))) ? s.pattern : d.pattern };
   }
 }
 // Some models came with their own colors, which you can pick instead of a pattern
-const patternsFor = id => ({ ...((globalThis.MODELS[id] || {}).skin ? { original: "Original" } : {}), ...PAINT.patterns });
+const patternsFor = id => ({ ...(hasOriginal(id) ? { original: "Original" } : {}), ...PAINT.patterns });
 const choices = (list, on) => list.map(([id, name]) => `<button data-value="${id}" aria-pressed="${id === on}">${name}</button>`).join("");
 const swatches = (on, label) => Object.entries(PAINT.colors).map(([n, c]) => `<button class="swatch" data-value="${c}" title="${n}" aria-label="${n}" aria-pressed="${c === on}" style="background:${c}"></button>`).join("") +
   `<input type="color" value="${on}" title="Pick any color" aria-label="${label}: pick any color">`;
@@ -1052,9 +1055,9 @@ for (const row of document.querySelectorAll(".graphics")) {
 }
 let savedLevel = "medium"; try { savedLevel = localStorage.getItem("steelAndSkyGraphics") || "medium"; } catch (e) {}
 setGraphics(savedLevel);
-function initGraphics() {
+function initGraphics(loadModel) {
   loadPaints();
-  try { View.init($("view")); } catch (error) {
+  try { View.init($("view"), loadModel); } catch (error) {
     console.error(error);
     throw new Error("Could not start 3D graphics. Check that WebGL is enabled.");
   }
