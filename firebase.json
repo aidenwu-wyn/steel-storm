@@ -6,6 +6,7 @@
       "ignore": [
         "firebase.json",
         "firestore.rules",
+        "database.rules.json",
         "**/.*",
         "**/.*/**",
         "**/node_modules/**",
@@ -52,6 +53,9 @@
       ]
     }
   ],
+  "database": {
+    "rules": "database.rules.json"
+  },
   "firestore": {
     "rules": "firestore.rules"
   },
@@ -63,6 +67,10 @@
     "firestore": {
       "host": "0.0.0.0",
       "port": 8080
+    },
+    "database": {
+      "host": "0.0.0.0",
+      "port": 9000
     },
     "ui": {
       "enabled": false

@@ -3,7 +3,7 @@
 - **Live game:** https://steelstorm.web.app
 - **Old address:** https://steelstorm-e23d5.web.app (forwards to the live game)
 - **Code:** https://github.com/aidenwu-wyn/steel-storm (it was called `steel-sky` before)
-- **Firebase project:** `steelstorm-e23d5`. It uses Hosting, Google sign-in (Authentication), and a Firestore database for player profiles.
+- **Firebase project:** `steelstorm-e23d5`. It uses Hosting, Google sign-in (Authentication), a Firestore database for player profiles, and a Realtime Database for the list of open multiplayer games.
 
 ## How to deploy
 
@@ -61,4 +61,5 @@ To replace it: Firebase console > **Project settings** > **Service accounts** > 
 
 - **Free plan:** 10 GB of downloads a month. A first visit is about 17 MB, so that is about 600 first visits. If it goes over, the site turns off until the next month.
 - **A guest's saves belong to one address and one browser.** They do not move between computers, or from the old address to the new one.
-- **"Play together" does not work on the website.** It needs `server.js` running on a computer on the same Wi-Fi, and Firebase Hosting cannot run it.
+- **"Play together" on the website needs three things in the Firebase console**, because GitHub does not deploy them: a Realtime Database, **Anonymous** turned on under Authentication > Sign-in method, and the rules from `database.rules.json` pasted under Realtime Database > Rules. Paste the rules again each time that file changes. The database's address is `databaseURL` in `js/account.js`.
+- **Players on different versions can't join each other.** Raise `V` in `index.html` when files change, and `js/online.js` checks it.
