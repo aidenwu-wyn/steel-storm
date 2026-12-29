@@ -10,6 +10,8 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0607; color: #f3f1e7;
     font-family: "Avenir Next Condensed", "Arial Narrow", Arial, sans-serif; user-select: none; -webkit-user-select: none; }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #loading { position: fixed; z-index: 10; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: 94vw; padding: 10px 16px; background: #191314; border-left: 4px solid #d01822; box-shadow: 0 4px 16px #0008; }
+  #loading button { margin-left: 10px; padding: 5px 10px; background: #a01520; }
   #hud { pointer-events: none; }
   .screen { position: fixed; inset: 0; overflow: auto; display: flex; padding: 24px; background: rgba(10, 5, 6, .84); }
   .screen[hidden] { display: none; }
@@ -154,7 +156,7 @@
   #title { padding: 0; background: linear-gradient(90deg, #080405 0, rgba(8, 4, 5, .94) min(430px, 60%), rgba(30, 3, 6, .4) min(820px, 100%), rgba(60, 0, 6, .3)); }
   #title .box { width: min(460px, 100%); margin: auto auto auto 0; padding: 28px 24px 28px clamp(24px, 6vw, 90px); }
   #title h1 { font-size: clamp(46px, min(9vw, 13vh), 96px); line-height: .88; margin: 0 0 22px; } #title h1 em { display: block; font-style: normal; color: #ee2f3a; }
-  #title nav { display: grid; gap: 10px; margin-bottom: 20px; }
+  #title nav:not([hidden]) { display: grid; gap: 10px; margin-bottom: 20px; }
   #title nav button { text-align: left; font-size: 22px; font-weight: 700; padding: 13px 20px; background: #191314; border-left: 6px solid #7d2127; }
   #title nav .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
   #title nav button:hover { background: #4d2226; border-color: #ee2f3a; }
@@ -169,8 +171,8 @@
 <canvas id="hud"></canvas>
 <div class="screen" id="title"><div class="box">
   <h1>Steel<em>storm</em></h1>
-  <div class="who"><div class="purse"></div><button class="plain" id="accountOpen">Sign in</button></div>
-  <nav><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
+  <div class="who"><div class="purse"></div><button class="plain" id="accountOpen" hidden>Sign in</button></div>
+  <nav hidden><button id="start">Play</button><button id="togetherOpen">Play together</button><button id="upgradeTitle">Upgrade vehicles</button><button id="paintTitle">Customize vehicles</button><div class="pair"><button class="openStats">Stats</button><button class="openSettings">Settings</button></div><div class="pair"><button id="howOpen">How to play</button><button id="creditsOpen">Credits</button></div></nav>
 </div><div id="version">Test copy</div></div>
 <div class="screen" id="account" hidden><div class="box">
   <h1 id="accountTitle">Sign in</h1>
@@ -347,81 +349,59 @@
   <p id="quitNote"></p>
   <div class="row"><button class="go" id="quitNo">Keep fighting</button><button class="plain" id="quitYes">Yes, go to the main menu</button></div>
 </div></div>
-<!-- Raise the number after ?v= when files change, so browsers don't keep using old saved copies. -->
-<script src="lib/three.min.js?v=89"></script>
-<script src="js/config.js?v=89"></script>
-<script src="js/sim.js?v=89"></script>
-<script src="js/net.js?v=89"></script>
-<script src="js/looks.js?v=89"></script>
-<script src="js/models/sherman.js?v=89"></script>
-<script src="js/models/t90.js?v=89"></script>
-<script src="js/models/leopard2.js?v=89"></script>
-<script src="js/models/k1.js?v=89"></script>
-<script src="js/models/t34.js?v=89"></script>
-<script src="js/models/typhoon.js?v=89"></script>
-<script src="js/models/mig29.js?v=89"></script>
-<script src="js/models/b17.js?v=89"></script>
-<script src="js/models/rafale.js?v=89"></script>
-<script src="js/models/f22.js?v=89"></script>
-<script src="js/models/abrams.js?v=89"></script>
-<script src="js/models/battleship.js?v=89"></script>
-<script src="js/models/soldier.js?v=89"></script>
-<script src="js/models/f35.js?v=89"></script>
-<script src="js/models/panzer.js?v=89"></script>
-<script src="js/models/me262.js?v=89"></script>
-<script src="js/models/tornado.js?v=89"></script>
-<script src="js/models/mirage2000.js?v=89"></script>
-<script src="js/models/j20.js?v=89"></script>
-<script src="js/models/harrier.js?v=89"></script>
-<script src="js/models/g4m.js?v=89"></script>
-<script src="js/models/lancaster.js?v=89"></script>
-<script src="js/models/he111.js?v=89"></script>
-<script src="js/models/tu95.js?v=89"></script>
-<script src="js/models/destroyer.js?v=89"></script>
-<script src="js/models/k2.js?v=89"></script>
-<script src="js/models/type96.js?v=89"></script>
-<script src="js/models/challenger1.js?v=89"></script>
-<script src="js/models/amx30.js?v=89"></script>
-<script src="js/models/jagdpanther.js?v=89"></script>
-<script src="js/models/tiger.js?v=89"></script>
-<script src="js/models/is2.js?v=89"></script>
-<script src="js/models/achilles.js?v=89"></script>
-<script src="js/models/type89.js?v=89"></script>
-<script src="js/models/kf21.js?v=89"></script>
-<script src="js/models/j10.js?v=89"></script>
-<script src="js/models/zero.js?v=89"></script>
-<script src="js/models/j35.js?v=89"></script>
-<script src="js/models/kf16.js?v=89"></script>
-<script src="js/models/p51.js?v=89"></script>
-<script src="js/models/cf188.js?v=89"></script>
-<script src="js/models/alphajet.js?v=89"></script>
-<script src="js/models/leo451.js?v=89"></script>
-<script src="js/models/haneul.js?v=89"></script>
-<script src="js/models/challenger2.js?v=89"></script>
-<script src="js/models/challenger3.js?v=89"></script>
-<script src="js/models/leopardc1.js?v=89"></script>
-<script src="js/models/centurion.js?v=89"></script>
-<script src="js/models/hellcat.js?v=89"></script>
-<script src="js/models/type90.js?v=89"></script>
-<script src="js/models/su100.js?v=89"></script>
-<script src="js/models/type99.js?v=89"></script>
-<script src="js/models/su57.js?v=89"></script>
-<script src="js/models/f15j.js?v=89"></script>
-<script src="js/models/h6.js?v=89"></script>
-<script src="js/models/f2.js?v=89"></script>
-<script src="js/models/fa50.js?v=89"></script>
-<script src="js/models/a10.js?v=89"></script>
-<script src="js/models/leclerc.js?v=89"></script>
-<script src="js/models/type10.js?v=89"></script>
-<script src="js/models/scenery.js?v=89"></script>
-<script src="js/flags.js?v=89"></script>
-<script src="js/credits.js?v=89"></script>
-<script src="js/settings.js?v=89"></script>
-<script src="js/render.js?v=89"></script>
-<script src="js/logo-pictures.js?v=89"></script>
-<script src="js/logos.js?v=89"></script>
-<script src="js/account.js?v=89"></script>
-<script src="js/music.js?v=89"></script>
-<script src="js/main.js?v=89"></script>
+<div id="loading" role="status"><strong id="waiting"></strong><span>Loading menu…</span><button hidden onclick="location.reload()">Retry</button></div>
+<script>
+"use strict";
+(async () => {
+  const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
+  const V = "?v=90"; // raise this when files change, so browsers don't keep using old saved copies
+  const slow = setTimeout(() => { retry.hidden = false; }, 20000);
+  function load(src, attempt = 0) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = src + (attempt ? "&retry=" + attempt : "");
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        if (attempt < 2) setTimeout(() => resolve(load(src, attempt + 1)), 500 * (attempt + 1));
+        else reject(new Error("Could not load " + src.split("?")[0]));
+      };
+      document.head.append(script);
+    });
+  }
+  try {
+    // Only the menu dependencies are on the critical path. Keep their execution order.
+    load("js/music.js" + V).catch(error => console.warn(error));
+    const base = load("js/config.js" + V).then(() => load("js/sim.js" + V));
+    const graphics = load("lib/three.min.js" + V).then(() => load("js/looks.js" + V));
+    await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V))]);
+    await Promise.all([load("js/net.js" + V), load("js/render.js" + V)]);
+    await load("js/main.js" + V);
+    if (!window.Game) throw new Error("Could not start the menu");
+    document.querySelector("#title nav").hidden = false;
+
+    // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
+    const loadModel = id => load("js/models/" + id + ".js" + V);
+    const required = ["scenery", "soldier", "destroyer", "battleship"];
+    let done = 0;
+    status.textContent = "Loading battlefield…";
+    await Promise.all(required.map(async id => {
+      await loadModel(id);
+      if (!retry.dataset.failed) status.textContent = "Loading battlefield · " + (++done) + " / " + required.length;
+    }));
+    status.textContent = "Starting graphics…";
+    Game.initGraphics(loadModel);
+    panel.hidden = true;
+  } catch (error) {
+    console.error(error);
+    document.getElementById("waiting").textContent = "";
+    retry.dataset.failed = "true";
+    status.textContent = error.message;
+    retry.hidden = false;
+  } finally {
+    clearTimeout(slow);
+  }
+})();
+</script>
 </body>
 </html>

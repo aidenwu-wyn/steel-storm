@@ -150,7 +150,7 @@ async function doing(job) { if (busy) return; busy = true; note = ""; draw(); tr
 const guestHas = () => { const g = local(""); return g.coins > 0 || g.owned.length > 0 || Object.keys(g.upgrades).length > 0 || Object.keys(g.paint).length > 0; };
 const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 function draw() {
-  const b = $("accountOpen"); b.textContent = uid ? local().name || "Profile" : "Sign in"; if (uid) b.insertAdjacentHTML("afterbegin", face(local()));
+  const b = $("accountOpen"); b.hidden = false; b.textContent = uid ? local().name || "Profile" : "Sign in"; if (uid) b.insertAdjacentHTML("afterbegin", face(local()));
   if ($("account").hidden) return;
   $("accountTitle").textContent = view === "in" ? "Your profile" : view === "new" ? "Create your profile" : "Sign in";
   for (const v of ["out", "new", "in"]) $("account-" + v).hidden = v !== view;

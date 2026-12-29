@@ -179,7 +179,15 @@ function peekStats(on) {
 }
 for (const b of document.querySelectorAll(".openStats")) b.onclick = () => { statsFrom = mode; show("stats"); $("statsBack").focus(); };
 $("statsBack").onclick = () => show(statsFrom === "paused" && !me.vehicle ? "menu" : statsFrom);
+let graphicsReady = false, pending = null;
+function whenReady(action, label) {
+  if (graphicsReady) return action();
+  pending = action;
+  $("waiting").textContent = label + " · ";
+}
 function show(m) {
+  pending = null;
+  $("waiting").textContent = "";
   frozen = !mirror && (m === "paused" || (frozen && ["settings", "stats", "quit"].includes(m))); // against bots, the Esc screen and the pages you open from it stop the battle
   mode = m; if (listening) stopListening(); peek = false; askAbandon = false; keys = {}; zoom = false;
   for (const s of ["title", "how", "credits", "account", "together", "maps", "menu", "paint", "upgrade", "paused", "stats", "settings", "quit", "end"]) $(s).hidden = s !== m;
@@ -212,6 +220,7 @@ const sails = () => Sim.hasSea() && (!world || Sim.hasShips(world, me.team)); //
 function pickCard(id) {
   for (const b of $("kinds").children) b.hidden = !onPage(b.dataset.kind).some(usable); // some maps only have ships or soldiers
   if (!usable(id)) { const k = kindOf(id), list = onPage(k).filter(usable); id = list[0] || [lastPick.tank, lastPick.ship, lastPick.soldier].find(usable) || byPrice.find(usable) || id; }
+  View.requestModel(id);
   askUnlock = false; choice = id; const kind = kindOf(id); lastPick[kind] = id;
   const page = onPage(kind).filter(usable), has = n => page.some(i => CONFIG.vehicles[i].nation === n), only = has(nation) && CONFIG.vehicles[id].nation === nation ? nation : "all";
   $("nations").hidden = !Object.keys(CONFIG.nations).some(has);
@@ -276,16 +285,18 @@ function refreshScreens() {
 // ---------- Paint shop ----------
 const PAINT = CONFIG.paint, isColor = c => /^#[0-9a-f]{6}$/i.test(c), paints = {};
 let painting = "sherman", paintFrom = "title"; const paintPick = {}; // the last one you painted on each page
+// Tank and plane textures may still be downloading when saved paint is read.
+const hasOriginal = id => CONFIG.vehicles[id].kind !== "soldier";
 function loadPaint() {
   const saved = Account.read("Paint") || {};
   for (const [id, v] of Object.entries(CONFIG.vehicles)) {
     const s = saved[id] || {}, d = v.paint;
-    paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && (globalThis.MODELS[id] || {}).skin)) ? s.pattern : d.pattern };
+    paints[id] = { body: isColor(s.body) ? s.body : d.body, second: isColor(s.second) ? s.second : d.second, pattern: (Object.hasOwn(PAINT.patterns, s.pattern) || (s.pattern === "original" && hasOriginal(id))) ? s.pattern : d.pattern };
   }
 }
 loadPaint();
 // Some models came with their own colors, which you can pick instead of a pattern
-const patternsFor = id => ({ ...((globalThis.MODELS[id] || {}).skin ? { original: "Original" } : {}), ...PAINT.patterns });
+const patternsFor = id => ({ ...(hasOriginal(id) ? { original: "Original" } : {}), ...PAINT.patterns });
 const choices = (list, on) => list.map(([id, name]) => `<button data-value="${id}" aria-pressed="${id === on}">${name}</button>`).join("");
 const swatches = (on, label) => Object.entries(PAINT.colors).map(([n, c]) => `<button class="swatch" data-value="${c}" title="${n}" aria-label="${n}" aria-pressed="${c === on}" style="background:${c}"></button>`).join("") +
   `<input type="color" value="${on}" title="Pick any color" aria-label="${label}: pick any color">`;
@@ -316,7 +327,7 @@ $("upgradeStats").onclick = e => {
   const again = $("upgradeStats").querySelector(`[data-stat=${stat}]`); if (!again.disabled) again.focus();
 };
 $("upgradeDone").onclick = () => { if (upgradeFrom === "menu" && (kindOf(upgrading) !== "ship" || sails())) choice = upgrading; show(upgradeFrom); };
-$("paintTitle").onclick = () => openPaintShop("title"); $("paintMenu").onclick = () => openPaintShop("menu");
+$("paintTitle").onclick = () => whenReady(() => openPaintShop("title"), "Opening paint shop"); $("paintMenu").onclick = () => openPaintShop("menu");
 $("paintDone").onclick = () => { if (paintFrom === "menu" && (kindOf(painting) !== "ship" || sails())) choice = painting; show(paintFrom); };
 $("paintReset").onclick = () => { Object.assign(paints[painting], CONFIG.vehicles[painting].paint); setPaint("pattern", paints[painting].pattern); };
 $("paintKinds").onclick = e => { const kind = e.target.dataset.kind; if (kind) { painting = paintPick[kind] || lastPick[kind]; drawPaintShop(); } };
@@ -384,14 +395,13 @@ $("mapCards").onclick = e => {
   lastMap = id;
   if (lobbyMaps === "create") { enterRoom("create", "", { public: true, map: id, side }); }
   else if (lobbyMaps) { lobbyMaps = false; send({ type: "settings", map: id, side }); show("together"); }
-  else newBattle(id);
+  else whenReady(() => newBattle(id), "Starting " + CONFIG.maps[id].name);
 };
 $("mapBack").onclick = () => show(lobbyMaps ? "together" : world ? "end" : "title");
 function newBattle(mapId) {
   startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
 }
 function beginBattle(mapId) {
-  Music.begin(mapId);
   lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
 }
 $("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
@@ -591,7 +601,7 @@ $("lateJoin").onchange = e => send({ type: "settings", late: e.target.checked })
 $("teamPick").onclick = e => {
   if (e.target.dataset.team) send({ type: "team", team: Number(e.target.dataset.team) });
 };
-$("togetherOpen").onclick = () => { leaveRoom(); show("together"); };
+$("togetherOpen").onclick = () => whenReady(() => { leaveRoom(); show("together"); }, "Opening lobby");
 $("togetherBack").onclick = () => { if (wanted) { leaveRoom(); show("together"); } else closeTogether(); };
 $("togetherGo").onclick = () => { startAudio(); if (lobbyInfo.battle) send({ type: "join" }); else if (lobbyInfo.map) send({ type: "start" }); else $("changeMap").onclick(); };
 $("changeMap").onclick = () => { lobbyMaps = "room"; show("maps"); };
@@ -1118,9 +1128,25 @@ function minimap(v) {
 
 // ---------- Main loop ----------
 let last = 0, spare = 0, uiTimer = 0;
+// Music is optional. A missing file or an unsupported audio API must never stop the game loop.
+let musicWorld, musicEnabled = true, interacted = false, musicStarted = false;
+function updateMusic(dt, gesture = false) {
+  if (!musicEnabled || !interacted || !window.Music) return;
+  try {
+    if (gesture || !musicStarted) { Music.unlock(); musicStarted = true; }
+    if (musicWorld !== world) {
+      if (world) Music.begin(world.map);
+      musicWorld = world;
+    }
+    Music.update(dt, mode, world, me, muted);
+  } catch (error) {
+    musicEnabled = false;
+    console.warn("Music unavailable", error);
+  }
+}
 function unlockMusic() {
-  Music.unlock();
-  Music.update(0, mode, world, me, muted);
+  interacted = true;
+  updateMusic(0, true);
 }
 addEventListener("pointerdown", unlockMusic);
 addEventListener("keydown", unlockMusic);
@@ -1152,8 +1178,9 @@ function tick(dt) {
     if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
     if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
+  updateMusic(dt);
+  if (!graphicsReady) return;
   moveCamera(dt);
-  Music.update(dt, mode, world, me, muted);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
@@ -1227,15 +1254,22 @@ for (const row of document.querySelectorAll(".graphics")) {
 }
 let savedLevel = "medium"; try { savedLevel = localStorage.getItem("steelAndSkyGraphics") || "medium"; } catch (e) {}
 setGraphics(savedLevel);
-try { View.init($("view")); } catch (e) {
-  $("title").firstElementChild.innerHTML = "<h1>3D graphics are off</h1><p>This game needs WebGL. Try the latest Chrome, Firefox, or Safari.</p>"; throw e;
+function initGraphics(loadModel) {
+  try { View.init($("view"), loadModel); } catch (error) {
+    console.error(error);
+    throw new Error("Could not start 3D graphics. Check that WebGL is enabled.");
+  }
+  addEventListener("resize", resize);
+  resize();
+  graphicsReady = true;
+  if (pending) pending();
 }
-addEventListener("resize", resize); resize(); requestAnimationFrame(frame);
+requestAnimationFrame(frame);
 // Signing in or out changes whose coins, upgrades, paint, and name these are
 Account.start({ show, reload() {
   loadUpgrades(); loadCoins(); refundUpgrades(); saveCoins(); loadPaint();
   if (document.activeElement !== $("myName")) $("myName").value = myName = Account.read("Name");
   if (mode === "upgrade") drawUpgrades(); if (mode === "paint") drawPaintShop();
 } });
-globalThis.Game = { tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
+globalThis.Game = { initGraphics, tick, get world() { return world; }, get me() { return me; }, get mode() { return mode; }, look, setLook(y, p) { look.yaw = y; look.pitch = p; }, setZoom(z) { zoom = z; } };
 })();

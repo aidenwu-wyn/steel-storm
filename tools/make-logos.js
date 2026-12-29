@@ -56,6 +56,10 @@ http.createServer((req, res) => {
   if (!/^\/(index\.html|js\/(models\/)?[\w-]+\.js|lib\/[\w.-]+\.js)$/.test(url) || !fs.existsSync(path.join(HOME, url))) { res.writeHead(404); return res.end(); }
   let text = fs.readFileSync(path.join(HOME, url), "utf8");
   if (url === "/js/render.js") text = text.replace("globalThis.View = {", "globalThis.View = { makeModel, nestModel, get renderer() { return renderer; }, get scene() { return scene; },");
-  if (url === "/index.html") text = text.replace("</body>", `<script>addEventListener("load", () => setTimeout(() => (${shoot})(${JSON.stringify(LIST)}), 3000));</script></body>`);
+  if (url === "/index.html") text = text.replace("</body>", () => `<script>(${async (shoot, list, ids) => { // the game loads its models one by one, so get all of these first
+    while (!globalThis.View || !View.scene || !document.getElementById("loading").hidden) await new Promise(r => setTimeout(r, 200));
+    await Promise.all(ids.filter(id => !MODELS[id]).map(id => new Promise((yes, no) => { const s = document.createElement("script"); s.src = `js/models/${id}.js`; s.onload = yes; s.onerror = no; document.head.append(s); })));
+    shoot(list);
+  }})(${shoot}, ${JSON.stringify(LIST)}, ${JSON.stringify(LIST.map(l => l[1]).filter(id => fs.existsSync(path.join(HOME, "js/models", id + ".js"))))});</script></body>`);
   res.writeHead(200, { "Content-Type": url.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8", "Cache-Control": "no-store" }); res.end(text);
 }).listen(PORT, () => console.log(`Open http://localhost:${PORT}/ and wait for "Done". Then press Ctrl+C here.`));
