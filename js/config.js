@@ -128,21 +128,28 @@ globalThis.CONFIG = {
     colors: { Olive: "#5f7556", Forest: "#33472f", Sand: "#c2a878", Brown: "#6b4e37", Gray: "#748a96", Charcoal: "#32363a",
       White: "#e9e8e1", Red: "#b5382c", Orange: "#e0782b", Yellow: "#e8c33c", Green: "#4fa04a", Teal: "#2c8f8c", Blue: "#3468b8", Purple: "#7150a8", Pink: "#e286ab" },
   },
+  // MP3 filenames in music/, without the extension. A map can also use its own array.
+  soundtracks: {
+    open: ["Rolling-Thunder-Pulse", "Iron-Horizon"],
+    winter: ["Frozen-Front-II", "Whiteout"],
+    urban: ["City-of-Ashes", "Broken-Streets"],
+    coastal: ["Storm-the-Shores", "Undertow"],
+  },
   // The layout of each map is in sim.js, and its colors are in render.js.
   maps: {
-    hills: { name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
-    normandy: { assault: true, name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
-    stalingrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
-    kursk: { name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
-    leningrad: { assault: { tickets: 1100, defendWait: 9 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
-    iwojima: { assault: { captureTime: 45, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
-    okinawa: { assault: true, name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
-    alamein: { name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
+    hills: { soundtrack: "open", name: "Green Hills", about: "Rolling hills with a village in the middle. Good for everything." },
+    normandy: { soundtrack: "coastal", assault: true, name: "Normandy", about: "Fight from a beach with bunkers to fields split by hedgerows." },
+    stalingrad: { soundtrack: "urban", assault: { tickets: 1100, defendWait: 9 }, name: "Stalingrad", about: "A ruined city with two broken factories. Great for infantry." },
+    kursk: { soundtrack: "open", name: "Kursk", about: "Huge golden fields with trenches. Great for tanks." },
+    leningrad: { soundtrack: "winter", assault: { tickets: 1100, defendWait: 9 }, name: "Leningrad", about: "A snowy city with a frozen river. You can drive on the ice!" },
+    iwojima: { soundtrack: "coastal", assault: { captureTime: 45, defendWait: 7 }, name: "Iwo Jima", about: "A volcano island with black sand. Fight your way up Mount Suribachi! Has ships." },
+    okinawa: { soundtrack: "coastal", assault: true, name: "Okinawa", about: "Steep green ridges, bunkers, and a castle on a hill in the middle. Has ships." },
+    alamein: { soundtrack: "open", name: "El Alamein", about: "A hot desert with sand dunes, rocky ridges, and trenches. Great for long tank shots." },
     // battle: changes to the teams on this map only
-    midway: { name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
+    midway: { soundtrack: "coastal", name: "Midway", about: "Two small islands with shallow water between them, and ocean all around. Lots of planes and ships!",
       battle: { tickets: 1700, team: { soldier: 6, plane: 10, tank: 4 }, bombers: 2, ships: { destroyer: 3, battleship: 2 } } },
-    bulge: { assault: true, name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
-    incheon: { assault: { tickets: 1600, captureTime: 55, defendWait: 6 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
+    bulge: { soundtrack: "winter", assault: true, name: "The Bulge", about: "A thick snowy forest with roads, foxholes, and a village. Watch out for ambushes!" },
+    incheon: { soundtrack: "urban", assault: { tickets: 1600, captureTime: 55, defendWait: 6 }, name: "Incheon", about: "A port city with docks, cranes, and a hill to climb. Has ships." },
   },
   // Nations, in the order of the buttons in the menu. A vehicle without a nation is made up.
   // Plane radar. range: meters. sweep: seconds for one turn of the line.

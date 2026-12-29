@@ -5,20 +5,31 @@ require("./js/config.js"); const Sim = require("./js/sim.js"), Net = require("./
 const PORT = +process.env.PORT || Net.PORT, USUAL = +(process.env.USUAL ?? (process.env.PORT ? 0 : Net.USUAL)), CFG = globalThis.CONFIG, HOME = __dirname;
 
 // ---------- The game's files, for the other computer's browser ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
+const TYPES = { ".mp3": "audio/mpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
 const files = (req, res) => {
   const no = code => { res.writeHead(code); res.end(); };
   let url; try { url = decodeURIComponent(req.url.split("?")[0]); } catch (e) { return no(400); }
   if (req.method !== "GET" && req.method !== "HEAD") return no(405);
   if (url === "/") url = "/index.html";
-  if (!/^\/(index\.html|js\/(models\/)?[\w-]+\.js|lib\/[\w.-]+\.js)$/.test(url)) return no(404); // only the game, nothing else on this computer
+  if (!/^\/(index\.html|music\/[\w-]+\.mp3|js\/(models\/)?[\w-]+\.js|lib\/[\w.-]+\.js)$/.test(url)) return no(404); // only the game, nothing else on this computer
   const file = path.join(HOME, url);
   fs.stat(file, (err, s) => {
     if (err || !s.isFile()) return no(404);
     const tag = `"${s.size}-${Math.round(s.mtimeMs)}"`, head = { "Content-Type": TYPES[path.extname(file)], "Cache-Control": "no-cache", ETag: tag };
     if (req.headers["if-none-match"] === tag) { res.writeHead(304, head); return res.end(); }
-    res.writeHead(200, { ...head, "Content-Length": s.size }); if (req.method === "HEAD") return res.end();
-    fs.createReadStream(file).on("error", () => res.destroy()).pipe(res);
+    // Media players can request just the first bytes or seek within a track.
+    let start = 0, end = s.size - 1;
+    const music = url.startsWith("/music/");
+    if (music) head["Accept-Ranges"] = "bytes";
+    const range = music && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
+    if (range) {
+      start = +range[1];
+      if (range[2]) end = Math.min(end, +range[2]);
+      if (start > end) { res.writeHead(416, { "Content-Range": "bytes */" + s.size }); return res.end(); }
+      head["Content-Range"] = "bytes " + start + "-" + end + "/" + s.size;
+    }
+    res.writeHead(range ? 206 : 200, { ...head, "Content-Length": end - start + 1 }); if (req.method === "HEAD") return res.end();
+    fs.createReadStream(file, range ? { start, end } : undefined).on("error", () => res.destroy()).pipe(res);
   });
 };
 // The page is also shared on the usual address, because browsers save coins and vehicles for each address.

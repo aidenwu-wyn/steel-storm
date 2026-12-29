@@ -2,7 +2,7 @@
 // The player's own settings: volume, mouse speed, crosshair, FPS, and keys. Saved in the browser.
 globalThis.Settings = (() => {
 const SAVE = "steelAndSkySettings";
-const SLIDERS = { main: [0, 100, 100], guns: [0, 100, 100], engines: [0, 100, 100], beeps: [0, 100, 100], mouse: [20, 300, 100], aimMouse: [20, 300, 100] }; // least, most, normal, in percent
+const SLIDERS = { main: [0, 100, 100], music: [0, 100, 60], guns: [0, 100, 100], engines: [0, 100, 100], beeps: [0, 100, 100], mouse: [20, 300, 100], aimMouse: [20, 300, 100] }; // least, most, normal, in percent
 const COLORS = { White: "#f3f1e7", Yellow: "#ffe14d", Green: "#7dff6b", "Light blue": "#52e5ff", Pink: "#ff6bd6", Red: "#ff4a30" }, SIZES = { Small: 0.7, Normal: 1, Big: 1.5, Huge: 2 };
 // Every action and its normal key. "all" works in everything; the others only in that kind of vehicle, so they can share keys with each other.
 const GROUPS = { all: "Everything", tank: "Tanks", plane: "Planes", soldier: "Soldiers" };
@@ -23,7 +23,7 @@ const clash = (a, b) => a !== b && (ACTIONS[a][0] === ACTIONS[b][0] || ACTIONS[a
 const now = { keys: {} };
 let changed = false; // true when any key is not the normal one
 function resetPart(part) {
-  if (part === "sound") for (const k of ["main", "guns", "engines", "beeps"]) now[k] = SLIDERS[k][2];
+  if (part === "sound") for (const k of ["main", "music", "guns", "engines", "beeps"]) now[k] = SLIDERS[k][2];
   if (part === "controls") { now.mouse = now.aimMouse = 100; for (const a in ACTIONS) now.keys[a] = ACTIONS[a][2]; changed = false; }
   if (part === "screen") Object.assign(now, { color: "White", size: "Normal", fps: false });
 }
