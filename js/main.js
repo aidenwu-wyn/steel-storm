@@ -391,6 +391,7 @@ function newBattle(mapId) {
   startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
 }
 function beginBattle(mapId) {
+  Music.begin(mapId);
   lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
 }
 $("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
@@ -1117,6 +1118,13 @@ function minimap(v) {
 
 // ---------- Main loop ----------
 let last = 0, spare = 0, uiTimer = 0;
+function unlockMusic() {
+  Music.unlock();
+  Music.update(0, mode, world, me, muted);
+}
+addEventListener("pointerdown", unlockMusic);
+addEventListener("keydown", unlockMusic);
+addEventListener("click", unlockMusic);
 function tick(dt) {
   if (world && !world.over) {
     if (!frozen) { readInput(); spare = Math.min(spare + dt, 0.1); }
@@ -1145,6 +1153,7 @@ function tick(dt) {
     if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
   moveCamera(dt);
+  Music.update(dt, mode, world, me, muted);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
   drawHud(frozen ? 0 : dt);
@@ -1182,7 +1191,7 @@ function drawSettings() {
 const TRY = { main: () => tone(520, 760, 0.25, 0.16), beeps: () => tone(520, 760, 0.25, 0.16), guns: () => noise(1.1, 500, 0.6), engines: () => { noise(1.4, 700, 0.16, "engines"); tone(70, 95, 1.4, 0.14, "engines"); } };
 for (const r of document.querySelectorAll("#settings input[type=range]")) {
   const k = r.dataset.set; [r.min, r.max] = Settings.SLIDERS[k]; r.step = 5;
-  r.oninput = () => { Settings.now[k] = +r.value; if (TRY[k]) muted = false; changedSettings(); };
+  r.oninput = () => { Settings.now[k] = +r.value; if (TRY[k] || k === "music") muted = false; changedSettings(); };
   if (TRY[k]) r.onchange = () => { startAudio(); if (audio) TRY[k](); };
 }
 $("crossColors").onclick = e => { if (e.target.dataset.color) { Settings.now.color = e.target.dataset.color; changedSettings(); } };

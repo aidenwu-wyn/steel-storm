@@ -503,11 +503,26 @@ Esc frees the mouse. Hold Tab to see the stats. M turns the sound off and on, an
 Opens from the main menu and the Esc screen. Everything is saved in the browser, and "Reset this page" puts one page back to normal.
 | Page | Settings |
 |---|---|
-| Sound | Main volume, guns and explosions, engines, beeps and alerts. Letting go of a slider plays a sound to try it. |
+| Sound | Main volume, music, guns and explosions, engines, beeps and alerts. Music changes as you move its slider. The other sliders play a sample when you let go. |
 | Controls | Mouse speed, mouse speed when zoomed in (both 20% to 300%), and a key for every action |
 | Screen | Graphics, crosshair color (6) and size (4), show FPS |
 
 **Keys:** click a key, then press a new key or mouse button. Esc cancels. Tanks, planes, and soldiers can use the same key for different things. If a key is taken, the two actions swap, so nothing is left without a key. Hints on the screen and "How to play" show your own keys. The keys above are the normal ones. Arrow keys also drive, unless you use them for something else.
+
+## Soundtrack
+
+Music starts with the first click or key press. Music volume defaults to 60% and follows main volume and mute. The main menu plays Solemn Majesty. The workshop plays War Machine. The lobby, map picker and first deployment screen play Orders Received.
+
+| Map setting | Battle tracks |
+|---|---|
+| `open` | Rolling Thunder, Iron Horizon |
+| `winter` | Frozen Front II, Whiteout |
+| `urban` | City of Ashes, Broken Streets |
+| `coastal` | Storm the Shores, Undertow |
+
+Each player picks a random opening track automatically, skipping the previous opening for that category during the same session. Tracks crossfade and rotate during the match. Music softens while respawning, spectating or using the in-battle menus. Either team's last stand switches to Last Stand. Victory Drive and Power Down play once for a win or loss. A draw returns to the menu theme.
+
+For a new map, set `soundtrack: "winter"` or another category in `js/config.js`. A missing setting uses `open`. To add a track, put its MP3 in `music/` and add its filename without the extension to the category in `CONFIG.soundtracks`. Use letters, digits, hyphens or underscores. For a special map, give it its own list, for example `soundtrack: ["Whiteout"]`. Run `node tools/test-music.js` to check the map playlists.
 
 ## Graphics
 Realistic style: a sky with moving clouds and a sun that fit each map, reflections on metal, glass, and water, waves with foam on the beach, textured ground and walls, grass and wheat that move in the wind, leafy trees, panel lines and rivets on vehicles, rounded soldiers, soft smoke and fire, sparks, and burn marks.
@@ -525,6 +540,7 @@ It is only for looks. Grass and smoke from fires don't change what bots can see,
 **Internet play:** needs online hosting, which may cost money, so check before setting it up.
 
 ## Files
+- `js/music.js` and `music/`: music selection, playback and streaming MP3 files
 - `index.html`: the page, menus, and styles. Double-click to play.
 - `js/config.js`: vehicle stats and battle settings, the easiest place to change things
 - `js/sim.js`: all game rules and bots, with no graphics, so a multiplayer server can reuse it
