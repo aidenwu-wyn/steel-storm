@@ -1,0 +1,25 @@
+# Puts the game on Firebase Hosting each time main changes, unless only notes (.md files) changed.
+name: Deploy to Firebase
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the version on the title screen
+        run: |
+          sed -i "s|<div id=\"version\">[^<]*</div>|<div id=\"version\">Version $GITHUB_RUN_NUMBER, $(date -u +%Y-%m-%d)</div>|" index.html
+          grep -F "Version $GITHUB_RUN_NUMBER," index.html
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: steelstorm-e23d5
+          channelId: live

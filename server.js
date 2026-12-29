@@ -254,5 +254,5 @@ usual.on("error", () => {}); // "Start server.command" may already share the gam
 server.listen(PORT, async () => {
   if (USUAL) { if (!(await isOn(USUAL))) await new Promise(done => { usual.once("error", done); usual.listen(USUAL, done); }); if (await isOn(USUAL)) page = USUAL; }
   const list = addresses();
-  console.log(`\n  Steel and Sky: multiplayer game is on!\n\n  On this computer: open the game and click "Play together".\n  On the other computer (same Wi-Fi), open this in a browser:\n\n      ${list[0] || "(connect to Wi-Fi first, then start this again)"}\n\n  Keep this window open while you play. Close it to stop.\n`);
+  console.log(`\n  Steelstorm: multiplayer game is on!\n\n  On this computer: open the game and click "Play together".\n  On the other computer (same Wi-Fi), open this in a browser:\n\n      ${list[0] || "(connect to Wi-Fi first, then start this again)"}\n\n  Keep this window open while you play. Close it to stop.\n`);
 });

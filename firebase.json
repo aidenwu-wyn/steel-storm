@@ -1,0 +1,45 @@
+{
+  "hosting": [
+    {
+      "site": "steelstorm",
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/.*/**",
+        "**/node_modules/**",
+        "assets/**",
+        "tools/**",
+        "share/**",
+        "moved/**",
+        "server.js",
+        "soldier-game.html",
+        "**/*.md",
+        "**/*.command",
+        "**/*.log"
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "steelstorm-e23d5",
+      "public": "moved",
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://steelstorm.web.app/",
+          "type": 302
+        }
+      ]
+    }
+  ]
+}
