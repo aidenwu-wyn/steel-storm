@@ -109,6 +109,9 @@ File names describe the look; they are not exact copies of real vehicles.
 | `vehicles/tank-leopardc1.glb` | 7,384 | made for this game with `tools/make-planes.py`, not used now | - | - |
 | `vehicles/tank-centurion.glb` | 8,704 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/tank-jagdpanther.glb` | 8,124 | made for this game with `tools/make-planes.py` | - | - |
+| `vehicles/tank-amx10.glb` | 6,964 | made for this game with `tools/make-planes.py` | - | - |
+| `vehicles/tank-asu85.glb` | 6,128 | made for this game with `tools/make-planes.py` | - | - |
+| `vehicles/tank-m56.glb` | 6,496 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/jet-kf21.glb` | 7,620 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/jet-j10.glb` | 12,599 | [Chengdu J10 "Vigorous Dragon"](https://sketchfab.com/3d-models/chengdu-j10-vigorous-dragon-3a1a1863e9ba44e88d35da0d5f23caeb), changed with `tools/make-planes.py` | andertan | CC BY 4.0 |
 | `vehicles/bomber-leo451.glb` | 7,931 | [Lioré et Olivier LeO 451](https://sketchfab.com/3d-models/liore-et-olivier-leo-451-e9189fa42df8428085b37ba5d19a1aef), changed with `tools/make-planes.py` | RedC130 | CC BY 4.0 |

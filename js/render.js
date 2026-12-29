@@ -432,7 +432,7 @@ const FLAG_SPOTS = {
   su100: [2.25, 0.55, 0.8], lancaster: [1.2, -3.67, 1.4], j20: [0.5, -4.5, 0.5], rafale: [0.9, -4.15, 0.95], mirage2000: [1.2, -4.2, 0.9], me262: [0.05, -3.2, 0.75],
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], p51: [0.7, -4.15, 0.65], cf188: [0.85, -2.75, 0.65], alphajet: [1, -4.35, 1],
-  challenger3: [2.3, -0.35, 0.5], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8],
+  challenger3: [2.3, -0.35, 0.5], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8], amx10: [2.18, -0.6, 0.6], asu85: [1.9, -0.2, 0.75], m56: [1.8, -2.4, 0.6],
   leopardc1: [2.3, -1.4, 0.5], centurion: [1.07, 0.39, 0.5],
 };
 const flagPaint = {}, flagShapes = {};
@@ -842,6 +842,10 @@ const READY = {
   tiger: { up: 2.25, hull: [1.66, 1.62, -0.6], antenna: [-0.8, 0.25, -1.0], roll: { x: 1.5, wheels: [[2.11, 0.51, 0.42], [1.02, 0.51, 0.42], [-0.08, 0.51, 0.42], [-1.19, 0.51, 0.42]], ends: [[2.77, 0.82, 0.36], [-2.4, 0.55, 0.31]] } },
   is2: { up: 2.05, hull: [1.88, 1.1, -0.6], antenna: [-0.7, 0.2, -1.2], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.68, 0.29], [-2.75, 0.7, 0.32]] } },
   achilles: { up: 2.1, hull: [1.9, 1.18, -0.6], antenna: [-0.75, 0.3, -1.5], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.74, 0.31], [-2.65, 0.7, 0.3]] } },
+  // tires: big wheels on the ground, and no tracks around them
+  amx10: { up: 2.15, hull: [1.83, 1.42, -0.6], antenna: [-0.85, 0.3, -1.4], roll: { tires: true, x: 1.5, wheels: [[2.1, 0.62, 0.62], [0, 0.62, 0.62], [-2.1, 0.62, 0.62]], ends: [] } },
+  asu85: { up: 1.98, hull: [1.8, 1.28, -0.9], roll: { x: 1.47, wheels: [[1.95, 0.46, 0.38], [1.17, 0.46, 0.38], [0.39, 0.46, 0.38], [-0.39, 0.46, 0.38], [-1.17, 0.46, 0.38], [-1.95, 0.46, 0.38]], ends: [[2.68, 0.74, 0.3], [-2.68, 0.72, 0.3]] } },
+  m56: { up: 2.2, hull: [1.8, 1.3, -0.2], roll: { x: 1.46, wheels: [[1.8, 0.56, 0.5], [0.6, 0.56, 0.5], [-0.6, 0.56, 0.5], [-1.8, 0.56, 0.5]], ends: [[2.6, 0.78, 0.31], [-2.55, 0.68, 0.3]] } },
   type89: { up: 2.02, hull: [1.92, 1.2, -0.9], antenna: [-0.9, 0.3, -1.8], roll: { x: 1.5, wheels: [[1.95, 0.43, 0.36], [1.17, 0.43, 0.36], [0.39, 0.43, 0.36], [-0.39, 0.43, 0.36], [-1.17, 0.43, 0.36], [-1.95, 0.43, 0.36]], ends: [[2.65, 0.73, 0.3], [-2.65, 0.73, 0.3]] } },
   leopard2: { up: 2.05, hull: [1.92, 1.2, -0.9], antenna: [-0.8, 0.3, -1.9], roll: { x: 1.42, wheels: [[2.27, 0.41, 0.33], [1.54, 0.41, 0.33], [0.76, 0.41, 0.33], [0.02, 0.41, 0.33], [-0.73, 0.41, 0.33], [-1.46, 0.41, 0.33], [-2.24, 0.41, 0.33]], ends: [[3.09, 0.91, 0.28], [-2.78, 0.82, 0.32]] } },
   k1: { up: 2, hull: [1.93, 1.1, -0.9], antenna: [-0.85, 0.2, -1.5], roll: { x: 1.5, wheels: [[1.9, 0.45, 0.39], [1.13, 0.45, 0.39], [0.36, 0.45, 0.39], [-0.41, 0.45, 0.39], [-1.18, 0.45, 0.39], [-1.95, 0.45, 0.39]], ends: [[2.6, 0.73, 0.31], [-2.7, 0.74, 0.32]] } },
@@ -891,7 +895,8 @@ function ready(id, g, turret, gun, body, mark, more) { // more: groups for other
   const original = body.userData.original, places = more || { hull: g, turret, gun };
   if (R && R.roll) {
     const { x, wheels, ends } = R.roll, w = parts.find(p => p.where === "wheel"), all = [...wheels, ...ends], one = shape(w); if (w.u && original) one.setAttribute("uv", new T.BufferAttribute(w.u.slice(), 2)); else one.setAttribute("uv", new T.BufferAttribute(new Float32Array(w.p.length / 3 * 2), 2));
-    loops(g, all.map(([z, y, r]) => [z, y, r + 0.05]), x, LINK, linkShape, one, [-1, 1].flatMap(s => all.map(([z, y, r]) => ({ s, x: s * x, y, z, r }))), original ? body : w.paint === "track" ? M.rubber : M.road);
+    loops(g, all.map(([z, y, r]) => [z, y, r + 0.05]), x, LINK, linkShape, one, [-1, 1].flatMap(s => all.map(([z, y, r]) => ({ s, x: s * x, y, z, r }))), original ? body : w.paint === "track" || R.roll.tires ? M.rubber : M.road);
+    if (R.roll.tires) g.userData.tracks.links.count = 0;
   }
   let last; for (const { where, paint, p, n, u } of parts) {
     if (!places[where] || (paint === "decal" && !original)) continue; // small pictures that only belong to the original look

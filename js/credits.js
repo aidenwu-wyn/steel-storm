@@ -422,7 +422,9 @@ globalThis.CREDITS = {
  ],
  "ours": [
   "achilles",
+  "amx10",
   "amx30",
+  "asu85",
   "centurion",
   "cf188",
   "f22",
@@ -432,6 +434,7 @@ globalThis.CREDITS = {
   "k1",
   "k2",
   "kf21",
+  "m56",
   "p51",
   "type89",
   "type96"
