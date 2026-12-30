@@ -522,6 +522,8 @@ function cockpitBox(v) {
   const [back, front, low, top] = CFG.cockpit[v.type] || CFG.cockpit[v.spec.bombs ? "bomber" : "jet"], k = v.spec.scale || 1;
   return [V(0, (low + top) / 2 * k + 1.6 * (k - 1), (back + front) / 2 * k), V(CFG.cockpit.width * k, (top - low) / 2 * k, (front - back) / 2 * k)];
 }
+// Where the pilot's eyes are
+const pilotEye = v => { const [c, h] = cockpitBox(v); return add(v, toWorld(v, V(0, c.y + h.y * 0.6, c.z))); };
 // Does a bullet that hit a plane here go on to reach the pilot? The belly stops bullets from below.
 const hitsPilot = (v, local, dir) => { const d = norm(toLocal(v, dir)); return d.y < 0.35 && !!segBox(add(local, d, -0.05), V(d.x * CFG.cockpit.deep, d.y * CFG.cockpit.deep, d.z * CFG.cockpit.deep), ...cockpitBox(v)); };
 const HULL_C = V(0, 1.25, 0), HULL_H = V(1.8, 0.75, 3.3), TUR_C = V(0, 2.5, 0), TUR_H = V(1.35, 0.55, 1.6);
@@ -2293,7 +2295,7 @@ function step(w, dt) {
   else if (w.time >= CFG.battle.maxTime) w.over = { winner: diff ? most(held) : most(w.tickets), how: "time", held }; // same number of points: more tickets wins
 }
 
-return { setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+return { pilotEye, setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map, makePlan, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 }
 globalThis.Sim = createSimulation();

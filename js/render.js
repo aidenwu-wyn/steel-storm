@@ -1217,7 +1217,27 @@ function stepWrecks(w, dt) {
 const basis = new T.Matrix4(), v3 = a => new T.Vector3(a.x, a.y, a.z);
 // Slowing down close to its own carrier, so the wheels come out early
 const nearCarrier = (w, v) => { const c = w.carriers[v.team]; return !!c && v.speed < 66 && v.y < 70 && Math.hypot(c.x - v.x, c.z - v.z) < 420; };
-function syncVehicles(w, dt, hideId, myId) {
+// What a pilot sees in first person: a dashboard with dials and the bars of the canopy. All planes share it, because many models are hollow inside.
+let cockpit = null;
+function dials() {
+  const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 512; c.height = 160; x.fillStyle = "#23282a"; x.fillRect(0, 0, 512, 160);
+  for (const [at, r, turn] of [[70, 46, 2.4], [186, 54, 0.6], [326, 54, 4], [442, 46, 5.4]]) {
+    x.fillStyle = "#0b0e0f"; x.strokeStyle = "#5c666a"; x.lineWidth = 5; x.beginPath(); x.arc(at, 80, r, 0, 6.3); x.fill(); x.stroke();
+    x.strokeStyle = "#d9dccf"; x.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; x.beginPath(); x.moveTo(at + Math.cos(a) * r * 0.72, 80 + Math.sin(a) * r * 0.72); x.lineTo(at + Math.cos(a) * r * 0.86, 80 + Math.sin(a) * r * 0.86); x.stroke(); }
+    x.strokeStyle = "#ffb04a"; x.lineWidth = 4; x.beginPath(); x.moveTo(at, 80); x.lineTo(at + Math.cos(turn) * r * 0.66, 80 + Math.sin(turn) * r * 0.66); x.stroke();
+  }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+function cockpitModel() { // measured from the pilot's eyes
+  const g = new T.Group(), dark = new T.MeshStandardMaterial({ color: 0x2a3032, roughness: 0.9 }), frame = new T.MeshStandardMaterial({ color: 0x3d4649, roughness: 0.7 });
+  const panel = new T.Mesh(new T.PlaneGeometry(0.92, 0.29), new T.MeshBasicMaterial({ map: dials() })); panel.position.set(0, -0.6, 0.86); panel.rotation.set(-0.35, Math.PI, 0, "YXZ"); g.add(panel);
+  box(g, 1.3, 0.05, 0.4, 0, -0.44, 1.02, dark); box(g, 1.3, 0.5, 0.1, 0, -0.72, 0.98, dark); // the top and front of the dashboard
+  for (const s of [-1, 1]) { box(g, 0.14, 0.09, 2.6, s * 0.7, -0.42, -0.1, dark); box(g, 0.05, 0.6, 2.6, s * 0.76, -0.74, -0.1, dark); } // the sides
+  for (const [z, r] of [[1.15, 0.7], [-0.35, 0.74]]) { const hoop = new T.Mesh(new T.TorusGeometry(r, 0.022, 8, 28, Math.PI), frame); hoop.scale.set(1, 1.3, 1); hoop.position.set(0, -0.42, z); g.add(hoop); } // canopy bars
+  g.traverse(o => { o.castShadow = o.receiveShadow = false; }); return g;
+}
+function syncVehicles(w, dt, hideId, myId, first) {
+  if (cockpit) cockpit.visible = false;
   const seen = new Set();
   let upgraded = false; // Spread geometry work over frames when several downloads finish at once.
   for (const v of [...w.vehicles, ...Sim.riders(w)]) {
@@ -1238,6 +1258,10 @@ function syncVehicles(w, dt, hideId, myId) {
       m.stride += v.speed * dt * 1.5; const swing = Math.min(1, v.speed / 5) * (v.running ? 0.95 : 0.6) * Math.sin(m.stride);
       m.legs[0].rotation.x = v.air ? 0.5 : swing; m.legs[1].rotation.x = v.air ? -0.4 : -swing;
       m.toss = Math.max(0, (m.toss || 0) - dt * 2.6); m.arms.rotation.x = (v.running ? 0.5 : -v.pitch) - Math.sin(m.toss * Math.PI) * 1.3; m.rifle.visible = v.weapon !== "rocket"; m.launcher.visible = !m.rifle.visible;
+      const own = !!first && v.id === myId; if (own || m.bare) { for (const c of m.g.children) if (c !== m.arms && c !== m.chute) c.visible = !own; m.bare = own; m.arms.position.set(0, 1.4, 0); }
+      if (own) { // only your arms and gun, held in front of the camera
+        const p = first.pitch, low = 0.25; m.g.rotation.set(0, first.yaw, 0); m.arms.position.set(0, 1.65 - low * Math.cos(p), low * Math.sin(p)); m.arms.rotation.x = -p + (v.running ? 0.3 : 0) - Math.sin(m.toss * Math.PI) * 1.3;
+      }
       continue;
     }
     if (v.type === "carrier") { // too big to rock in the waves
@@ -1267,6 +1291,10 @@ function syncVehicles(w, dt, hideId, myId) {
       }
       if (m.props) for (const p of m.props) p.rotation.z += dt * (v.broken.engine ? 1 : 4 + v.throttle * 24);
       setGlow(m, v.broken.engine ? 0 : v.boosting ? 1.5 : 0.2 + v.throttle * 0.8); m.gear.visible = v.ground || v.y - Sim.floor(w, v.x, v.z) < 14 || nearCarrier(w, v); m.missiles.forEach((b, i) => b.visible = i < v.missiles);
+    }
+    if (first && v.id === myId && v.kind === "plane" && hideId !== v.id) {
+      if (!cockpit) cockpit = cockpitModel(); if (cockpit.parent !== scene) scene.add(cockpit);
+      const e = Sim.pilotEye(v); m.g.visible = false; cockpit.visible = true; cockpit.position.set(e.x, e.y, e.z); cockpit.quaternion.copy(m.g.quaternion);
     }
     if (v.boosting) for (const [x, y, z] of m.engines) for (let i = 0; i < 2; i++) {
       const b = -z + 0.2 + Math.random() * v.speed * dt; puff(v.x - v.Z.x * b + v.X.x * x + v.Y.x * y, v.y - v.Z.y * b + v.X.y * x + v.Y.y * y, v.z - v.Z.z * b + v.X.z * x + v.Y.z * y, i ? 0xff8a34 : 0xffe08a, i ? 0.36 : 0.26, 0.14);
@@ -1376,9 +1404,9 @@ function event(e) {
   if (e.type === "crack") crack(e);
   if (e.type === "tree") falling.push({ n: e.n, yaw: e.yaw, tilt: 0 });
 }
-function draw(w, dt, hideId, myId) {
+function draw(w, dt, hideId, myId, first) { // first: where you look in first person
   weather(dt);
-  syncVehicles(w, dt, hideId, myId); syncNests(w);
+  syncVehicles(w, dt, hideId, myId, first); syncNests(w);
   syncFlying(w.shells, shellMeshes, s => { if (s.kind === "torpedo") { const b = new T.Group(); tube(b, 0.3, 0.3, 5, 0, 0, 0, M.steel); tube(b, 0.1, 0.3, 0.7, 0, 0, 2.8, M.teams[s.team]); return b; } if (s.kind === "grenade" || s.kind === "smoke") { const b = new T.Group(), o = s.kind === "smoke" ? tube(b, 0.075, 0.075, 0.26, 0, 0, 0, M.steel) : new T.Mesh(new T.SphereGeometry(0.1, 10, 8), M.track); if (s.kind === "smoke") tube(b, 0.08, 0.08, 0.07, 0, 0, 0.05, M.teams[s.team]); else { o.scale.z = 1.3; b.add(o); } return b; } if (s.kind === "charge") { const b = new T.Group(); tube(b, 0.55, 0.55, 1.5, 0, 0, 0, M.track, "x"); for (const x of [-0.5, 0.5]) tube(b, 0.6, 0.6, 0.12, x, 0, 0, M.steel, "x"); return b; } if (s.bomb) { const b = new T.Group(); tube(b, 0.4, 0.36, 1.9, 0, 0, 0, M.track); tube(b, 0.05, 0.4, 0.6, 0, 0, 1.25, M.teams[s.team]); box(b, 1.1, 0.07, 0.6, 0, 0, -1.1, M.steel); box(b, 0.07, 1.1, 0.6, 0, 0, -1.1, M.steel); return b; } if (s.kind === "rocket") { const r = missileModel(s); r.scale.setScalar(0.55); return r; } const m = new T.Mesh(shellGeo, tracer[s.team]); s.big ? m.scale.set(4 * s.boom, 4 * s.boom, 6 * s.boom) : s.kind === "shell" ? m.scale.set(1.8, 1.8, 7) : m.scale.set(1, 1, 6); return m; });
   syncFlying(w.missiles, missileMeshes, missileModel);
   for (const s of w.smokes || []) if (s.r > 1) for (let n = dt * 7 / Math.max(1, w.smokes.length / 2) + Math.random(); n >= 1; n--) { // thick white smoke, rolling slowly
@@ -1401,9 +1429,9 @@ function draw(w, dt, hideId, myId) {
   renderer.render(scene, camera);
 }
 const sunSide = new T.Vector3(0, 1, 0).cross(Looks.SUN).normalize(), sunUp = new T.Vector3().crossVectors(Looks.SUN, sunSide);
-function look(pos, dir, fov, focus) {
+function look(pos, dir, fov, focus, near = 0.5) {
   camera.position.set(pos.x, pos.y, pos.z); camera.lookAt(pos.x + dir.x, pos.y + dir.y, pos.z + dir.z);
-  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
   // Shadows move in steps of one shadow dot, so their edges don't shimmer.
   const dot = 220 / sun.shadow.mapSize.x, side = sunSide.clone().multiplyScalar(Math.round(sunSide.dot(focus) / dot) * dot), up = sunUp.clone().multiplyScalar(Math.round(sunUp.dot(focus) / dot) * dot);

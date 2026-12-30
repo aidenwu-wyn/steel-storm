@@ -829,19 +829,23 @@ function readInput() {
 // Looking through a sniper scope
 const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.boat && !me.vehicle.nest && me.vehicle.weapon !== "rocket");
 // ---------- Camera ----------
+// First person, if the player picked it in the settings. Not while riding in a plane, or on a pillbox or anti-air gun
+const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.boat && !v.nest);
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
 const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
 const leadPoint = (o, v) => add(o, o.Z, o.speed * dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
 // Where a moving enemy ship will be when shells fired now would land
 const shipLead = (o, v) => v.spec.sub ? add(Sim.intercept(add(v, v.Z, v.spec.long), o, v.spec.gun.speed), V(0, 3, 0)) : add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
+const EYE = { tank: 3.4 };
 function moveCamera(dt) {
-  const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus;
+  const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus; const first = firstPerson(v);
   if (!v) {
     if (mode === "title" || !me) { const a = performance.now() / 14000; pos = V(Math.sin(a) * 170, 62, Math.cos(a) * 170); dir = norm(sub(V(0, 8, 0), pos)); focus = V(0, 0, 0); }
     else { if (isOut()) { if (!watchable().includes(watched)) watchNext(); if (watched) lastPos = V(watched.x, watched.y, watched.z); }
       pos = add(lastPos, V(-Math.sin(look.yaw) * 45, 28, -Math.cos(look.yaw) * 45)); dir = norm(sub(add(lastPos, V(0, 3, 0)), pos)); focus = lastPos; }
   } else if (v.kind === "tank") {
     if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = 18; }
+    else if (first) { pos = add(v, v.Y, EYE.tank); fov = 68; } // looking out of the hatch
     else pos = add(add(v, V(0, 5.2, 0)), dir, -13);
     focus = v; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "ship") {
@@ -854,20 +858,21 @@ function moveCamera(dt) {
       const at = Sim.nestPivot(v.nest); pos = v.nest.type === "pillbox" ? add(at, V(Math.sin(look.yaw) * 1.6, 1.5, Math.cos(look.yaw) * 1.6)) : add(add(at, V(0, 1.1, 0)), dir, -2.9); fov = zoom ? 36 : 68; focus = v; lastPos = V(v.x, v.y, v.z);
     } else {
     let back = zoom ? 2 : 4.2; const wall = Sim.raycast({ vehicles: [] }, head, V(-dir.x, -dir.y, -dir.z), back + 0.4, 0); if (!wall.sky) back = Math.max(0.6, wall.dist - 0.4);
-    pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (v.boat) { pos = add(add(v.boat, V(0, 5, 0)), dir, -34); fov = 68; } else if (v.chute) { pos = add(add(v, V(0, 3, 0)), dir, zoom && v.chute === "open" ? -3 : -11); } else if (scoped()) pos = add(v, V(0, 1.65, 0)); focus = v; lastPos = V(v.x, v.y, v.z);
+    pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (v.boat) { pos = add(add(v.boat, V(0, 5, 0)), dir, -34); fov = 68; } else if (v.chute) { pos = add(add(v, V(0, 3, 0)), dir, zoom && v.chute === "open" ? -3 : -11); } else if (scoped()) pos = add(v, V(0, 1.65, 0)); if (first) { pos = add(v, V(0, 1.65, 0)); if (!zoom) fov = 72; } focus = v; lastPos = V(v.x, v.y, v.z);
     }
   } else {
     const big = v.spec.scale || 1, spot = zoom && !v.ground && Sim.bombSpot(world, v);
     if (spot) { pos = V(v.x, v.y - 3, v.z); dir = norm(sub(spot, pos)); } // bombsight: looks at the spot where a bomb would land
+    else if (first) pos = Sim.pilotEye(v);
     else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
     fov = planeFov += ((spot ? 34 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
   pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
-  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus);
+  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, first && v.kind !== "tank" ? 0.15 : 0.5);
   if (v && v.kind !== "plane") {
-    const skip = v.kind === "soldier" ? (scoped() ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
+    const skip = v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
     // On a ship, aiming close to an enemy ship's orange circle uses that ship's distance.
     if (v.kind === "ship") {
@@ -1320,7 +1325,7 @@ function tick(dt) {
   if (mode === "menu") drawStage(choice, dt);
   if (mode === "upgrade") drawUpgradeStage(upgrading, dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
-  View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0);
+  View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0, firstPerson(me && me.vehicle) ? look : null);
   drawHud(frozen ? 0 : dt);
 }
 const idle = Sim.createWorld();
@@ -1363,6 +1368,7 @@ function drawSettings() {
   for (const b of $("keyRows").querySelectorAll("button")) { const on = b.dataset.action === listening; b.textContent = on ? "Press a key..." : Settings.key(b.dataset.action); b.classList.toggle("listening", on); }
   for (const b of $("crossColors").children) b.setAttribute("aria-pressed", b.dataset.color === S.color);
   for (const b of $("crossSizes").children) b.setAttribute("aria-pressed", b.dataset.size === S.size);
+  for (const b of document.querySelectorAll(".views button")) b.setAttribute("aria-pressed", (b.dataset.on === "yes") === S[b.dataset.view]);
   for (const b of $("fpsChoice").querySelectorAll("button")) b.setAttribute("aria-pressed", (b.dataset.fps === "on") === S.fps);
   const c = $("crossPreview"), g = c.getContext("2d"), r = 2; c.width = 320 * r; c.height = 120 * r; g.scale(r, r);
   const back = g.createLinearGradient(0, 0, 0, 120); back.addColorStop(0, "#7fa6c4"); back.addColorStop(0.5, "#b9c6c4"); back.addColorStop(0.52, "#6d7a4a"); back.addColorStop(1, "#4c5a35"); g.fillStyle = back; g.fillRect(0, 0, 320, 120);
@@ -1377,6 +1383,7 @@ for (const r of document.querySelectorAll("#settings input[type=range]")) {
 }
 $("crossColors").onclick = e => { if (e.target.dataset.color) { Settings.now.color = e.target.dataset.color; changedSettings(); } };
 $("crossSizes").onclick = e => { if (e.target.dataset.size) { Settings.now.size = e.target.dataset.size; changedSettings(); } };
+for (const b of document.querySelectorAll(".views button")) b.onclick = () => { Settings.now[b.dataset.view] = b.dataset.on === "yes"; changedSettings(); };
 $("fpsChoice").onclick = e => { if (e.target.dataset.fps) { Settings.now.fps = e.target.dataset.fps === "on"; changedSettings(); } };
 // Changing a key: click its button, then press the new key or mouse button
 const KEY_NOTE = "Click a key to change it, then press the new key or mouse button. Esc cancels."; $("keyNote").textContent = KEY_NOTE;

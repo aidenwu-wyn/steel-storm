@@ -13,7 +13,7 @@ A 3D battle game with tanks, planes, and infantry for the web browser, inspired 
 Each step needs approval before it is built.
 
 ## Main decisions
-- 3D, with the camera behind the vehicle
+- 3D, with the camera behind the vehicle, or in first person if you pick it in the settings
 - Multiplayer with other people, plus a separate bot mode
 - Most important features: dogfights (bombs were later replaced by missiles), unlockable vehicles, realistic damage
 - **Vehicles are changed through a menu, never with a single key**
@@ -190,6 +190,8 @@ On the website, "Play together" works without a server, for free. The rooms and 
 - Everyone needs the same version of the game. If not, it asks to reload
 - The free plan allows 100 database connections at once. Only hosts and players looking at the list use one
 - Try it locally with the Firebase emulator (database, auth) and `?online` at the end of the address
+
+**First person:** in a tank you look out of the hatch, over your own gun. In a plane you sit in a cockpit that tilts with the plane; every plane has the same one. The horizon stays level, so the mouse works as usual. As a soldier you see your own arms and gun. Zooming, the bombsight, and the sniper scope work the same in both views. Ships, pillboxes, anti-air guns, and riding in the transport plane always use the normal view.
 
 **Save file:** a guest's progress belongs to one browser at one address, so this is how to move it, for example from a copy on your own computer to the website. The file has coins, unlocked vehicles, upgrades, paint, and totals, but no name or picture. Loading shows what the file has and what it replaces, and asks first. A file that isn't a Steelstorm save changes nothing. It works for signed-in players too; their profile keeps any upgrade that is higher than the one in the file.
 
@@ -520,7 +522,7 @@ Opens from the main menu and the Esc screen. Everything is saved in the browser,
 |---|---|
 | Sound | Main volume, music, guns and explosions, engines, beeps and alerts. Music changes as you move its slider. The other sliders play a sample when you let go. |
 | Controls | Mouse speed, mouse speed when zoomed in (both 20% to 300%), and a key for every action |
-| Screen | Graphics, crosshair color (6) and size (4), show FPS |
+| Screen | Graphics, first person or behind (separate for tanks, planes, and soldiers), crosshair color (6) and size (4), show FPS |
 | Save file | Save your progress to a `.json` file, or load one |
 
 **Keys:** click a key, then press a new key or mouse button. Esc cancels. Tanks, planes, and soldiers can use the same key for different things. If a key is taken, the two actions swap, so nothing is left without a key. Hints on the screen and "How to play" show your own keys. The keys above are the normal ones. Arrow keys also drive, unless you use them for something else.

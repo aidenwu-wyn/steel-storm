@@ -26,14 +26,14 @@ let changed = false; // true when any key is not the normal one
 function resetPart(part) {
   if (part === "sound") for (const k of ["main", "music", "guns", "engines", "beeps"]) now[k] = SLIDERS[k][2];
   if (part === "controls") { now.mouse = now.aimMouse = 100; for (const a in ACTIONS) now.keys[a] = ACTIONS[a][2]; changed = false; }
-  if (part === "screen") Object.assign(now, { color: "White", size: "Normal", fps: false });
+  if (part === "screen") Object.assign(now, { color: "White", size: "Normal", fps: false, firstTank: false, firstPlane: false, firstSoldier: false });
 }
 function load() {
   for (const p of ["sound", "controls", "screen"]) resetPart(p);
   let s; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) {}
   if (!s || typeof s !== "object") return;
   for (const k in SLIDERS) if (Number.isFinite(s[k])) now[k] = Math.min(SLIDERS[k][1], Math.max(SLIDERS[k][0], s[k]));
-  if (Object.hasOwn(COLORS, s.color)) now.color = s.color; if (Object.hasOwn(SIZES, s.size)) now.size = s.size; now.fps = s.fps === true;
+  if (Object.hasOwn(COLORS, s.color)) now.color = s.color; if (Object.hasOwn(SIZES, s.size)) now.size = s.size; now.fps = s.fps === true; for (const k of ["firstTank", "firstPlane", "firstSoldier"]) now[k] = s[k] === true; // first person
   const keys = {}; for (const a in ACTIONS) keys[a] = s.keys && typeof s.keys[a] === "string" && allowed(s.keys[a]) ? s.keys[a] : ACTIONS[a][2];
   const ids = Object.keys(ACTIONS);
   // Actions that are newer than the save get a free key if you already use their normal one for something else
