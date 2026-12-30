@@ -75,7 +75,7 @@ function tone(from, to, length, volume, kind = "beeps") {
 // ---------- Screens and the vehicle menu ----------
 function drawHelp() {
   const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, drop a bomb (bomber), or launch a torpedo (submarine)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber), or use the periscope (submarine)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("jump"), "Jump out of the transport plane, then open your parachute (paratrooper)"], [k("special"), "Dive or come up (submarine), or drop depth charges (Destroyer)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("grenade")} / ${k("smoke")}`, "Throw a grenade / a smoke grenade (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
-    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), `Fire missile after lock. Hold ${k("radar")} for radar (automatic on bombers)`], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), `Fire missile after lock. Press ${k("radar")} to switch between standard and radar missiles (bombers use radar only)`], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
   $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
 }
 drawHelp();
@@ -764,6 +764,7 @@ $("deploy").onclick = () => {
   startDriving();
 };
 function startDriving() {
+  radarSelected = false;
   const type = me.vehicle.type;
   if (me.vehicle.kind === "plane" || me.vehicle.kind === "tank") {
     recent = [type, ...recent.filter(id => id !== type)].slice(0, 3);
@@ -791,10 +792,12 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => release(e.code));
 // Keys and mouse buttons work the same way. Mouse buttons are called Mouse0 (left), Mouse1 (middle), and Mouse2 (right).
+let radarSelected = false;
 function press(code) {
   if (isKey(code, "mute")) { muted = !muted; if (world) message(muted ? "Sound off. Press M to turn it on" : "Sound on", !muted); if (mode === "settings") drawSettings(); }
   if (mode !== "play") return;
   if (isKey(code, "stats")) peekStats(true);
+  if (isKey(code, "radar") && !me.vehicle.spec.bombs) radarSelected = !radarSelected;
   if (isKey(code, "cannon") || isKey(code, "rifle")) pickWeapon(0);
   if (isKey(code, "mg") || isKey(code, "rocket")) pickWeapon(1);
   if (isKey(code, "aim") && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs || me.vehicle.spec.heli)) zoom = !zoom;
@@ -823,7 +826,7 @@ function readInput() {
   const v = me.vehicle, i = me.input, on = mode === "play", k = a => on && Settings.down(keys, a, v.kind) ? 1 : 0;
   if (!v) return;
   if (v.kind === "soldier") zoom = !!k("aim") && !v.drone; // soldiers aim while the button is held, tanks click to switch
-  i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!(k("reload") || k("radar"));
+  i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = v.kind === "plane" ? radarSelected : !!k("reload");
   i.dodge = !!(k("roll") || k("jump") || k("special")); i.scope = !!(v.spec.sub && zoom); i.grenade = !!k("grenade"); i.smoke = !!k("smoke"); i.drone = !!k("drone"); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
   i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" || v.spec.heli ? aimAt : null;
 }
@@ -1273,9 +1276,9 @@ function planeHud(v) {
   if (firstPerson(v) && !(zoom && v.spec.bombs)) flightDisplay(v);
   const heli = !!v.spec.heli, bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
   if (bomber) bombCircle(v);
-  const radar = bomber || me.input.reload;
+  const radar = bomber || radarSelected;
   const cooldown = radar ? v.radarWait : v.missileWait;
-  text(`Radar ×${v.radarAmmo}  ${v.radarWait > 0 ? Math.ceil(v.radarWait) + "s" : ""} ${bomber ? k("missile") : k("radar") + " + " + k("missile")}`, W / 2, H / 2 + 96, 15, radar ? "#78ffbf" : "#fff", "center");
+  text(`${radar ? "Radar" : "Standard"} ×${radar ? v.radarAmmo : v.missiles}${cooldown > 0 ? " · " + Math.ceil(cooldown) + "s" : ""}${bomber ? "" : "   " + k("radar") + " to switch"}`, W / 2, H / 2 + 96, 15, radar ? "#78ffbf" : "#fff", "center");
   if (!sight) dotRing(ctx, W / 2, H / 2, 13);
   const nose = View.project(add(v, v.Z, 350));
   if (nose.front && !sight && !heli && !(firstPerson(v) && !bomber)) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
