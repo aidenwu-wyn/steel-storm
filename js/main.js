@@ -828,6 +828,13 @@ function readInput() {
 
 // Looking through a sniper scope
 const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.boat && !me.vehicle.nest && me.vehicle.weapon !== "rocket");
+// A submarine under the water sees only what is down there with it, or what is inside the periscope
+const submerged = v => !!v && !!v.spec.sub && Sim.hidden(v), blind = v => submerged(v) && !zoom;
+const periscopeSize = () => Math.min(W, H) * 0.44;
+function inSight(o, v) {
+  if (!submerged(v) || o === v) return true; if (!zoom) return false;
+  const p = View.project(add(o, V(0, o.kind === "ship" ? o.spec.tall / 3 : 1.5, 0))); return p.front && Math.hypot(p.x - W / 2, p.y - H / 2) < periscopeSize();
+}
 // ---------- Camera ----------
 // First person, if the player picked it in the settings. Not while riding in a plane, or on a pillbox or anti-air gun
 const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.boat && !v.nest);
@@ -849,7 +856,7 @@ function moveCamera(dt) {
     else pos = add(add(v, V(0, 5.2, 0)), dir, -13);
     focus = v; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "ship") {
-    const c = v.spec.view, sea = Sim.map.sea; if (v.spec.sub) { if (zoom) { pos = add(V(v.x, sea + (Sim.hidden(v) ? 2.4 : 7), v.z), v.Z, 3); fov = 16; } else pos = add(V(v.x, sea + c.high, v.z), dir, -c.back); }
+    const c = v.spec.view, sea = Sim.map.sea; if (v.spec.sub) { if (zoom) { pos = add(V(v.x, sea + (Sim.hidden(v) ? 2.4 : 7), v.z), v.Z, 3); fov = 16; } else if (blind(v)) { pos = add(V(v.x, sea - 6.5, v.z), dir, -36); pos.y = clamp(pos.y, sea - 22, sea - 1.2); } else pos = add(V(v.x, sea + c.high, v.z), dir, -c.back); }
     else if (zoom) { pos = add(v, V(0, c.zoom, 0)); fov = 16; } else pos = add(add(v, V(0, c.high, 0)), dir, -c.back);
     focus = v; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "soldier") { // over the right shoulder
@@ -867,17 +874,18 @@ function moveCamera(dt) {
     else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
     fov = planeFov += ((spot ? 34 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
-  pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
+  if (!blind(v)) pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
   View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, first && v.kind !== "tank" ? 0.15 : 0.5);
   if (v && v.kind !== "plane") {
     const skip = v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
+    if (blind(v)) aimAt = { ...V(v.x + Math.sin(look.yaw) * 400, Sim.map.sea, v.z + Math.cos(look.yaw) * 400), sky: true, range: 400, vehicle: null }; // only a direction
     // On a ship, aiming close to an enemy ship's orange circle uses that ship's distance.
     if (v.kind === "ship") {
       let near = 0.03;
-      for (const o of world.vehicles) if (o.kind === "ship" && o.team !== v.team && spotted.has(o.id) && !Sim.hidden(o)) {
+      for (const o of world.vehicles) if (o.kind === "ship" && o.team !== v.team && spotted.has(o.id) && !Sim.hidden(o) && inSight(o, v)) {
         const at = shipLead(o, v), to = sub(at, pos), angle = Math.acos(clamp(dot(norm(to), dir), -1, 1));
         if (angle < near) { near = angle; const p = add(pos, dir, Math.hypot(to.x, to.y, to.z)); aimAt = { ...p, y: Math.max(p.y, Sim.map.sea), sky: false, range: flat(p, v), vehicle: null }; }
       }
@@ -989,7 +997,7 @@ function drawHud(dt) {
     ctx.strokeStyle = q.prog > 0 ? COL[0] : COL[1]; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.abs(q.prog)); ctx.stroke();
     text(q.name, x, y + 8, 23, c, "center");
     const p = View.project(V(q.x, q.y + 22, q.z));
-    if (p.front && v) { text(q.name, p.x, p.y, 20, c, "center"); text(`${Math.round(flat(q, v))} m`, p.x, p.y + 16, 14, c, "center", false); }
+    if (p.front && v && !blind(v)) { text(q.name, p.x, p.y, 20, c, "center"); text(`${Math.round(flat(q, v))} m`, p.x, p.y + 16, 14, c, "center", false); }
     ctx.globalAlpha = 1;
   });
   // Names over your own team. Enemies have none, so you have to look for them.
@@ -998,7 +1006,7 @@ function drawHud(dt) {
     for (const o of world.vehicles) if (o.team === me.team || (Sim.hidden(o) ? !!v && Sim.onSonar(v, o) : dist(o, eye) < (v && v.spec.radar || 1) * (o.kind === "plane" && Sim.radarSize(o) < 0.8 ? CONFIG.radar.range * Sim.radarSize(o) : o.kind === "ship" || (ship && o.kind !== "soldier") ? 1000 : o.kind === "soldier" ? (o.nest && o.nest.type === "pillbox" ? 0 : ship ? 600 : scoped() ? 500 : 260) : o.kind === "plane" || (v && v.kind === "plane") ? 800 : 480) && Sim.canSee(eye, add(o, V(0, o.kind === "soldier" ? 1.5 : 2.4, 0))))) spotted.add(o.id);
   }
   for (const o of world.vehicles) {
-    if (o === v || o.team !== me.team) continue;
+    if (o === v || o.team !== me.team || !inSight(o, v)) continue;
     const foot = o.kind === "soldier", far = dist(o, eye);
     const p = View.project(add(o, V(0, foot ? 2.5 : o.kind === "ship" ? o.spec.tall : o.kind === "tank" ? 5 : 4, 0)));
     if (!p.front) continue;
@@ -1094,19 +1102,20 @@ function subShape(o, color, label) {
   for (const [w, c] of [[5, "rgba(8,4,5,.5)"], [2.5, color]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash([9, 6]); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); } ctx.setLineDash([]);
   if (label) { const p = View.project(V(o.x, Sim.map.sea + 3, o.z)); text(label, p.x, p.y - 8, 16, color, "center"); }
 }
-const leadCircles = v => { for (const o of world.vehicles) if (o.kind === "ship" && o.team !== me.team && spotted.has(o.id) && !Sim.hidden(o)) { const p = View.project(shipLead(o, v)); if (p.front) { ring(p.x, p.y, 12, "rgba(8,4,5,.6)", 6); ring(p.x, p.y, 12, "#ff9d2e", 3); } } };
+const leadCircles = v => { for (const o of world.vehicles) if (o.kind === "ship" && o.team !== me.team && spotted.has(o.id) && !Sim.hidden(o) && inSight(o, v)) { const p = View.project(shipLead(o, v)); if (p.front && (!submerged(v) || Math.hypot(p.x - W / 2, p.y - H / 2) < periscopeSize())) { ring(p.x, p.y, 12, "rgba(8,4,5,.6)", 6); ring(p.x, p.y, 12, "#ff9d2e", 3); } } };
 function subHud(v) {
   const x = W / 2, y = H / 2, sp = v.spec, under = Sim.hidden(v), key = Settings.key("special"), air = v.oxygen ?? sp.air;
   if (zoom) { // the periscope: black around a round view
-    const r = Math.min(W, H) * 0.44; ctx.fillStyle = "#050607"; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2, true); ctx.closePath(); ctx.fill();
+    const r = periscopeSize(); ctx.fillStyle = "#050607"; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2, true); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = "rgba(16,19,20,.85)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x - 9, y); ctx.moveTo(x + 9, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y + 9); ctx.lineTo(x, y + r);
     for (let i = -8; i <= 8; i++) if (i) { ctx.moveTo(x + i * r / 9, y - (i % 4 ? 5 : 10)); ctx.lineTo(x + i * r / 9, y + (i % 4 ? 5 : 10)); } ctx.stroke();
-  } else if (under) subShape(v, "#8fe3ff");
+  }
   cross(ctx, x, y, 7, 20);
   const off = aimAt ? Math.abs(Math.atan2(Math.sin(Math.atan2(aimAt.x - v.x, aimAt.z - v.z) - v.yaw), Math.cos(Math.atan2(aimAt.x - v.x, aimAt.z - v.z) - v.yaw))) : 0, can = off <= sp.arc;
   ring(x, y, 24, !can ? "#9aa5a8" : v.ready > 0 ? "#b9f07c" : "#ffc861", 2);
   if (!can) text("Turn the front of the submarine toward it", x, y + 56, 16, "#ffc861", "center");
   else if (aimAt && !aimAt.sky) { const d = flat(aimAt, v); text(d > sp.gun.range ? `${Math.round(d)} m: too far` : `${Math.round(d)} m, gets there in ${Math.round(d / sp.gun.speed)} s`, x + 34, y + 34, 15, d > sp.gun.range ? "#ffc861" : "#f3f1e7", "left", false); }
+  if (blind(v)) text(`You can't see the surface from down here. ${Settings.key("aim")}: periscope`, x, y + 84, 16, "#8fe3ff", "center");
   leadCircles(v);
   const wait = v.cools.filter(c => c > 0);
   parts(v, [`${Math.abs(v.speed * 3.6).toFixed(0)} km/h, ${under ? "underwater" : v.deep > 0 ? v.diving ? "diving" : "coming up" : "on the surface"}`, [`Torpedoes ${v.ready} of ${sp.tubes}${wait.length ? `, next in ${Math.ceil(Math.min(...wait))}` : ""}`, v.ready > 0 ? "#b9f07c" : "#ffc861"]]);
@@ -1259,6 +1268,7 @@ function minimap(v) {
   for (const q of world.points) { const c = q.owner < 0 ? "#f3f1e7" : COL[q.owner]; if (q === Sim.frontPoint(world)) ring(X(q), Y(q), q.r * k + 5, "#fff"); ring(X(q), Y(q), q.r * k + 2, c); text(q.name, X(q), Y(q) + 5, 13, c, "center"); }
   for (const n of world.nests) if (!n.dead) { const q = n.point, far = { x: q.x + (n.x - q.x) * 1.9, z: q.z + (n.z - q.z) * 1.9 }, c = X(far), d = Y(far); ctx.fillStyle = n.point.owner < 0 ? "#f3f1e7" : COL[n.point.owner]; ctx.beginPath(); if (n.type === "pillbox") ctx.rect(c - 2.5, d - 2.5, 5, 5); else { ctx.moveTo(c, d - 4); ctx.lineTo(c + 3.5, d + 2.5); ctx.lineTo(c - 3.5, d + 2.5); } ctx.fill(); } // squares are pillboxes, triangles are anti-air guns. Drawn a bit farther out, so the point's circle doesn't cover them
   for (const o of v && v.boat ? [...world.vehicles, v] : world.vehicles) {
+    if (!inSight(o, v)) continue;
     if (!spotted.has(o.id) && o !== v && !(world.stand[o.team] && world.left[o.team] <= 5 && world.players.includes(o.player))) continue; // the last few of a last stand can't hide
     ctx.save(); ctx.translate(clamp(X(o), x0 + 6, x0 + s - 6), Y(o)); ctx.rotate(-o.yaw); ctx.fillStyle = o === v ? "#fff" : COL[o.team]; ctx.beginPath();
     if (o.kind === "soldier") ctx.arc(0, 0, o === v ? 3.5 : 2, 0, 7); else if (o.type === "carrier") ctx.rect(-4, -12, 8, 24); else if (o.kind === "ship") ctx.ellipse(0, 0, o.type === "battleship" ? 5 : 3.5, o.type === "battleship" ? 13 : 9, 0, 0, 7); else if (o.kind === "tank") ctx.rect(-3, -4, 6, 8); else { ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); } ctx.fill(); ctx.restore();
@@ -1325,6 +1335,7 @@ function tick(dt) {
   if (mode === "menu") drawStage(choice, dt);
   if (mode === "upgrade") drawUpgradeStage(upgrading, dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
+  View.under = blind(me && me.vehicle);
   View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0, firstPerson(me && me.vehicle) ? look : null);
   drawHud(frozen ? 0 : dt);
 }

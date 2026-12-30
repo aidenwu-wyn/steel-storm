@@ -465,7 +465,8 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 **Submarine (Midway, Leyte Gulf, Coral Sea, and the defenders on the other sea maps):** free, on the Ships page.
 - **Torpedoes:** 4 tubes at the front, 14 seconds to reload each. Very strong against ships but slow (32 m a second), so aim ahead: a circle shows where. Islands stop them, and they pass over submarines that are deep.
 - **Diving (Space):** takes about 3 seconds. Under water nobody can see you and guns can't hurt you. The air lasts 50 seconds and then you come up by yourself. It fills up again in about 18 seconds on the surface.
-- **Periscope (right click):** look around while you are under water.
+- **Under water:** you only see what is down there with you: your submarine, the bottom of the sea, rocks, weeds, islands, torpedoes, depth charges, and other submarines close by. Ships, planes, land, names, and marks on the minimap are hidden, except the points on the minimap. You can still fire torpedoes, but without seeing the target.
+- **Periscope (right click):** look around above the water while you are under it. You only see what is inside the round view, and the minimap shows only that too.
 - **Destroyers hunt them:** sonar shows submarines within 280 m, even deep ones. Space drops 3 depth charges, every 6 seconds. They hurt submarines within 24 m, so sail over it first. Bot destroyers also search where a torpedo came from.
 
 **Aircraft carriers (maps with a sea):** one for each team (only the attackers on attack and defend maps), at the back of its side of the sea. They sail by themselves, slowly forward and back, so the deck always points at the battle.

@@ -1386,6 +1386,7 @@ function event(e) {
   if (e.type === "blast") blast(e.x, e.y, e.z, e.size);
   if (e.type === "destroyed" && e.wreck) burnt.set(e.id, e.wreck);
   if (e.type === "destroyed" && e.kind === "ship") { lost.add(e.id); for (let i = 0; i < (e.big ? 9 : 4); i++) blast(e.x + rnd(e.big ? 14 : 5), e.y + (e.big ? 11 : 4) + rnd(2), e.z + rnd(e.big ? 60 : 16), e.big ? 4.5 : 3.4); return; }
+  if (e.type === "depth" && under) for (let i = 0; i < 40; i++) puff(e.x + rnd(9), map.sea - 6 + rnd(6), e.z + rnd(9), 0xd6eef0, 1 + Math.random() * 1.5, 1.2 + Math.random(), 3, rnd(5), rnd(5), rnd(5)); // bubbles
   if (e.type === "depth") for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3, r = Math.random() * 5; puff(e.x + Math.sin(a) * r, map.sea + 0.3, e.z + Math.cos(a) * r, i % 4 ? 0xeef5f7 : 0xb7d0d8, 1.6 + Math.random(), 1.5 + Math.random(), 0, Math.sin(a) * r * 0.8, 12 + Math.random() * 22, Math.cos(a) * r * 0.8, { heavy: 14 }); }
   if (e.type === "throw") { const m = models.get(e.id); if (m) m.toss = 1; }
   if (e.type === "smoke") for (let i = 0; i < 14; i++) puff(e.x + rnd(1), e.y + 0.3, e.z + rnd(1), 0xe3e5e2, 1.6, 1.6, 0.5, rnd(9), 1, rnd(9));
@@ -1403,6 +1404,54 @@ function event(e) {
   if (e.type === "collapse") collapse(e.n);
   if (e.type === "crack") crack(e);
   if (e.type === "tree") falling.push({ n: e.n, yaw: e.yaw, tilt: 0 });
+}
+// ---------------- Under water ----------------
+// What you see from a submarine that dived, without the periscope: dark water, the bottom of the sea, and the surface like a ceiling.
+// Only things on layer 1 are drawn then, so ships, planes, and land above the water can't be seen. The real sea is too shallow to look good, so this has its own bottom.
+const FLOOR = -26, WATER = 0x0d3f4c, deepWater = new T.Color(WATER);
+let under = false, sea = null;
+const inDeep = (o, on) => o.traverse(c => on ? c.layers.enable(1) : c.layers.disable(1));
+function seaModel() {
+  const g = new T.Group(), c = document.createElement("canvas"), x = c.getContext("2d"); c.width = c.height = 256; x.fillStyle = "#8f8a68"; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1500; i++) { x.fillStyle = ["rgba(60,66,50,.16)", "rgba(196,186,140,.16)", "rgba(40,52,48,.13)"][i % 3]; const r = 2 + Math.random() * 9, a = Math.random() * 256, b = Math.random() * 256; for (const p of [-256, 0, 256]) for (const q of [-256, 0, 256]) { x.beginPath(); x.ellipse(a + p, b + q, r * 1.7, r * 0.7, 0.3, 0, 6.3); x.fill(); } }
+  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = T.SRGBColorSpace;
+  const bottom = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertMaterial({ map: t })), top = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshBasicMaterial({ color: 0x4fa3ad, side: T.BackSide }));
+  bottom.rotation.x = top.rotation.x = -Math.PI / 2; bottom.position.y = FLOOR; bottom.receiveShadow = true; g.add(bottom, top);
+  const rocks = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: 0x59604f, flatShading: true }), 121), weeds = new T.InstancedMesh(new T.ConeGeometry(0.22, 1, 5), new T.MeshLambertMaterial({ color: 0x3f6b3a, flatShading: true }), 484);
+  const specks = new T.Points(new T.BufferGeometry().setAttribute("position", new T.BufferAttribute(Float32Array.from({ length: 1200 }, () => Math.random() * 60), 3)), new T.PointsMaterial({ color: 0xb9d8d4, size: 0.13, transparent: true, opacity: 0.55, depthWrite: false })); // they show that you are moving
+  for (const m of [rocks, weeds, specks]) { m.frustumCulled = false; g.add(m); }
+  inDeep(g, true); for (const o of [hemi, sun, smoke.mesh]) o.layers.enable(1);
+  return { g, bottom, top, rocks, weeds, specks, at: "", islands: new T.Group() };
+}
+function showDeep(w) {
+  if (!sea) { sea = seaModel(); scene.add(sea.g); sea.g.add(sea.islands); }
+  const c = camera.position, X = Math.round(c.x / 25), Z = Math.round(c.z / 25), at = `${map.id} ${X} ${Z}`;
+  if (sea.at !== at) { // rocks and weeds always stand in the same places
+    if (!sea.at.startsWith(map.id + " ")) { // islands go all the way down
+      for (const o of [...sea.islands.children]) { o.geometry.dispose(); sea.islands.remove(o); }
+      for (const o of map.plan.islets || []) { const m = new T.Mesh(new T.CylinderGeometry(o.r, o.r * 1.5, -FLOOR + 2, 14), sea.rocks.material); m.position.set(o.x, map.sea + FLOOR / 2, o.z); m.layers.enable(1); sea.islands.add(m); }
+    }
+    sea.at = at; for (const m of [sea.bottom, sea.top]) m.position.set(X * 25, m === sea.top ? map.sea : map.sea + FLOOR, Z * 25);
+    const hash = (a, b, n) => { const s = Math.sin(a * 127.1 + b * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); }; let n = 0, k = 0;
+    for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+      const a = X + i, b = Z + j, px = (a + hash(a, b, 1) - 0.5) * 25, pz = (b + hash(a, b, 2) - 0.5) * 25, s = 0.5 + hash(a, b, 3) ** 3 * 4;
+      dummy.position.set(px, map.sea + FLOOR + s * 0.2, pz); dummy.rotation.set(s, s * 3, 0); dummy.scale.set(s * 1.3, s * 0.8, s); dummy.updateMatrix(); sea.rocks.setMatrixAt(n++, dummy.matrix);
+      const wx = (a + hash(a, b, 4) - 0.5) * 25, wz = (b + hash(a, b, 5) - 0.5) * 25;
+      for (let q = 0; q < 4; q++) { const tall = 1.5 + hash(a, b, 6 + q) * 3.5; dummy.position.set(wx + (hash(a, b, 10 + q) - 0.5) * 3, map.sea + FLOOR + tall / 2, wz + (hash(a, b, 14 + q) - 0.5) * 3); dummy.rotation.set(0.12, q, 0.1); dummy.scale.set(1, tall, 1); dummy.updateMatrix(); sea.weeds.setMatrixAt(k++, dummy.matrix); }
+    }
+    sea.rocks.instanceMatrix.needsUpdate = sea.weeds.instanceMatrix.needsUpdate = true;
+  }
+  const s = sea.specks.geometry.attributes.position, p = s.array, wrap = (v, m) => m + ((v - m + 30) % 60 + 60) % 60 - 30;
+  for (let i = 0; i < p.length; i += 3) { p[i] = wrap(p[i], c.x); p[i + 1] = Math.min(map.sea - 0.5, wrap(p[i + 1], c.y)); p[i + 2] = wrap(p[i + 2], c.z); } s.needsUpdate = true;
+  for (const v of w.vehicles) { const m = models.get(v.id); if (m && m.scope) inDeep(m.g, Sim.hidden(v)); } // submarines that are down here too
+  for (const m of shellMeshes.values()) inDeep(m, true); // torpedoes and depth charges
+}
+// The sea in its own colors, only while this one picture is drawn
+function renderDeep(w) {
+  showDeep(w); const back = scene.background.clone(), f = scene.fog, was = [f.color.clone(), f.near, f.far];
+  scene.background.copy(deepWater); f.color.copy(deepWater); f.near = 8; f.far = 120; camera.layers.set(1); sea.g.visible = true;
+  renderer.render(scene, camera);
+  camera.layers.set(0); sea.g.visible = false; scene.background.copy(back); f.color.copy(was[0]); f.near = was[1]; f.far = was[2];
 }
 function draw(w, dt, hideId, myId, first) { // first: where you look in first person
   weather(dt);
@@ -1426,7 +1475,7 @@ function draw(w, dt, hideId, myId, first) { // first: where you look in first pe
   for (const p of puffs) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = Math.exp((p.heavy ? -0.6 : -2.5) * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.heavy * dt; }
   puffs = puffs.filter(p => p.life > 0); smoke.light.copy(sun.color).lerp(tint.set(0xffffff), 0.4); smoke.show(puffs, camera);
   Looks.time.value += dt; skyMesh.position.copy(camera.position); grass.follow(camera.position, height, plant);
-  renderer.render(scene, camera);
+  if (under) renderDeep(w); else renderer.render(scene, camera);
 }
 const sunSide = new T.Vector3(0, 1, 0).cross(Looks.SUN).normalize(), sunUp = new T.Vector3().crossVectors(Looks.SUN, sunSide);
 function look(pos, dir, fov, focus, near = 0.5) {
@@ -1459,5 +1508,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { set under(on) { under = on; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();
