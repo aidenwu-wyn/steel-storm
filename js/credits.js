@@ -414,11 +414,15 @@ globalThis.CREDITS = {
  ],
  "ours": [
   "achilles",
+  "alligator",
   "amx10",
   "amx30",
+  "apache",
   "asu85",
+  "ectiger",
   "f22",
   "haneul",
+  "havoc",
   "is2",
   "jagdpanther",
   "k1",
@@ -426,6 +430,9 @@ globalThis.CREDITS = {
   "kf21",
   "m56",
   "type89",
-  "type96"
+  "type96",
+  "viper",
+  "z10",
+  "z19"
  ]
 };

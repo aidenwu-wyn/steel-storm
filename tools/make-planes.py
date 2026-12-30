@@ -1408,6 +1408,132 @@ def sherman2(): repainted("sherman", "tank-sherman-own", dict(base="5c5a38", spo
 def t34b(): repainted("t34", "tank-t34-own", dict(base="4c5c36", spots=("6e5d3c", "2d3425"), seed=117), swap={"gun": "steel"}, turned=("gun",))
 def b17b(): repainted("b17", "bomber-b17-own", dict(base="5d5c3e", spots=("4c4d35",), seed=125, plane=True, under="868c8e"), 38)
 
+# ---------------- Helicopters ----------------
+# The rotors, the gun, and the missiles are made in js/render.js, because they move. The wheels stand 1.6 m below the middle, like on the jets.
+def heli(): # the smooth shapes of the jets together with the plates and tubes of the tanks
+    b, hull, wing = drawing(); P, add, side, along, stack, tube, box, pair, *_ = kit(); t = lambda *a, **k: tube("hull", *a, **k); q = lambda *a, **k: box("hull", *a, **k)
+    def rod(a, c, r, kind="steel", n=8): # a straight bar between two points
+        a, c = Vector(a), Vector(c); d = (c - a).normalized(); u = d.orthogonal().normalized(); v = d.cross(u)
+        add("hull", [[tuple(p + (u * math.cos(2 * math.pi * i / n) + v * math.sin(2 * math.pi * i / n)) * r) for i in range(n)] for p in (a, c)], kind, 0)
+    def leg(x, z, top, r=.3, wide=.2, inn=.45): # a wheel on a strut that never folds up
+        for s in (1, -1): rod((s * inn, top, z + .25), (s * x, -1.6 + r, z), .07); rod((s * inn, top, z - .35), (s * x, -1.6 + r, z), .045); wheel(s * x, z, r, wide)
+    def wheel(x, z, r, wide): t([(-wide / 2, r * .8), (-wide / 2 + .03, r), (wide / 2 - .03, r), (wide / 2, r * .8)], (x, -1.6 + r, z), "x", "track", 16); t([(-wide / 2 - .02, r * .5), (wide / 2 + .02, r * .5)], (x, -1.6 + r, z), "x", "steel", 12)
+    def tailwheel(z, top, r=.2): rod((0, top, z + .3), (0, -1.6 + r, z), .055); rod((0, top, z - .15), (0, -1.6 + r, z), .035); wheel(0, z, r, .14)
+    def engine(x, y, front, back, r, out=0): # an engine at the side, with a dark intake and exhaust
+        for s in (1, -1):
+            hull([(front, r * .8, y - r * .85, y + r * .85, 2.6), (front - .35, r, y - r, y + r, 2.7), (back + .6, r, y - r, y + r, 2.7), (back, r * .75, y - r * .6, y + r * .85, 2.4)], n=18, x=s * x)
+            hull([(front + .015, r * .62, y - r * .66, y + r * .66, 2.6), (front + .01, r * .62, y - r * .66, y + r * .66, 2.6)], n=18, x=s * x, kind="track", steps=1)
+            t([(0, r * .55), (.32, r * .62), (.33, r * .5), (.05, r * .4)], (s * (x + .02), y + .06, back - .28 if not out else back + .1), "z", "steel", 12)
+    def stub(y, span, front, back, drop=0, tip=True): # the short wings that carry the weapons
+        for s in (1, -1):
+            wing((.3, front, back), (span, front - .15, back + .05), (.2, .12), lambda o, h, z: (s * o, y + h - drop * (o - .3), z), spans=2)
+            if tip: q((.1, .2, (front - back) * 1.05), (s * span, y - drop * (span - .3), (front + back) / 2 - .05), "mark", .03)
+    def pod(x, y, z, r=.2, long=1.35, up=.3): # a tube full of rockets
+        for s in (1, -1):
+            t([(-long / 2, r * .7), (-long / 2 + .12, r), (long / 2 - .05, r), (long / 2, r * .94)], (s * x, y, z), "z", "body", 14); q((.07, up, .5), (s * x, y + r + up / 2 - .03, z), "steel", 0)
+            for i in range(7): a = i * math.pi / 3; k = r * .58 * (i < 6); t([(0, r * .22), (.012, r * .22)], (s * x + math.cos(a) * k, y + math.sin(a) * k, z + long / 2), "z", "track", 8)
+    def rack(x, y, up): # what the missiles hang on
+        for s in (1, -1): q((.09, up, .55), (s * x, y + up / 2, 0), "steel", 0); q((.5, .07, .8), (s * x, y, 0), "steel", .01)
+    def frame(z, w, lo, hi, e, d=.05): hull([(z + d / 2, w, lo, hi, e), (z - d / 2, w, lo, hi, e)], steps=1) # a bar over the glass
+    def ball(x, y, z, r, kind="steel", tall=1): hull([(z + r * math.cos(a), max(.004, r * math.sin(a)), y - max(.004, r * math.sin(a)) * tall, y + max(.004, r * math.sin(a)) * tall, 2) for a in [math.pi * i / 8 for i in range(9)]], n=16, x=x, kind=kind, steps=1)
+    def band(z, w, lo, hi, e=2.5, d=.42): hull([(z + d / 2, w, lo, hi, e), (z - d / 2, w, lo, hi, e)], steps=1, kind="mark") # the team's color around the tail
+    def finish(name, base, spots=(), under=None, seed=0):
+        bmesh.ops.recalc_face_normals(b, faces=b.faces); m = bpy.data.meshes.new("smooth"); b.to_mesh(m); P["hull"].from_mesh(m)
+        save_parts({"hull": P["hull"]}, "heli-" + name, 35, dict(base=base, spots=spots, under=under, seed=seed, plane=True))
+    return hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish
+def apache(): # AH-64: two seats in steps, boxes along the cheeks, and the round radar on top of the rotor
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(4.0, .16, -.45, -.02, 3), (3.7, .32, -.6, .16, 3.4), (3.0, .43, -.78, .32, 4), (1.6, .5, -.86, .5, 4.5), (.2, .55, -.86, .95, 4.5), (-1.3, .5, -.72, .95, 4), (-2.4, .34, -.28, .74, 3.5), (-4.4, .22, .02, .5, 3), (-6.0, .15, .16, .48, 3)])
+    for s in (1, -1): hull([(3.2, .06, -.66, -.34, 4), (2.8, .22, -.86, -.16, 5), (.5, .24, -.86, -.12, 5), (-.7, .08, -.7, -.24, 4)], x=s * .58)
+    hull([(3.3, .1, .22, .32, 4), (2.95, .34, .2, .72, 5), (2.05, .4, .3, .98, 5)], kind="glass", steps=2); hull([(2.05, .38, .4, .98, 5), (1.72, .4, .4, 1.34, 5), (.95, .42, .4, 1.42, 5), (.5, .38, .4, 1.36, 4)], kind="glass", steps=2)
+    frame(2.93, .36, .2, .74, 5); frame(2.05, .42, .2, 1.0, 5, .08); frame(1.68, .42, .3, 1.36, 5); frame(1.0, .44, .3, 1.44, 5); q((.05, .05, .9), (0, .87, 2.5)); q((.05, .05, .75), (0, 1.4, 1.35))
+    hull([(.55, .38, .8, 1.4, 4), (-.2, .44, .8, 1.52, 4), (-1.5, .36, .7, 1.32, 3.5), (-2.5, .1, .55, .82, 2.6)]); engine(.78, .92, .35, -1.7, .32)
+    t([(1.4, .24), (1.65, .13), (2.35, .11)], (0, 0, .1), "y", "steel", 14); t([(2.28, .1), (2.33, .4), (2.42, .46), (2.6, .42), (2.7, .2)], (0, 0, .1), "y", "body", 20) # the radar
+    ball(0, -.22, 4.0, .26); q((.2, .18, .06), (-.02, -.18, 4.24), "glass", .01); ball(0, .1, 3.86, .17)
+    stub(-.02, 2.35, .5, -.5); pod(1.2, -.55, 0); rack(1.85, -.42, .4)
+    leg(.98, 1.35, -.55, .34, .24); tailwheel(-5.5, .15)
+    wing((.3, -4.9, -6.2), (2.05, -5.75, -6.5), (.2, .12), lambda o, h, z: (h, o, z), spans=2); band(-4.1, .26, .02, .56)
+    for s in (1, -1): wing((.05, -5.75, -6.45), (1.35, -5.85, -6.4), (.12, .08), lambda o, h, z: (s * o, .22 + h, z), spans=2)
+    q((.34, .24, .3), (.12, 1.72, -6.05), "steel", .04); finish("apache", "4d5140", seed=2)
+def viper(): # AH-1Z: very narrow, on skids, with its two engines side by side on top
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(4.0, .1, -.36, -.08, 2.4), (3.75, .24, -.48, .1, 2.6), (3.1, .36, -.6, .3, 3), (1.8, .42, -.68, .45, 3.2), (.4, .46, -.7, .7, 3.4), (-1.0, .42, -.6, .72, 3.2), (-2.2, .28, -.18, .62, 2.8), (-4.4, .17, .12, .48, 2.5), (-6.1, .11, .26, .46, 2.4)])
+    hull([(3.35, .08, .2, .3, 2.4), (2.9, .27, .18, .74, 2.6), (2.2, .34, .24, 1.0, 2.8), (1.5, .36, .3, 1.24, 2.8), (.8, .36, .3, 1.3, 2.8), (.35, .3, .3, 1.16, 2.8)], kind="glass"); frame(2.75, .33, .2, .83, 2.7); frame(2.02, .37, .25, 1.08, 2.8, .08); frame(1.2, .38, .25, 1.3, 2.8); frame(.55, .37, .25, 1.27, 2.8)
+    hull([(.4, .28, .6, 1.2, 3), (-.2, .38, .6, 1.36, 3), (-1.4, .32, .55, 1.16, 3), (-2.6, .08, .5, .66, 2.4)]); engine(.55, .82, .2, -1.6, .3)
+    t([(1.3, .2), (1.5, .11), (2.05, .1)], (0, 0, 0), "y", "steel", 14); ball(0, -.22, 3.98, .27); q((.22, .2, .06), (0, -.2, 4.23), "glass", .01)
+    stub(-.1, 2.3, .4, -.45); pod(1.1, -.62, -.02); rack(1.75, -.5, .4)
+    for s in (1, -1): t([(-1.7, .055), (2.2, .055)], (s * .95, -1.54, 0), "z", "steel", 8); rod((s * .95, -1.54, 2.2), (s * .95, -1.38, 2.5), .05); rod((s * .3, -.6, 1.4), (s * .95, -1.52, 1.4), .06); rod((s * .3, -.6, -.9), (s * .95, -1.52, -.9), .06)
+    wing((.3, -5.1, -6.1), (1.9, -6.0, -6.6), (.18, .1), lambda o, h, z: (h, o, z), spans=2); band(-4.9, .18, .13, .5)
+    for s in (1, -1): wing((.05, -3.7, -4.35), (1.2, -3.85, -4.35), (.1, .07), lambda o, h, z: (s * o, .3 + h, z), spans=2); q((.05, .55, .6), (s * 1.2, .34, -4.1))
+    q((.3, .2, .26), (.1, 1.62, -6.15), "steel", .04); finish("viper", "76818a", ("5b656d",), seed=4)
+def havoc(): # Mi-28: big and boxy, with flat windows, a round nose, and wide wings
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(4.1, .16, -.3, .02, 2.2), (3.85, .36, -.56, .16, 2.8), (3.2, .5, -.8, .34, 4), (1.6, .58, -.95, .5, 5), (0, .62, -.95, .95, 5), (-1.5, .56, -.8, .95, 4.5), (-2.7, .36, -.24, .74, 3.4), (-4.6, .24, .04, .52, 3), (-6.2, .17, .2, .5, 3)])
+    hull([(3.3, .14, .22, .32, 5), (2.95, .36, .2, .86, 7), (2.15, .4, .3, .96, 7)], kind="glass", steps=2); hull([(2.15, .34, .4, .98, 7), (1.8, .4, .4, 1.4, 7), (.9, .42, .4, 1.46, 7), (.6, .4, .4, 1.4, 6)], kind="glass", steps=2)
+    for z, w, hi in ((2.93, .385, .885), (2.12, .43, 1.0), (1.78, .425, 1.42), (1.35, .43, 1.46), (.9, .445, 1.485)): frame(z, w, .2, hi, 7, .08)
+    hull([(.65, .4, .8, 1.42, 5), (-.2, .46, .8, 1.56, 5), (-1.6, .4, .7, 1.4, 4), (-2.7, .12, .55, .84, 2.6)]); engine(.86, 1.02, .55, -1.7, .36)
+    t([(1.45, .26), (1.7, .14), (2.35, .12)], (0, 0, 0), "y", "steel", 14); ball(0, 2.5, 0, .27, "body")
+    ball(0, -.1, 4.05, .22, "body"); q((.36, .26, .3), (0, -.62, 3.65), "steel", .05); q((.26, .15, .03), (0, -.6, 3.81), "glass", 0)
+    stub(0, 2.65, .55, -.55, .09); pod(1.35, -.66, 0, .24, 1.4, .4); rack(2.05, -.5, .38)
+    leg(1.12, 1.55, -.7, .38, .28); tailwheel(-5.0, .1, .23)
+    wing((.3, -5.0, -6.3), (2.15, -5.95, -6.75), (.24, .14), lambda o, h, z: (h, o, z), spans=2); wing((.05, -6.0, -6.6), (1.45, -6.15, -6.6), (.12, .08), lambda o, h, z: (o, 1.75 + h, z), spans=2); band(-4.1, .29, .02, .6)
+    q((.32, .24, .3), (-.16, 1.62, -6.15), "steel", .04); finish("havoc", "586548", ("3a4632", "857a58"), "8aa9b8", 6)
+def alligator(): # Ka-52: two pilots next to each other, two big rotors on one mast, and no small rotor on the tail
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(4.3, .14, -.42, -.1, 2.2), (4.0, .42, -.62, .12, 2.4), (3.3, .68, -.8, .36, 2.8), (2.0, .8, -.9, .56, 3.2), (.4, .72, -.9, .95, 3.4), (-1.2, .58, -.76, .95, 3.2), (-2.8, .38, -.3, .72, 2.8), (-4.6, .24, .02, .5, 2.5), (-6.0, .15, .16, .44, 2.4)])
+    hull([(3.4, .22, .24, .36, 3), (2.9, .6, .24, .92, 3.4), (2.2, .7, .3, 1.28, 3.4), (1.4, .7, .36, 1.36, 3.4), (.8, .6, .4, 1.24, 3.2)], kind="glass"); frame(2.62, .68, .3, 1.12, 3.4, .07); frame(1.95, .73, .3, 1.35, 3.4, .1); frame(1.2, .7, .3, 1.36, 3.4, .1); q((.07, .06, 1.6), (0, 1.3, 1.9)); rod((0, .5, 3.32), (0, 1.14, 2.55), .04, "body")
+    hull([(1.15, .5, .8, 1.3, 3.4), (.2, .56, .8, 1.5, 3.4), (-1.4, .46, .7, 1.36, 3.2), (-2.8, .12, .5, .8, 2.6)]); engine(.92, .98, .7, -1.5, .33)
+    t([(1.4, .3), (1.75, .16), (3.05, .11)], (0, 0, 0), "y", "steel", 14)
+    ball(0, -.6, 3.7, .27); q((.24, .2, .06), (0, -.62, 3.95), "glass", .01); ball(0, 1.42, 1.0, .16)
+    stub(-.08, 2.85, .5, -.5, .04); pod(1.45, -.66, 0, .22, 1.4, .36); rack(2.15, -.56, .36)
+    q((.3, .34, 1.5), (-.86, -.55, .75), "steel", .05); leg(1.0, -.85, -.6, .36, .26, .4)
+    for s in (1, -1): t([(-.06, .24), (.06, .24)], (s * .12, -1.36, 3.0), "x", "track", 14)
+    rod((0, -.7, 2.8), (0, -1.36, 3.0), .06); wing((.2, -4.6, -6.1), (2.0, -5.6, -6.5), (.22, .12), lambda o, h, z: (h, o, z), spans=2); band(-3.9, .32, -.08, .64)
+    for s in (1, -1):
+        wing((.05, -4.5, -5.3), (1.55, -4.65, -5.3), (.13, .1), lambda o, h, z: (s * o, .34 + h, z), spans=2); wing((-.35, -4.55, -5.4), (1.15, -4.85, -5.5), (.1, .07), lambda o, h, z: (s * 1.55 + h, o, z), spans=2)
+    finish("alligator", "414b48", ("2f3836",), "6f95a6", 8)
+def ectiger(): # Eurocopter Tiger: slim, with the pilot in front, three fins at the back, and a round sight on the roof
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(4.0, .06, -.34, -.2, 2), (3.8, .2, -.48, -.02, 2.4), (3.2, .36, -.64, .22, 3), (2.0, .43, -.78, .46, 3.4), (.4, .47, -.8, .8, 3.6), (-1.0, .44, -.66, .85, 3.4), (-2.3, .28, -.12, .72, 3), (-4.2, .18, .14, .56, 2.6), (-5.9, .12, .3, .56, 2.4)])
+    hull([(3.5, .06, .08, .16, 2.6), (3.0, .28, .12, .68, 3), (2.3, .36, .2, .96, 3.2)], kind="glass", steps=2); hull([(2.3, .33, .3, .97, 3.2), (1.9, .38, .3, 1.28, 3.2), (1.1, .4, .3, 1.36, 3.2), (.55, .34, .3, 1.24, 3)], kind="glass", steps=2)
+    frame(2.95, .3, .1, .72, 3); frame(2.28, .39, .2, .99, 3.2, .08); frame(1.85, .4, .3, 1.31, 3.2); frame(1.1, .42, .3, 1.38, 3.2)
+    hull([(.6, .3, .7, 1.26, 3.2), (-.2, .4, .7, 1.4, 3.2), (-1.4, .34, .65, 1.22, 3), (-2.6, .09, .56, .78, 2.4)]); engine(.62, .92, .2, -1.6, .29)
+    t([(1.35, .2), (1.55, .11), (2.1, .1)], (0, 0, 0), "y", "steel", 14); t([(1.3, .12), (1.42, .12)], (0, 0, .85), "y", "steel", 12); ball(0, 1.6, .85, .23, "body"); q((.2, .16, .04), (0, 1.6, 1.07), "glass", 0)
+    stub(-.06, 2.2, .4, -.4, .1); pod(1.1, -.62, 0, .19); rack(1.72, -.52, .36)
+    leg(.9, 1.2, -.55, .32, .22); tailwheel(-4.9, .22, .19)
+    wing((-.35, -5.2, -5.9), (.45, -4.9, -6.0), (.12, .16), lambda o, h, z: (h, o, z), spans=2); wing((.45, -4.9, -6.0), (1.95, -5.9, -6.5), (.16, .1), lambda o, h, z: (h, o, z), spans=2); band(-3.9, .23, .1, .63)
+    for s in (1, -1): wing((.05, -5.0, -5.6), (1.35, -5.05, -5.6), (.1, .08), lambda o, h, z: (s * o, .45 + h, z), spans=2); wing((-.1, -5.0, -5.65), (1.05, -5.3, -5.8), (.09, .06), lambda o, h, z: (s * 1.35 + h, o, z), spans=2)
+    q((.3, .2, .26), (-.1, 1.6, -6.05), "steel", .04); finish("ectiger", "55603f", ("2c3128", "5e4c36"), seed=9)
+def z10(): # CAIC Z-10: a slim body with sharp edges, and exhausts that point up
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    def wedge(rows, kind="body", x=0): hull(rows, n=6, steps=1, x=x, kind=kind) # six flat sides, widest in the middle
+    wedge([(4.0, .12, -.38, -.1, 2), (3.7, .34, -.62, .08, 2), (3.0, .5, -.8, .36, 2), (1.6, .6, -.9, .56, 2), (.2, .66, -.9, 1.0, 2), (-1.2, .6, -.74, 1.0, 2), (-2.5, .38, -.22, .78, 2), (-4.4, .24, .06, .56, 2), (-6.0, .16, .2, .52, 2)])
+    hull([(3.35, .08, .14, .24, 4), (2.9, .3, .16, .78, 4), (2.15, .37, .26, 1.04, 4)], kind="glass", steps=2); hull([(2.15, .34, .4, 1.05, 4), (1.75, .39, .4, 1.36, 4), (1.0, .4, .4, 1.42, 4), (.5, .35, .4, 1.32, 4)], kind="glass", steps=2)
+    frame(2.88, .32, .15, .81, 4); frame(2.13, .4, .2, 1.07, 4, .08); frame(1.72, .41, .3, 1.38, 4); frame(1.0, .42, .3, 1.44, 4)
+    hull([(.55, .32, .8, 1.34, 4), (-.2, .4, .8, 1.48, 4), (-1.5, .34, .7, 1.28, 4), (-2.6, .1, .56, .8, 2.6)]); engine(.72, .98, .3, -1.5, .29, 1)
+    for s in (1, -1): rod((s * .72, 1.1, -1.25), (s * .86, 1.42, -1.6), .16, "steel", 12); rod((s * .853, 1.405, -1.585), (s * .866, 1.435, -1.615), .12, "track", 12)
+    t([(1.4, .22), (1.6, .12), (2.15, .1)], (0, 0, 0), "y", "steel", 14); ball(0, -.25, 3.95, .26); q((.2, .18, .06), (0, -.22, 4.19), "glass", .01); ball(0, .1, 3.75, .15)
+    stub(-.05, 2.25, .45, -.45, .06); pod(1.15, -.62, 0); rack(1.78, -.5, .38)
+    leg(.95, 1.3, -.6, .33, .24); tailwheel(-5.1, .16)
+    wing((.3, -4.9, -6.2), (2.0, -5.8, -6.5), (.2, .12), lambda o, h, z: (h, o, z), spans=2); band(-3.9, .32, .0, .66, 2.2)
+    for s in (1, -1): wing((.05, -5.0, -5.6), (1.3, -5.15, -5.6), (.1, .07), lambda o, h, z: (s * o, .4 + h, z), spans=2)
+    q((.3, .2, .26), (-.12, 1.66, -6.08), "steel", .04); finish("z10", "4b5546", seed=11)
+def z19(): # Harbin Z-19: small and light, with its tail rotor inside a ring
+    hull, wing, t, q, rod, leg, tailwheel, engine, stub, pod, rack, frame, ball, band, finish = heli()
+    hull([(3.8, .1, -.36, -.12, 2.2), (3.55, .28, -.54, .06, 2.6), (2.9, .42, -.7, .32, 3), (1.6, .5, -.8, .5, 3.2), (.3, .52, -.8, .85, 3.2), (-1.0, .48, -.64, .86, 3), (-2.3, .3, -.12, .7, 2.8), (-4.0, .2, .14, .54, 2.5), (-5.3, .15, .2, .54, 2.4)])
+    hull([(3.1, .1, .2, .3, 3), (2.7, .32, .18, .78, 3), (2.0, .38, .26, 1.04, 3)], kind="glass", steps=2); hull([(2.0, .35, .4, 1.05, 3), (1.65, .4, .4, 1.3, 3), (.95, .41, .4, 1.36, 3), (.45, .34, .4, 1.24, 3)], kind="glass", steps=2)
+    frame(2.65, .35, .2, .83, 3); frame(1.98, .41, .2, 1.07, 3, .08); frame(1.6, .42, .3, 1.33, 3); frame(.95, .43, .3, 1.38, 3)
+    hull([(.5, .32, .7, 1.26, 3), (-.2, .42, .7, 1.38, 3), (-1.3, .36, .65, 1.2, 3), (-2.4, .1, .54, .76, 2.4)]); engine(.58, .9, .2, -1.4, .27)
+    t([(1.3, .2), (1.5, .11), (2.05, .1)], (0, 0, 0), "y", "steel", 14); ball(0, -.2, 3.75, .25); q((.2, .16, .06), (0, -.18, 3.98), "glass", .01)
+    stub(-.02, 2.05, .4, -.4); pod(1.05, -.55, 0, .19); rack(1.6, -.42, .36)
+    leg(.9, 1.1, -.55, .3, .22); tailwheel(-5.0, .2, .19)
+    t([(-.14, .62), (-.17, .7), (-.14, .86), (.14, .86), (.17, .7), (.14, .62), (-.14, .62)], (0, .62, -5.85), "x", "body", 28, (False, False)); t([(-.03, .16), (.03, .16)], (0, .62, -5.85), "x", "steel", 12) # the ring
+    for i in range(3): a = i * 2.094; rod((.06, .62, -5.85), (.06, .62 + math.cos(a) * .66, -5.85 + math.sin(a) * .66), .035)
+    wing((1.35, -5.3, -6.45), (2.5, -6.2, -6.8), (.2, .1), lambda o, h, z: (h, o, z), spans=2); band(-3.7, .25, .08, .62)
+    for s in (1, -1): wing((.05, -4.4, -5.0), (1.3, -4.5, -5.0), (.1, .08), lambda o, h, z: (s * o, .36 + h, z), spans=2); wing((-.1, -4.4, -5.05), (.95, -4.7, -5.15), (.09, .06), lambda o, h, z: (s * 1.3 + h, o, z), spans=2)
+    finish("z19", "5a6555", ("3e483b",), seed=13)
+
 MAKE = dict(sherman2=sherman2, t34b=t34b, b17b=b17b, f22own=f22own, zero=zero, j35=j35, kf16=kf16, alphajet=alphajet, leopard2=leopard2, k1=k1, me262=me262, tornado=tornado, mirage2000=mirage2000, j20=j20, harrier=harrier, g4m=g4m, lancaster=lancaster, he111=he111, tu95=tu95, destroyer=destroyer, k2=k2, type96=type96, challenger1=challenger1, amx30=amx30, jagdpanther=jagdpanther, kf21=kf21, cf188=cf188, p51=p51, j10=j10, leo451=leo451, haneul=haneul, challenger2=challenger2, hellcat=hellcat, type90=type90, vickers=vickers, su100=su100, type99=type99, panzer=panzer, su57=su57, f15=f15, h6=h6, f35=f35, f2=f2, typhoon2=typhoon2, fa50=fa50, a10=a10, leclerc=leclerc, type10=type10, t90=t90, abrams=abrams, sherman=sherman, battleship=battleship, mig29b=mig29b, b17=b17, mig29=mig29, typhoon=typhoon, rafale=rafale, f22=f22) # add "-- f22" to the command to make only that one
 MAKE.update(challenger3=challenger3, challenger3b=challenger3b, tiger=tiger, tiger2=tiger2, is2=is2, achilles=achilles, type89=type89, amx10=amx10, asu85=asu85, m56=m56, leopardc1=leopardc1, leopardc1b=leopardc1b, centurion=centurion, centurion2=centurion2)
+MAKE.update(apache=apache, viper=viper, havoc=havoc, alligator=alligator, ectiger=ectiger, z10=z10, z19=z19)
 for name in ([a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else MAKE): MAKE[name]()

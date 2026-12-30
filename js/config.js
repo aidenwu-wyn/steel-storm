@@ -22,6 +22,14 @@ const PLANE = {
 // bomb: wait is seconds between bombs, kill is how close (meters) it destroys a tank, blast is how far it hurts soldiers, ship is damage to ships.
 // guard: the automatic guns. They shoot at the closest enemy plane within range (meters). delay: seconds between bullets. miss: how much they scatter.
 // chance: how many of the bullets are aimed at the plane. 0.5 means half of them. The rest fly past it.
+// Attack helicopters. They use most of the numbers of the planes above.
+const HELI = { ...PLANE, page: "helicopter", speed: 48, turn: 1.7, sturdy: 1.5, missiles: 8, missile: { ...PLANE.missile, wait: 3 }, flares: { ...PLANE.flares, wait: 10 },
+  // rise and sink: how fast it goes up and down. lift and push: how quickly it speeds up, up and down and along the ground.
+  // side and back: how much of the top speed it reaches sideways and backward. ceiling: the highest it can fly.
+  heli: { rise: 13, sink: 14, lift: 26, push: 17, side: 0.7, back: 0.6, ceiling: 260 },
+  // The gun under the nose. miss: how much the bullets spread. punch and crew: damage inside a tank, and the chance to knock out a crew member.
+  gun: { speed: 420, pen: 42, delay: 0.1, ammo: 700, damage: 13, hurt: 35, miss: 0.006, punch: 9, crew: 0.03, steep: 80 },
+};
 const BOMBER = {
   ...PLANE, page: "bomber", points: 250, speed: 62, thrust: 13, stall: 26, turn: 0.55, climb: 0.45, tough: 0.4, scale: 1.75, reach: 16,
   boost: { ...PLANE.boost, push: 18, top: 88 }, missiles: 0,
@@ -100,7 +108,8 @@ globalThis.CONFIG = {
   parachute: { fall: 42, sink: 8, steer: 14, glide: 9, auto: 40 },
   // Where the glass over the pilot is on each plane: [back, front, bottom, top], measured from the middle of the plane. It matches the 3D models. A bullet in there takes the plane down at once.
   // width: from the middle to each side. deep: how many meters of plane a bullet can go through and still reach the pilot.
-  cockpit: { c47: [2.6, 3.9, 0.4, 1.05], width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
+  cockpit: { apache: [0.6, 3.1, 0.35, 1.35], viper: [0.5, 3, 0.3, 1.2], havoc: [0.7, 3, 0.35, 1.4], alligator: [1, 3, 0.35, 1.3], ectiger: [0.7, 3.1, 0.3, 1.3], z10: [0.6, 3, 0.35, 1.35], z19: [0.6, 2.8, 0.35, 1.3],
+    c47: [2.6, 3.9, 0.4, 1.05], width: 0.45, deep: 2.2, jet: [1, 3.4, 0.2, 1.05], bomber: [2.1, 3.7, 0.4, 1.05],
     a10: [2.2, 4.5, 0.4, 1.3], f22: [1.6, 4.4, 0.15, 0.8], f35: [2.2, 4.4, 0.15, 0.8], f15j: [1.4, 3.7, 0.1, 0.65], f2: [0.6, 3.8, 0.1, 0.7], fa50: [0.2, 3.9, 0.15, 0.9],
     mig29: [1.3, 3.5, 0.1, 0.8], rafale: [0.9, 4.2, 0.15, 0.9], su57: [2.1, 4.2, 0.1, 0.8], typhoon: [1, 3.7, 0.15, 1], j20: [2.4, 4.2, 0.2, 0.95], me262: [-0.1, 1.9, 0.2, 1.05], zero: [-0.1, 1.95, 0.5, 1], j35: [2.4, 4.3, 0.15, 0.82], kf16: [1.4, 3.3, 0.2, 0.78], alphajet: [1, 4, 0.25, 1], harrier: [2, 4.7, 0.2, 1.05], mirage2000: [1.5, 3.7, 0.2, 1], g4m: [0.9, 3.8, 0.2, 0.85], lancaster: [2.5, 4, 0.2, 0.85], he111: [2, 4.5, 0.1, 0.8], tu95: [3.5, 4.6, -0.1, 0.45], b17: [2.8, 4.5, -0.3, 0.7], j10: [1.9, 3.5, 0.3, 0.85], leo451: [2.4, 4.1, 0.1, 0.8], h6: [4.2, 6.1, -0.3, 0.35] },
   // An engine under this many percent (below) leaks fuel. slow and fast: percent of the tank lost each second when it just starts and with a wrecked engine.
@@ -172,6 +181,7 @@ globalThis.CONFIG = {
   // size: how big each plane looks on radar. Below 1 it is stealthier, and also shows up later: 0.4 means a small dot, from 400 m instead of 1000.
   radar: { range: 1000, sweep: 1.5, size: {
     j20: 0.4, f22: 0.45, f35: 0.5, su57: 0.6, kf21: 0.75, fa50: 0.8, typhoon: 0.85, rafale: 0.85, j10: 0.85, f2: 0.9, mirage2000: 0.9, me262: 0.9, j35: 0.45, zero: 0.8, kf16: 0.9, alphajet: 0.9,
+    ectiger: 0.6, z19: 0.7, viper: 0.9, z10: 0.9, alligator: 1, apache: 1, havoc: 1.1,
     c47: 1.6, harrier: 1, mig29: 1, tornado: 1.1, f15j: 1.2, a10: 1.2,
     haneul: 0.7, he111: 1.4, g4m: 1.4, leo451: 1.4, h6: 1.5, b17: 1.6, lancaster: 1.6, tu95: 1.7 } },
   // Coins you earn by playing a battle to the end. kill: coins for each enemy you destroy, up to killMax in one battle.
@@ -185,6 +195,7 @@ globalThis.CONFIG = {
     hellcat: 50, jagdpanther: 50, su100: 50, achilles: 50, asu85: 50, m56: 50, amx10: 60, type89: 60, tiger: 60, is2: 60, t90: 100, leclerc: 110, leopard2: 110, challenger2: 110, type99: 110, type10: 120, abrams: 130, k2: 130, challenger3: 130,
     a10: 0, mig29: 0, me262: 0, typhoon: 0, mirage2000: 0, f2: 0, fa50: 0, j10: 0,
     zero: 50, alphajet: 60, tornado: 70, kf16: 80, kf21: 100, rafale: 110, f15j: 110, harrier: 120, f35: 120, su57: 130, j35: 130, j20: 140, f22: 150,
+    z19: 50, ectiger: 80, viper: 90, z10: 90, havoc: 110, alligator: 120, apache: 130,
     b17: 0, he111: 0, g4m: 0, leo451: 80, lancaster: 100, haneul: 110, h6: 130, tu95: 150,
   },
   // These used to cost coins. Anyone who bought one gets the coins back.
@@ -376,6 +387,28 @@ globalThis.CONFIG = {
     tornado: { ...PLANE, nation: "germany", name: "Tornado", role: "Strike jet", about: "Hard to hit with missiles.", paint: { body: "#6b7168", second: "#474d45", pattern: "plain" },
       stats: { Speed: "310 km/h", Turning: "OK", Missiles: "4" }, speed: 86, turn: 0.88, flares: { ...PLANE.flares, wait: 9 },
       bonus: "Flares are ready in 9 seconds instead of 15" },
+    // Helicopters
+    apache: { ...HELI, nation: "us", name: "AH-64 Apache", role: "Tank hunter", about: "The round radar on top of its rotor finds targets fast.", paint: { body: "#4d5140", second: "#33372b", pattern: "plain" },
+      stats: { Speed: "173 km/h", Turning: "Good", Missiles: "8" }, missile: { ...PLANE.missile, wait: 3, lockTime: 0.5 },
+      bonus: "Missiles lock on twice as fast" },
+    viper: { ...HELI, nation: "us", name: "AH-1Z Viper", role: "Air hunter", about: "Very narrow, so it is hard to hit from the front. Lands on skids.", paint: { body: "#76818a", second: "#5b656d", pattern: "camo" },
+      stats: { Speed: "187 km/h", Turning: "Very good", Missiles: "8" }, speed: 52, turn: 1.9, missile: { ...PLANE.missile, wait: 3, turn: 0.4 },
+      bonus: "Missiles turn 60% sharper, so they are good against planes" },
+    havoc: { ...HELI, nation: "russia", name: "Mi-28 Havoc", role: "Flying tank", about: "Big and heavy, with thick armor.", paint: { body: "#586548", second: "#3a4632", pattern: "camo" },
+      stats: { Speed: "166 km/h", Turning: "OK", Missiles: "8" }, speed: 46, turn: 1.5, tough: 0.75, // tough: survives one missile
+      bonus: "Survives one missile, and bullets do 25% less damage" },
+    alligator: { ...HELI, nation: "russia", name: "Ka-52 Alligator", role: "Two big rotors", about: "Its rotors spin in opposite ways, so it needs no tail rotor. The pilots sit side by side.", paint: { body: "#414b48", second: "#2f3836", pattern: "camo" },
+      stats: { Speed: "180 km/h", Turning: "Amazing", Missiles: "8" }, speed: 50, turn: 2.3, coaxial: true, heli: { ...HELI.heli, side: 1, back: 0.8 }, // coaxial: a broken tail doesn't make it spin
+      bonus: "Flies sideways at full speed, and never spins out of control" },
+    ectiger: { ...HELI, nation: "germany", name: "Eurocopter Tiger", role: "Sneaky helicopter", about: "Light and slim. It stays hidden until it is close.", paint: { body: "#55603f", second: "#2c3128", pattern: "camo" },
+      stats: { Speed: "184 km/h", Turning: "Very good", Missiles: "8" }, speed: 51, turn: 1.9,
+      bonus: "A small radar dot, so enemies find it later" },
+    z10: { ...HELI, nation: "china", name: "CAIC Z-10", role: "Missile carrier", about: "Always has another missile ready.", paint: { body: "#4b5546", second: "#363e32", pattern: "plain" },
+      stats: { Speed: "176 km/h", Turning: "Good", Missiles: "10" }, speed: 49, missiles: 10, missile: { ...PLANE.missile, wait: 2 },
+      bonus: "Carries 10 missiles, and the next one is ready sooner" },
+    z19: { ...HELI, nation: "china", name: "Harbin Z-19", role: "Light scout", about: "Small and quick. Its tail rotor spins inside a ring.", paint: { body: "#5a6555", second: "#3e483b", pattern: "camo" },
+      stats: { Speed: "202 km/h", Turning: "Very good", Missiles: "6" }, speed: 56, turn: 1.9, sturdy: 1.3, missiles: 6, heli: { ...HELI.heli, push: 22, rise: 15 },
+      bonus: "The fastest helicopter, but it carries only 6 missiles" },
     // hover: it can stop in the air, and take off and land straight up and down. rise and sink: how fast it goes up and down while hovering.
     harrier: { ...PLANE, nation: "uk", name: "Harrier", role: "Hover jet", about: "Can stop in mid-air!", paint: { body: "#66736a", second: "#3f4a45", pattern: "plain" },
       stats: { Speed: "280 km/h", Turning: "Good", Missiles: "4" }, speed: 78, hover: { rise: 10, sink: 5, brake: 14 },

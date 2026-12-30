@@ -75,7 +75,7 @@ function tone(from, to, length, volume, kind = "beeps") {
 // ---------- Screens and the vehicle menu ----------
 function drawHelp() {
   const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, drop a bomb (bomber), or launch a torpedo (submarine)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber), or use the periscope (submarine)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("jump"), "Jump out of the transport plane, then open your parachute (paratrooper)"], [k("special"), "Dive or come up (submarine), or drop depth charges (Destroyer)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("grenade")} / ${k("smoke")}`, "Throw a grenade / a smoke grenade (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
-    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [k("flares"), "Drop flares to fool missiles (plane)"], [k("missile"), "Fire a missile once locked on (plane)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), "Fire a missile once locked on (plane, helicopter)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
   $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
 }
 drawHelp();
@@ -110,6 +110,7 @@ const UPGRADE_TEXT = {
   tank: { speed: ["Speed", "Drives and speeds up faster"], armor: ["Armor", "Thicker armor, and parts break less easily"], damage: ["Damage", "Shells get through thicker armor and hit more inside. Stronger machine gun"], reload: ["Reload", "Both guns fire faster"] },
   plane: { speed: ["Speed", "Flies and boosts faster"], armor: ["Armor", "Bullets do less damage. Missiles are still deadly"], damage: ["Damage", "Stronger bullets, and missiles hurt ships more"], reload: ["Reload", "Guns fire faster, and the next missile is ready sooner"] },
   bomber: { speed: ["Speed", "Flies and boosts faster"], armor: ["Armor", "Bullets and missiles do less damage"], damage: ["Damage", "Bigger bomb blasts and stronger automatic guns"], reload: ["Reload", "Automatic guns fire faster, and bombs drop closer together"] },
+  helicopter: { speed: ["Speed", "Flies faster"], armor: ["Armor", "Bullets do less damage. Missiles are still deadly"], damage: ["Damage", "Stronger bullets, and missiles hurt ships more"], reload: ["Reload", "The gun fires faster, and the next missile is ready sooner"] },
   soldier: { speed: ["Speed", "Walks and sprints faster"], armor: ["Health", "Takes more hits"], damage: ["Damage", "Stronger bullets and rockets"], reload: ["Reload", "Shoots and reloads faster"] },
   submarine: { speed: ["Speed", "Sails faster, on the surface and underwater"], armor: ["Armor", "The hull takes less damage"], damage: ["Damage", "Torpedoes hit harder"], reload: ["Reload", "Torpedoes load faster"] },
   ship: { speed: ["Speed", "Sails and speeds up faster"], armor: ["Armor", "The hull takes less damage"], damage: ["Damage", "Shells hit harder, with bigger blasts"], reload: ["Reload", "Big guns fire more often"] },
@@ -127,7 +128,7 @@ function drawUpgrades() {
   for (const b of $("upgradeKinds").children) { b.hidden = !owned(b.dataset.kind).length; b.setAttribute("aria-pressed", b.dataset.kind === kind); }
   filterCards("upgradeNations", "upgradeVehicle", owned(kind), upgrading);
   for (const c of $("upgradeVehicle").children) { const n = levelsOf(c.dataset.id), e = c.querySelector(".level"); e.textContent = n ? `${n}/${Sim.UPGRADES.length * MOST}` : ""; e.title = `${n} upgrades bought`; }
-  const v = CONFIG.vehicles[upgrading], words = UPGRADE_TEXT[v.bombs ? "bomber" : v.sub ? "submarine" : v.kind], percent = n => Math.round(n * CONFIG.upgrades.step * 100);
+  const v = CONFIG.vehicles[upgrading], words = UPGRADE_TEXT[v.heli ? "helicopter" : v.bombs ? "bomber" : v.sub ? "submarine" : v.kind], percent = n => Math.round(n * CONFIG.upgrades.step * 100);
   $("upgradeName").innerHTML = flag(v.nation) + v.name; $("upgradePicture").src = pictureOf(upgrading);
   $("upgradeStats").innerHTML = Sim.UPGRADES.map(u => {
     const n = Sim.upgradeLevel(upgrades[upgrading], u), cost = upgradeCost(upgrading, u), short = cost - purse.coins, [name, about] = words[u];
@@ -176,6 +177,7 @@ const DRIVING = [
 const BARS = {
   tank: DRIVING, antitank: DRIVING,
   plane: [...FLYING, ["Missiles", v => v.missiles, v => v.stats.Missiles, "Missiles"], DOT],
+  helicopter: [...FLYING, ["Missiles", v => v.missiles, v => v.stats.Missiles, "Missiles"], DOT],
   bomber: [...FLYING, ["Bombs", v => v.bombs, v => v.bombs, "Bombs"], DOT],
   soldier: [["Sprint", v => parseInt(kmh(v)), kmh, "Speed"], ["Fire rate", v => 1 / v.gun.delay, v => `${+(1 / v.gun.delay).toFixed(1)} a second`], ["Power", v => v.gun.hurt, v => `${v.gun.hurt}% per hit`], ["Rockets", v => count(v.stats.Rockets), v => count(v.stats.Rockets) || "None", "Rockets"]],
   ship: [["Speed", v => v.speed, kmh, "Speed"], ["Reload", v => 1 / v.gun.reload, v => `${v.gun.reload} s`]],
@@ -279,7 +281,7 @@ function pickCard(id) {
   drawFacts(id);
   showCard($("cards"), id);
   $("menuTitle").textContent = `Choose your ${kind === "antitank" ? "anti-tank vehicle" : kind}`;
-  $("startFrom").hidden = kind !== "plane" || !sails(); $("startFrom").querySelector("[data-from=airfield]").hidden = Sim.isOpenSea();
+  $("startFrom").hidden = !["plane", "helicopter"].includes(kind) || !sails(); $("startFrom").querySelector("[data-from=airfield]").hidden = Sim.isOpenSea();
   $("startBoat").hidden = !rides();
 }
 // Planes can start at the airfield, or on the carrier while your team has one. Your choice is remembered.
@@ -770,7 +772,7 @@ function startDriving() {
   hits = []; look = { yaw: me.vehicle.yaw, pitch: { tank: -0.12, soldier: -0.05, plane: 0, ship: -0.1 }[me.vehicle.kind] }; cam = null; play();
   if (me.vehicle.boat) message("You are in the transport plane. It leaves soon!", true);
   else if (me.vehicle.spec.sub) message("Press Space to dive. Press right click to use the periscope", true);
-  else message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
+  else message({ tank: world.assault ? `Drive to point ${Sim.frontPoint(world).name}` : "Drive to a point and capture it", soldier: me.vehicle.spec.gun.scope ? "Hold right click to look through the scope. Stand still to shoot straight" : world.assault ? `Run to point ${Sim.frontPoint(world).name}. Hold Shift to sprint` : "Run to a point and capture it. Hold Shift to sprint", plane: me.vehicle.spec.heli ? "Hold Space to take off. Hold Shift to go down" : me.vehicle.spec.hover && !me.vehicle.deck ? "Hold W and aim up to lift off. In the air, hold S to slow down and hover" : me.vehicle.deck ? "Hold W and the catapult will launch you" : "Hold W for power, then aim up to take off", ship: "Fire at the land or enemy ships. Shells take a few seconds to land" }[me.vehicle.kind], true);
 }
 let locked = false;
 document.addEventListener("pointerlockchange", () => {
@@ -795,7 +797,7 @@ function press(code) {
   if (isKey(code, "stats")) peekStats(true);
   if (isKey(code, "cannon") || isKey(code, "rifle")) pickWeapon(0);
   if (isKey(code, "mg") || isKey(code, "rocket")) pickWeapon(1);
-  if (isKey(code, "aim") && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs)) zoom = !zoom;
+  if (isKey(code, "aim") && me.vehicle && me.vehicle.kind !== "soldier" && (me.vehicle.kind !== "plane" || me.vehicle.spec.bombs || me.vehicle.spec.heli)) zoom = !zoom;
   keys[code] = true;
 }
 function release(code) { keys[code] = false; if (isKey(code, "stats")) peekStats(false); }
@@ -805,8 +807,8 @@ addEventListener("mouseup", e => { release("Mouse" + e.button); if (e.button > 2
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("mousemove", e => {
   if (mode !== "play") return;
-  const foot = me.vehicle && me.vehicle.kind === "soldier", s = zoom && !(me.vehicle && me.vehicle.kind === "plane") ? (foot ? 0.000035 * me.vehicle.spec.gun.zoom : 0.0006) : me.vehicle && me.vehicle.kind === "ship" ? 0.0014 : 0.0022;
-  const turn = s * (zoom && !(me.vehicle && me.vehicle.kind === "plane") ? Settings.now.aimMouse : Settings.now.mouse) / 100;
+  const foot = me.vehicle && me.vehicle.kind === "soldier", jet = me.vehicle && me.vehicle.kind === "plane" && !me.vehicle.spec.heli, s = zoom && !jet ? (foot ? 0.000035 * me.vehicle.spec.gun.zoom : 0.0006) : me.vehicle && me.vehicle.kind === "ship" ? 0.0014 : 0.0022;
+  const turn = s * (zoom && !jet ? Settings.now.aimMouse : Settings.now.mouse) / 100;
   look.yaw -= clamp(e.movementX, -200, 200) * turn;
   const plane = me.vehicle && me.vehicle.kind !== "tank";
   look.pitch = clamp(look.pitch - clamp(e.movementY, -200, 200) * turn, plane ? -1.2 : -0.7, plane ? 1.2 : 0.4);
@@ -823,7 +825,7 @@ function readInput() {
   if (v.kind === "soldier") zoom = !!k("aim"); // soldiers aim while the button is held, tanks click to switch
   i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!k("reload");
   i.dodge = !!(k("roll") || k("jump") || k("special")); i.scope = !!(v.spec.sub && zoom); i.grenade = !!k("grenade"); i.smoke = !!k("smoke"); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
-  i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" ? aimAt : null;
+  i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" || v.spec.heli ? aimAt : null;
 }
 
 // Looking through a sniper scope
@@ -840,7 +842,7 @@ function inSight(o, v) {
 const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.boat && !v.nest);
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
 const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
-const leadPoint = (o, v) => add(o, o.Z, o.speed * dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
+const leadPoint = (o, v) => Sim.ahead(o, dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
 // Where a moving enemy ship will be when shells fired now would land
 const shipLead = (o, v) => v.spec.sub ? add(Sim.intercept(add(v, v.Z, v.spec.long), o, v.spec.gun.speed), V(0, 3, 0)) : add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
 const EYE = { tank: 3.4 };
@@ -868,18 +870,18 @@ function moveCamera(dt) {
     pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (v.boat) { pos = add(add(v.boat, V(0, 5, 0)), dir, -34); fov = 68; } else if (v.chute) { pos = add(add(v, V(0, 3, 0)), dir, zoom && v.chute === "open" ? -3 : -11); } else if (scoped()) pos = add(v, V(0, 1.65, 0)); if (first) { pos = add(v, V(0, 1.65, 0)); if (!zoom) fov = 72; } focus = v; lastPos = V(v.x, v.y, v.z);
     }
   } else {
-    const big = v.spec.scale || 1, spot = zoom && !v.ground && Sim.bombSpot(world, v);
+    const big = v.spec.scale || 1, spot = zoom && v.spec.bombs && !v.ground && Sim.bombSpot(world, v);
     if (spot) { pos = V(v.x, v.y - 3, v.z); dir = norm(sub(spot, pos)); } // bombsight: looks at the spot where a bomb would land
     else if (first) pos = Sim.pilotEye(v);
     else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
-    fov = planeFov += ((spot ? 34 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
+    fov = planeFov += ((spot ? 34 : v.spec.heli && zoom ? 26 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
   if (!blind(v)) pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
   View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, first && v.kind !== "tank" ? 0.15 : 0.5);
-  if (v && v.kind !== "plane") {
-    const skip = v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
+  if (v && (v.kind !== "plane" || v.spec.heli)) {
+    const skip = v.spec.heli ? (first ? 3 : 25) : v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
     if (blind(v)) aimAt = { ...V(v.x + Math.sin(look.yaw) * 400, Sim.map.sea, v.z + Math.cos(look.yaw) * 400), sky: true, range: 400, vehicle: null }; // only a direction
     // On a ship, aiming close to an enemy ship's orange circle uses that ship's distance.
@@ -1058,7 +1060,7 @@ function parts(v, extra) {
   extra.forEach((s, i) => { const [label, color] = [].concat(s); text(label, 20, y - 12 - (extra.length - 1 - i) * 25, 21, color || "#f3f1e7"); });
   list.forEach(([k, h], i) => {
     const c = v.broken[k] ? "#ff7657" : h < 50 ? "#ffc861" : "#b9d98a";
-    text(k[0].toUpperCase() + k.slice(1), 20, y + 16 + i * 21, 16, c); ctx.fillStyle = "rgba(10,5,6,.6)"; ctx.fillRect(82, y + 6 + i * 21, 100, 9); ctx.fillStyle = c; ctx.fillRect(82, y + 6 + i * 21, h, 9);
+    text(k === "wings" && v.spec.heli ? "Rotor" : k[0].toUpperCase() + k.slice(1), 20, y + 16 + i * 21, 16, c); ctx.fillStyle = "rgba(10,5,6,.6)"; ctx.fillRect(82, y + 6 + i * 21, 100, 9); ctx.fillStyle = c; ctx.fillRect(82, y + 6 + i * 21, h, 9);
     if (v.broken[k]) text("Broken", 190, y + 16 + i * 21, 15, c);
     else if (k === "fuel" && Sim.leaking(v)) text("Leaking!", 190, y + 16 + i * 21, 15, "#ffc861");
   });
@@ -1203,14 +1205,14 @@ function bombCircle(v) {
   if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? `Bombsight: ${Settings.key("fire").toLowerCase()} to drop, ${Settings.key("aim").toLowerCase()} to go back` : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
 }
 function planeHud(v) {
-  const bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
+  const heli = !!v.spec.heli, bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
   if (bomber) bombCircle(v);
   if (!sight) dotRing(ctx, W / 2, H / 2, 13);
   const nose = View.project(add(v, v.Z, 350));
-  if (nose.front && !sight) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
+  if (nose.front && !sight && !heli) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
   // Aim the green cross at the orange circle to hit a moving plane
   if (!bomber) for (const o of world.vehicles) if (o.kind === "plane" && o.team !== me.team && spotted.has(o.id) && dist(o, v) < 520) {
-    const p = View.project(add(o, o.Z, o.speed * dist(o, v) / (v.spec.gun.speed + v.speed))); if (p.front) ring(p.x, p.y, 8, "#ffc861");
+    const p = View.project(Sim.ahead(o, dist(o, v) / (v.spec.gun.speed + (heli ? 0 : v.speed)))); if (p.front) ring(p.x, p.y, 8, "#ffc861");
   }
   if (v.lock) {
     const o = v.lock.target, p = View.project(add(o, V(0, { tank: 1.6, ship: 4 }[o.kind] || 0, 0)));
@@ -1222,18 +1224,24 @@ function planeHud(v) {
     }
   }
   const alt = Math.max(0, v.y - 1.6 - Sim.floor(world, v.x, v.z));
-  parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, bomber ? `Bombs ${v.bombs} of ${v.spec.bombs}` : `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, bomber ? (v.guarding ? ["Automatic guns: firing!", "#ffc861"] : "Automatic guns ready") : v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
-    v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : v.boostLeft < v.spec.boost.time ? `Boost refilling: ${v.boostLeft.toFixed(1)}` : "Boost ready",
-    v.flareWait > 0 ? [`Flares ready in ${Math.ceil(v.flareWait)}`, "#9aa5a8"] : [`${Settings.key("flares")}: Flares ready`, "#b9f07c"]]);
+  const flares = v.flareWait > 0 ? [`Flares ready in ${Math.ceil(v.flareWait)}`, "#9aa5a8"] : [`${Settings.key("flares")}: Flares ready`, "#b9f07c"];
+  if (heli) parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Bullets ${v.ammo}`, `Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, flares]);
+  else parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, bomber ? `Bombs ${v.bombs} of ${v.spec.bombs}` : `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, bomber ? (v.guarding ? ["Automatic guns: firing!", "#ffc861"] : "Automatic guns ready") : v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
+    v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : v.boostLeft < v.spec.boost.time ? `Boost refilling: ${v.boostLeft.toFixed(1)}` : "Boost ready", flares]);
   const threat = Math.min(...world.missiles.filter(m => m.target === v).map(m => dist(m, v))); // no missiles gives Infinity
-  if (threat < Infinity) text(v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1] ? "Press E for flares!" : threat < v.spec.dodge.shake[1] ? (bomber || v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
-  if (v.fire) text(v.fire.dive ? "Keep diving!" : "On fire! Dive to put it out", W / 2, H * 0.36, 26, "#ff9d2e", "center");
+  if (threat < Infinity) text(v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1] ? "Press E for flares!" : heli ? "Missile! Hide behind something!" : threat < v.spec.dodge.shake[1] ? (bomber || v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
+  if (v.fire) text(heli ? (v.fire.dive ? "Keep going down!" : "On fire! Hold Shift to go down fast") : v.fire.dive ? "Keep diving!" : "On fire! Dive to put it out", W / 2, H * 0.36, 26, "#ff9d2e", "center");
   if (v.outside) text("Leaving the battle: turning back", W / 2, H * 0.3, 26, "#ffb199", "center");
+  else if (heli) {
+    if (v.ground && !home) text(v.broken.engine ? "Repairing the engine..." : "Hold Space to take off", W / 2, H * 0.3, 22, "#b9f07c", "center");
+    else if (v.broken.engine && !v.ground) text("The engine stopped! Steer to flat ground", W / 2, H * 0.3, 26, "#ffb199", "center");
+    else if (v.broken.tail && !v.spec.coaxial && !v.ground) text("Tail rotor broken! Hold Shift to land", W / 2, H * 0.3, 26, "#ffb199", "center");
+  }
   else if (v.hovering > 0.8 && !v.ground) text("Hovering: aim up to rise, hold S to sink, hold W to fly", W / 2, H * 0.3, 20, "#b9f07c", "center");
   else if (v.stalling && !v.ground) text("Too slow! Hold W", W / 2, H * 0.3, 28, "#ffb199", "center");
   else if (!v.ground && v.vy < -5 && alt / -v.vy < 3) text("Pull up!", W / 2, H * 0.3, 30, "#ffb199", "center");
-  landingHelp(v);
-  if (home) text(v.deck ? "On the carrier: hold W to launch, or press Esc to change vehicle" : "At airfield: press Esc to change vehicle", W / 2, H - 26, 20, "#f3f1e7", "center");
+  if (!heli) landingHelp(v);
+  if (home) text(heli ? `${v.deck ? "On the carrier" : "At airfield"}: hold Space to take off, or press Esc to change vehicle` : v.deck ? "On the carrier: hold W to launch, or press Esc to change vehicle" : "At airfield: press Esc to change vehicle", W / 2, H - 26, 20, "#f3f1e7", "center");
 }
 // Round radar above the minimap. You are in the middle, and up is the way you face. A dot is refreshed each time the line passes it, then fades.
 let blips = new Map(), sweep = 0, radarFor = 0;
@@ -1323,10 +1331,11 @@ function tick(dt) {
   }
   if (engine) {
     engine.ships.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.03);
-    const v = me && me.vehicle, on = v && !muted && !world.over && !frozen; engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
-    const jet = on && v.kind === "plane" && !v.broken.engine; engine.jg.gain.setTargetAtTime(jet ? 0.03 + v.throttle * 0.05 + (v.boosting ? 0.06 : 0) : 0, audio.currentTime, 0.15);
+    const v = me && me.vehicle, on = v && !muted && !world.over && !frozen; if (on && v.spec.heli) { const slow = v.ground ? 0.6 : 1; engine.g.gain.setTargetAtTime((performance.now() / 1000 * 11 * slow) % 1 < 0.4 ? 0.11 : 0.025, audio.currentTime, 0.012); } // the beat of the rotor
+    else engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
+    const jet = on && v.kind === "plane" && !v.broken.engine; engine.jg.gain.setTargetAtTime(jet ? (v.spec.heli ? 0.012 : 0.03 + v.throttle * 0.05) + (v.boosting ? 0.06 : 0) : 0, audio.currentTime, 0.15);
     if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
-    if (on) engine.o.frequency.setTargetAtTime(v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
+    if (on) engine.o.frequency.setTargetAtTime(v.spec.heli ? 44 + v.throttle * 6 : v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
   updateMusic(dt);
   if (!graphicsReady) return;

@@ -109,7 +109,7 @@ Each point has two pillboxes and two anti-air guns just outside its circle. Bot 
 - "Main menu" in the vehicle menu and on the Esc screen ends the battle. It asks first, because you get no coins for a battle you leave. The end screen has the button too.
 
 ## Vehicle menu
-- Tanks, anti-tank vehicles, planes, bombers, infantry, and ships have separate pages (ships only on maps with a sea), with buttons at the top to switch. Each page remembers your last pick.
+- Tanks, anti-tank vehicles, planes, helicopters, bombers, infantry, and ships have separate pages (ships only on maps with a sea), with buttons at the top to switch. Each page remembers your last pick.
 - The left side of a page is a grid of small cards: a picture, flag, and name, and the price if it is locked. The right side shows the vehicle you picked in 3D, in your own paint (drag to turn it, scroll to zoom). It is always as big as the window allows. Below it are what it does, its bonus, and bars for its stats. Every vehicle on a page has the same bars, and the best one on that page fills the bar. In a small window, the big view is above the grid.
 - The battle's points, tickets, and minimap are hidden while this menu is open.
 - Opens at the start and after being destroyed
@@ -245,6 +245,8 @@ Coins are paid when the battle ends, so leaving early earns nothing.
 | 140 | | J-20 |
 | 150 | | F-22 |
 
+Helicopters: Z-19 50, Eurocopter Tiger 80, AH-1Z Viper 90, Z-10 90, Mi-28 Havoc 110, Ka-52 Alligator 120, AH-64 Apache 130.
+
 Bombers: LeO 451 80, Lancaster 100, Haneul 110, H-6 130, Tu-95 150.
 
 - Planes cost more the better they are. Tanks are about equally strong, so newer ones cost more just for their look and style.
@@ -277,7 +279,7 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 
 ## Paint shop
 - Open it with "Customize vehicles" on the main menu, or "Customize" in the vehicle menu
-- Vehicles are in the same groups as the vehicle menu: Tanks, Anti-tank, Planes, Bombers, Infantry, and Ships. Each group remembers the last one you painted. You can paint vehicles you haven't unlocked yet
+- Vehicles are in the same groups as the vehicle menu: Tanks, Anti-tank, Planes, Helicopters, Bombers, Infantry, and Ships. Each group remembers the last one you painted. You can paint vehicles you haven't unlocked yet
 - Each vehicle has its own main color, pattern (plain, camo, stripes, or digital), and pattern color
 - Every vehicle except the soldiers starts with "Original": the colors its model came with. It stays that way until you pick a pattern
 - The picture on each card shows your own paint, here, in the vehicle menu, and in the upgrades. "Reset this vehicle" brings back the original
@@ -289,7 +291,7 @@ You can spend coins to make a vehicle better. Each vehicle you own has 4 stats, 
 - Every vehicle from a real nation has its flag on both sides. The flag never changes with paint or team.
 
 ## Vehicles
-**Nations:** USA, Russia, Germany, UK, France, Japan, South Korea, and China. Each has at least two tanks, two jets, and one bomber. The Tanks, Anti-tank, Planes, and Bombers pages have a row of nation buttons with flags, to show one nation or all of them. The choice stays when you change pages; a page where that nation has nothing shows everything. Teams are mixed: either team can use any nation.
+**Nations:** USA, Russia, Germany, UK, France, Japan, South Korea, and China. Each has at least two tanks, two jets, and one bomber. The Tanks, Anti-tank, Planes, Helicopters, and Bombers pages have a row of nation buttons with flags, to show one nation or all of them. The choice stays when you change pages; a page where that nation has nothing shows everything. Teams are mixed: either team can use any nation.
 
 **Tanks:** nineteen tanks. You start with one from each nation and unlock the rest with coins. They are the same except for what the table shows: 58 km/h, 76 mm cannon, 40 shells, machine gun with 1000 bullets, crew of 4. The gun adjusts for shell drop by itself. Bots get a random tank each time.
 
@@ -384,6 +386,25 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 - Landing and stopping at your airfield loads one bomb every 1.5 seconds
 - Each team has one bot bomber, unless you fly one. Bot bombers get a new bomb every 9 seconds in the air. Bot fighters shoot at bombers from farther away and turn off before the guns reach them, but some still get hit.
 
+**Helicopters:** seven attack helicopters on their own page, all unlocked with coins. They count as planes for the team mix, so up to 2 of a team's 5 bot planes are helicopters.
+
+| Helicopter | Missiles | Speed | Bonus |
+|---|---|---|---|
+| AH-64 Apache (USA) | 8 | 173 km/h | Missiles lock on twice as fast |
+| AH-1Z Viper (USA) | 8 | 187 km/h | Missiles turn 60% sharper, so they are good against planes |
+| Mi-28 Havoc (Russia) | 8 | 166 km/h | Survives one missile, and bullets do 25% less damage |
+| Ka-52 Alligator (Russia) | 8 | 180 km/h | Two rotors and no tail rotor: flies sideways at full speed, and never spins out of control |
+| Eurocopter Tiger (Germany) | 8 | 184 km/h | Small radar dot |
+| CAIC Z-10 (China) | 10 | 176 km/h | The most missiles, and the next one is ready in 2 seconds instead of 3 |
+| Harbin Z-19 (China) | 6 | 202 km/h | The fastest |
+
+- **Flying:** hold Space to go up and left Shift to go down. W, S, A, and D fly forward, back, and sideways. Let go of everything and it stops and hovers. The nose turns to where you look. It can't stall. It climbs over hills by itself unless you hold Shift, and it can fly up to about 260 m high.
+- **Weapons:** the gun under the nose follows the crosshair by itself, everywhere except behind. It gets through a tank's top and rear armor, but not the front. Missiles lock on like a plane's, and the helicopter doesn't have to point at the enemy. Right click zooms in. Flares are ready every 10 seconds. There is no boost or dodge roll.
+- **Landing:** on any flat land, slowly, or on your own carrier. At the airfield or on the carrier it repairs quickly and loads one missile every second. In a field it only repairs slowly. It can't land on water, and just stays above it.
+- **Damage:** the parts are engine, rotor, and tail. With a broken engine it glides down, and can land and repair. A broken tail rotor makes it spin around (not the Ka-52). Going down fast puts out a fire. A slow bump into a building only pushes it back, a fast one destroys it.
+- Bot pilots stay low, stop a few hundred meters from an enemy, and move from side to side while they shoot.
+- `heli` in `js/config.js` has the numbers for flying. `stepHeli` and `botHeli` in `js/sim.js` do the flying.
+
 **Hovering (Harrier):** hold W and aim up to lift straight off. In the air, hold S to slow to a stop. Then it floats at the same height: aim up to rise, hold S to sink, and hold W to fly off. Aiming down doesn't make it sink, so it can shoot at the ground. It can land gently on flat land anywhere, but not on water, steep slopes, or buildings. Parked away from an airfield, it slowly repairs itself but gets no bullets or missiles, can't change vehicle, can't capture points, and can be attacked by bots. With a broken engine it can't hover.
 
 **Radar (planes):** a round green screen above the minimap. You are in the middle, up is the way you face, and the edge is 1000 m away (1400 m in the F-35). A line sweeps around every 1.5 seconds and lights up the planes it passes: enemies red, friends blue. It doesn't show ships, tanks, soldiers, or planes on the ground. Enemies hiding behind hills or buildings don't show.
@@ -393,9 +414,9 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 | Dot | Planes | Enemies find it from |
 |---|---|---|
 | Tiny | J-20, F-22, J-35, F-35 | 400 to 500 m |
-| Small | Su-57, KF-21 | 600 and 750 m |
-| Medium | Zero, Alpha Jet A, KF-16, FA-50, Typhoon, Rafale, J-10, F-2, Mirage 2000, Me 262 | 800 to 900 m |
-| Big | Harrier, MiG-29, Tornado, F-15J, A-10 | 1000 m |
+| Small | Su-57, KF-21, Eurocopter Tiger, Z-19 | 600 to 750 m |
+| Medium | Zero, Alpha Jet A, KF-16, FA-50, Typhoon, Rafale, J-10, F-2, Mirage 2000, Me 262, AH-1Z Viper, Z-10 | 800 to 900 m |
+| Big | Harrier, MiG-29, Tornado, F-15J, A-10, AH-64 Apache, Mi-28 Havoc, Ka-52 Alligator | 1000 m |
 | Huge | All bombers except the Haneul, which is Small (700 m) | 1000 m |
 
 An F-35 finds planes from 40% farther than that. The same distances limit missile locks, and minimap marks for Tiny and Small planes. Bot pilots also can't pick a plane as a target until it is that close (Big ones from anywhere).
@@ -498,8 +519,8 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 | Move | WASD | Mouse steers, W/S changes power | WASD, Shift to sprint, Space to jump | WASD |
 | Shoot | Left click, right click to zoom in or out | Left click for guns, F for a locked missile | Left click, hold right click to aim or use the scope | Left click, right click to zoom in or out |
 | Switch weapon | 1 for cannon, 2 for machine gun | | 1 for rifle, 2 for rockets |
-| Dodge | | Space to roll | |
-| Boost | | Hold left Shift | |
+| Dodge | | Space to roll (helicopter: go up) | |
+| Boost | | Hold left Shift (helicopter: go down) | |
 | Flares | | E | |
 | Use a pillbox or anti-air gun | | | E |
 | Grenade, smoke grenade | | | G, Q |
@@ -583,7 +604,7 @@ The game waits for scenery, infantry and the two ships. Tanks and planes use bui
 - `tools/blend-to-glb.py`: saves a Blender file as `.glb`, ready for the next tool (needs Blender)
 - `js/models/scenery.js`: ready-made trees, bushes, rocks, houses, brick buildings, warehouses, and tents, with their pictures. All are from Sketchfab, CC BY 4.0; the makers are listed at the top of the file and in `assets/models/README.md`. `js/render.js` stretches each building to fill the box that stops shells and tanks.
 - `tools/make-scenery.py`: makes `js/models/scenery.js` from the downloads (needs Blender)
-- `weathered()` in `tools/make-planes.py`: paints a picture (camo, shadows, dirt, scratches) for models that were made for this game, so they get an "Original" paint too. The K1, K2, Type 96, AMX-30, Jagdpanther, IS-2, Achilles, Type 89, AMX-10 RC, ASU-85, M56 Scorpion, KF-21, F-22, and Haneul have one. `repainted()` does the same for downloaded models that came without a picture, and keeps their shape: the Sherman, T-34, and B-17. Every vehicle now has an "Original" paint, except the soldiers. `dress()` adds bolts, tow cables, tools, and bags to the tanks.
+- `weathered()` in `tools/make-planes.py`: paints a picture (camo, shadows, dirt, scratches) for models that were made for this game, so they get an "Original" paint too. The K1, K2, Type 96, AMX-30, Jagdpanther, IS-2, Achilles, Type 89, AMX-10 RC, ASU-85, M56 Scorpion, KF-21, F-22, Haneul, and all helicopters have one. `repainted()` does the same for downloaded models that came without a picture, and keeps their shape: the Sherman, T-34, and B-17. Every vehicle now has an "Original" paint, except the soldiers. `dress()` adds bolts, tow cables, tools, and bags to the tanks.
 - `tools/make-planes.py`: makes the smooth planes, the Sherman, T-90, Abrams, Leclerc, Type 10, Type 90, Type 99, Challenger 2, Hellcat, SU-100, and Panzer IV tanks, the ones that were made for this game, and the battleship (needs Blender)
 - `tools/convert-model.js`: turns a tank or plane `.glb` file into one of those scripts, because browsers can't load `.glb` files when the page is double-clicked
 - `assets/models/`: downloaded `.glb` files with their sources and licenses. The game does not load these directly.

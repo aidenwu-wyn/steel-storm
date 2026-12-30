@@ -502,6 +502,8 @@ function setSmoke(w) {
   for (const s of clouds) { const age = w.time - s.born; s.r = c.size * clamp(0.25 + age / 1.6, 0, 1) * clamp((c.time - age) / 2, 0, 1); }
 }
 const inSmoke = (a, b) => clouds.some(s => { if (s.r < 2 || dist(a, b) < 5) return false; const d = sub(b, a), t = clamp(dot(sub(s, a), d) / dot(d, d), 0, 1); return dist(add(a, d, t), s) < s.r * 0.85; });
+// Where something will be in t seconds if it keeps going like this. Helicopters can move any way, everything else goes where it points.
+const ahead = (e, t) => e.spec && e.spec.heli ? add(e, V(e.vx || 0, e.vy || 0, e.vz || 0), t) : add(e, e.Z, e.speed * t);
 const canSee = (a, b) => !inSmoke(a, b) && open(a, b);
 // Radar: how big a plane looks, how far away v can find it, and whether v's radar sees it now. Friends always show, enemies can hide behind things.
 const radarSize = e => CFG.radar.size[e.type] || 1;
@@ -526,6 +528,7 @@ function cockpitBox(v) {
 const pilotEye = v => { const [c, h] = cockpitBox(v); return add(v, toWorld(v, V(0, c.y + h.y * 0.6, c.z))); };
 // Does a bullet that hit a plane here go on to reach the pilot? The belly stops bullets from below.
 const hitsPilot = (v, local, dir) => { const d = norm(toLocal(v, dir)); return d.y < 0.35 && !!segBox(add(local, d, -0.05), V(d.x * CFG.cockpit.deep, d.y * CFG.cockpit.deep, d.z * CFG.cockpit.deep), ...cockpitBox(v)); };
+const HELI_BOX = [[V(0, 0.2, 0.6), V(0.85, 1.15, 3.4)], [V(0, 0.45, -4.4), V(0.3, 0.5, 2)], [V(0, -0.1, 0), V(2.3, 0.3, 0.6)], [V(0, 1.8, 0), V(0.5, 0.5, 0.5)]];
 const HULL_C = V(0, 1.25, 0), HULL_H = V(1.8, 0.75, 3.3), TUR_C = V(0, 2.5, 0), TUR_H = V(1.35, 0.55, 1.6);
 function vehicleHit(v, p, d) {
   const lp = toLocal(v, sub(p, v)), ld = toLocal(v, d);
@@ -536,6 +539,12 @@ function vehicleHit(v, p, d) {
     return best;
   }
   if (v.kind === "soldier") { const hit = segBox(lp, ld, MAN_C, MAN_H); if (hit) hit.local = add(lp, ld, hit.t); return hit; }
+  if (v.spec.heli) { // the body, the thin tail, the short wings, and the mast with the rotor's middle
+    let best = null;
+    for (const [c, h] of [...HELI_BOX, cockpitBox(v)]) { const hit = segBox(lp, ld, c, h); if (hit && (!best || hit.t < best.t)) best = hit; }
+    if (best) best.local = add(lp, ld, best.t);
+    return best;
+  }
   if (v.kind === "plane") {
     let best = null;
     const k = v.spec.scale || 1, up = 1.6 * (k - 1); // bombers are bigger, and stand on the same wheels height
@@ -618,6 +627,7 @@ function addPlayer(w, { name, team, bot = null }) {
   return p;
 }
 const isBomber = id => !!(CFG.vehicles[id] && CFG.vehicles[id].bombs);
+const isHeli = id => !!(CFG.vehicles[id] && CFG.vehicles[id].heli);
 const kindOf = id => CFG.vehicles[id].kind, ofKind = kind => Object.keys(CFG.vehicles).filter(id => kindOf(id) === kind);
 // Bots take whatever their team is most short of, so each team stays at 10 soldiers, 5 planes, and 5 tanks
 // no matter what the player picks. They get a random tank or plane each time.
@@ -647,7 +657,8 @@ function botPick(w, p) {
   const kind = most(need);
   if (kind === "plane") { // keep one bomber in the air
     const n = w.players.filter(o => o !== p && o.team === p.team && isBomber(o.vehicle ? o.vehicle.type : o.next || (o.bot ? "" : o.lastType))).length;
-    return pick(ofKind(kind).filter(id => isBomber(id) === n < teams().bombers));
+    const choppers = w.players.filter(o => o !== p && o.team === p.team && isHeli(o.vehicle ? o.vehicle.type : o.next || (o.bot ? "" : o.lastType))).length;
+    return pick(ofKind(kind).filter(id => isBomber(id) === n < teams().bombers && !(isHeli(id) && choppers >= Math.ceil(teams().team.plane / 4)))); // mostly jets, with a helicopter or two
   }
   return kind === "ship" ? most(ships) : kind === "soldier" ? most(guns) : pick(ofKind(kind));
 }
@@ -839,7 +850,7 @@ function upgraded(spec, levels) {
   const quick = o => { if (o.delay) o.delay = Math.ceil(o.delay * 60 - 1e-6) / 60 / reload; }, mg = copy("mg"), missile = copy("missile"), rocket = copy("rocket"), bomb = copy("bomb"), guard = copy("guard");
   more(s, ["under", "speed", "reverse", "accel", "thrust", "walk", "sprint"], speed); more(copy("boost"), ["top"], speed);
   if (s.kind === "tank") { s.armor = { ...s.armor }; more(s.armor, Object.keys(s.armor), armor); }
-  if (s.kind === "ship") s.armor = (s.armor ?? 1) / armor; else if (s.kind === "soldier") s.health *= armor; else s.sturdy = armor; // sturdy: parts take less damage
+  if (s.kind === "ship") s.armor = (s.armor ?? 1) / armor; else if (s.kind === "soldier") s.health *= armor; else s.sturdy = (s.sturdy || 1) * armor; // sturdy: parts take less damage
   more(s.gun, ["pen", "punch", "damage", "hurt", "head", "ship", "blast"], damage); more(mg, ["damage", "hurt", "trackDamage"], damage); more(rocket, ["pen", "blast"], damage);
   more(bomb, ["kill", "blast", "ship"], damage); more(guard, ["damage"], damage); if (s.missile) missile.ship = (missile.ship || 15) * damage;
   if (s.kind === "tank") s.gun.extraHit = Math.min(1, (s.gun.extraHit || 0) + damage - 1);
@@ -898,7 +909,7 @@ function deploy(w, p, type, from = "airfield") { // from: planes can also start 
   const v = { id: w.nextId++, type, spec, kind: spec.kind, player: p, team: p.team, x: s.x, y: height(s.x, s.z) + (tank ? 0 : 1.6), z: s.z,
     yaw: deck ? deck.yaw : home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
   if (tank) Object.assign(v, { turret: 0, gun: 0, weapon: "cannon", mgAmmo: spec.mg.ammo, mgCool: 0, crew: spec.crew, fuel: 100, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
-  else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, fuel: 100, parts: { engine: 100, wings: 100, tail: 100 }, broken: {} });
+  else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, fuel: 100, parts: { engine: 100, wings: 100, tail: 100 }, broken: {}, ...(spec.heli && { vx: 0, vy: 0, vz: 0, turret: 0, gun: 0 }) });
   return enter(w, p, v);
 }
 function enter(w, p, v) {
@@ -992,13 +1003,14 @@ function abandon(w, p) {
   destroy(w, p.vehicle, null, { tank: "abandoned a tank", ship: "left their ship" }[p.vehicle.kind] || "left the front", true);
   return true;
 }
+const labelOf = (v, part) => v.spec.heli && part === "wings" ? "Rotor" : v.spec.heli && part === "tail" && !v.spec.coaxial ? "Tail rotor" : LABEL[part];
 const LABEL = { engine: "Engine", tracks: "Track", gun: "Gun", wings: "Wings", tail: "Tail" };
 function hurtPart(w, v, part, amount, by) {
   if (v.broken[part]) return;
   const after = v.parts[part] - amount / (v.spec.sturdy || 1);
   if (part === "engine" && (v.kind === "tank" || (v.kind === "plane" && !v.ground)) && !v.fire && after < CFG.fire.below && w.time >= (v.fireSafe || 0)) {
     v.fire = { by, dive: 0, time: 0 };
-    say(w, v.player, v.kind === "plane" ? "You're on fire! Dive to put it out" : "You're on fire! Stop and hold F", false);
+    say(w, v.player, v.spec.heli ? "You're on fire! Go down fast to put it out" : v.kind === "plane" ? "You're on fire! Dive to put it out" : "You're on fire! Stop and hold F", false);
     say(w, by, "Enemy is on fire!", true);
   } else if (part === "engine" && v.fuel !== undefined && !leaking(v) && after < CFG.leak.below && w.time - (v.leakTold ?? -99) > 8) {
     v.leakTold = w.time;
@@ -1008,8 +1020,8 @@ function hurtPart(w, v, part, amount, by) {
   const was = condition(v); v.parts[part] = Math.max(0, after); credit(w, v, by, was - condition(v));
   if (v.parts[part] > 0) return;
   v.broken[part] = true;
-  say(w, v.player, `${LABEL[part]} broken!`, false);
-  say(w, by, `Enemy ${LABEL[part].toLowerCase()} broken`, true);
+  say(w, v.player, `${labelOf(v, part)} broken!`, false);
+  say(w, by, `Enemy ${labelOf(v, part).toLowerCase()} broken`, true);
 }
 function loseCrew(w, v, n, by) {
   const was = condition(v); v.crew -= n; credit(w, v, by, was - condition(v));
@@ -1104,7 +1116,7 @@ function strike(w, s, v, hit, at) {
       say(w, by, "Cockpit hit! Pilot down!", true); say(w, v.player, "Your pilot was hit!", false);
       w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: true }); v.pilotHit = true; destroy(w, v, by); return true;
     }
-    const k = v.spec.scale || 1, l = V(hit.local.x / k, 0, hit.local.z / k), part = Math.abs(l.x) > 1.2 && l.z > -3 ? "wings" : l.z < -2.5 ? "tail" : "engine";
+    const k = v.spec.scale || 1, l = V(hit.local.x / k, 0, hit.local.z / k), part = v.spec.heli ? (hit.local.y > 1.25 ? "wings" : l.z < -2.6 ? "tail" : Math.abs(l.x) > 1 ? "wings" : "engine") : Math.abs(l.x) > 1.2 && l.z > -3 ? "wings" : l.z < -2.5 ? "tail" : "engine";
     hurtPart(w, v, part, s.damage * (v.spec.tough || 1), by);
     w.events.push({ type: "spark", ...at, by: by ? by.id : 0, hit: true });
     if (v.broken.wings || (v.broken.engine && v.broken.tail)) destroy(w, v, by, "was shot down by flak");
@@ -1163,7 +1175,7 @@ function stepFire(w, v, dt) {
     else if (!v.repairing && (v.fire.time += dt) >= f.crew) { v.fire.time = 0; loseCrew(w, v, 1, v.fire.by); }
     return;
   }
-  v.fire.dive = v.Z.y < -f.dive ? v.fire.dive + dt : 0;
+  v.fire.dive = (v.spec.heli ? v.vy < -4 : v.Z.y < -f.dive) ? v.fire.dive + dt : 0;
   if (v.ground || v.fire.dive >= f.time) { v.fire = null; v.fireSafe = w.time + f.safe; say(w, v.player, "The fire is out!", true); return; }
   hurtPart(w, v, "wings", f.burn * dt, v.fire.by);
   if (v.broken.wings) destroy(w, v, v.fire.by, "burned up");
@@ -1585,6 +1597,7 @@ const behindDeck = (c, v) => { const l = toLocal(c, sub(v, c)); return Math.abs(
 const hitsIsland = (c, v) => { const l = sub(toLocal(c, sub(v, c)), ISLAND[0]), h = ISLAND[1]; return Math.abs(l.x) < h.x + 1.5 && Math.abs(l.y) < h.y + 0.5 && Math.abs(l.z) < h.z + 2; };
 function stepPlane(w, v, dt) {
   if (v.spec.fly) return stepTransport(w, v, dt);
+  if (v.spec.heli) return stepHeli(w, v, dt);
   const sp = v.spec, i = v.player.input, by = null, push = stepBoost(w, v, dt);
   v.throttle = clamp(v.throttle + i.throttle * 0.8 * dt, 0, 1);
   let aim = i.aimDir || v.Z;
@@ -1668,6 +1681,11 @@ function stepPlane(w, v, dt) {
     w.events.push({ type: "mg", x: v.x, y: v.y, z: v.z, id: v.id });
   }
   stepDodge(w, v, dt);
+  stepLaunch(w, v, dt, ship);
+}
+// Locks on, and fires a missile when asked
+function stepLaunch(w, v, dt, ship) {
+  const sp = v.spec, i = v.player.input;
   stepLock(w, v, dt);
   v.missileWait = Math.max(0, v.missileWait - dt);
   if (i.missile && !v.missileKey && !v.ground) {
@@ -1676,14 +1694,107 @@ function stepPlane(w, v, dt) {
     else if (!v.lock || !v.lock.ready) say(w, v.player, "No lock. Hold the cursor over an enemy", false);
     else {
       v.missiles--; v.missileWait = sp.missile.wait;
-      const speed = v.speed + 30;
-      w.missiles.push({ id: w.nextId++, ...add(v, v.Y, -1.5), v: V(v.Z.x * speed, v.Z.y * speed, v.Z.z * speed), speed,
+      const speed = v.speed + 30, go = sp.heli ? norm(sub(middle(v.lock.target), v)) : v.Z; // helicopters don't have to point at the enemy
+      w.missiles.push({ id: w.nextId++, ...add(v, v.Y, -1.5), v: V(go.x * speed, go.y * speed, go.z * speed), speed,
         by: v.player, team: v.team, target: v.lock.target, spec: sp.missile, life: sp.missile.life });
       w.events.push({ type: "missile", x: v.x, y: v.y, z: v.z });
       v.lock = null; // each missile needs a fresh lock
     }
   }
   v.missileKey = i.missile;
+}
+// ---------------- Helicopters ----------------
+// W, S, A, and D push it forward, back, and to the sides. Space (dodge) goes up and Shift (boost) goes down. Let go, and it stops and hovers.
+// The nose turns to where you look, and the gun under it follows the crosshair by itself.
+function stepHeli(w, v, dt) {
+  const sp = v.spec, h = sp.heli, i = v.player.input, ship = w.carriers[v.team], dead = v.broken.engine;
+  stepFlares(w, v, dt); stepLeak(v, dt); stepFire(w, v, dt); if (v.dead) return;
+  const aim = i.aimDir || v.Z, wantYaw = Math.atan2(aim.x, aim.z), up = i.dodge && !dead, down = !!i.boost;
+  if (v.ground) {
+    const c = v.deck;
+    if (c) { // the ship carries it along
+      if (c.dead) return destroy(w, v, null, "went down with the carrier", true);
+      v.x += c.move.x; v.z += c.move.z;
+    }
+    v.y = floor(w, v.x, v.z) + 1.6; v.vx = v.vy = v.vz = v.speed = 0; v.throttle = toward(v.throttle, 0.15, 0.5 * dt); v.launch = false;
+    v.roll = toward(v.roll, 0, 2 * dt); v.pitch = toward(v.pitch, 0, 1.5 * dt);
+    if (atHome(v)) {
+      repair(v, 20 * dt);
+      if ((v.rearm = (v.rearm || 0) + dt) > 1) { if (v.missiles < sp.missiles) { v.missiles++; say(w, v.player, "Missile loaded", true); } v.ammo = sp.gun.ammo; v.rearm = 0; }
+    } else repair(v, 5 * dt);
+    if (!dead && (up || i.throttle > 0)) { Object.assign(v, { ground: false, deck: null, vy: 3, y: v.y + 0.3 }); }
+  } else {
+    v.outside = Math.hypot(v.x, v.z) > 1000 && !w.carriers.some(c => c && flat(c, v) < 700);
+    const power = dead ? 0 : fuelPower(v), hurt = v.parts.wings < 50 ? 0.7 : 1, spun = v.broken.tail && !sp.coaxial; // a broken tail rotor lets it spin around
+    v.throttle = toward(v.throttle, dead ? 0 : up ? 1 : 0.7, 0.8 * dt);
+    v.yaw = wrap(v.yaw + (spun ? 1.7 : clamp(wrap(wantYaw - v.yaw) * 3, -sp.turn, sp.turn) * hurt) * dt);
+    const s = Math.sin(v.yaw), c = Math.cos(v.yaw), f = clamp(i.throttle, -1, 1), r = clamp(i.steer, -1, 1), top = sp.speed * hurt * (0.5 + 0.5 * power);
+    let gx = (s * f * (f < 0 ? h.back : 1) - c * r * h.side) * top, gz = (c * f * (f < 0 ? h.back : 1) + s * r * h.side) * top; // the speed it is trying to reach. Right is -x
+    const over = Math.hypot(gx, gz) / top; if (over > 1) { gx /= over; gz /= over; }
+    if (v.outside) { const d = Math.hypot(v.x, v.z); gx = -v.x / d * top; gz = -v.z / d * top; }
+    if (dead) { gx = v.vx * 0.9; gz = v.vz * 0.9; }
+    const dx = gx - v.vx, dz = gz - v.vz, d = Math.hypot(dx, dz), push = Math.min(d, h.push * dt * (d > 12 ? 1 : 0.35 + d / 18)); if (d > 1e-6) { v.vx += dx / d * push; v.vz += dz / d * push; }
+    // Close to the ground it settles softly, and it climbs by itself when there is a hill ahead.
+    const low = v.y - 1.6 - floor(w, v.x, v.z), far = Math.max(...[0.6, 1.2, 2].map(t => floor(w, v.x + v.vx * t, v.z + v.vz * t))), near = v.y - 1.6 - far;
+    let go = dead ? -8 : up ? h.rise * power * hurt : down ? -Math.min(h.sink, 2 + low * 0.7) : 0;
+    if (!dead && !down) { if (near < 5) go = Math.max(go, Math.min(h.rise * 1.4, (5 - near) * 2)); } else if (!dead && near < 2 && v.speed > 14) go = Math.max(go, Math.min(h.rise * 1.4, (3 - near) * 3));
+    v.vy += clamp(go - v.vy, -h.lift * dt, h.lift * dt); if (v.y > h.ceiling && v.vy > 0) v.vy = 0;
+    const was = V(v.x, v.y, v.z); v.x += v.vx * dt; v.z += v.vz * dt; v.y += v.vy * dt; v.speed = Math.hypot(v.vx, v.vz);
+    // It leans the way it is pushed
+    const along = v.vx * s + v.vz * c, side = v.vz * s - v.vx * c;
+    v.pitch = toward(v.pitch, clamp(-along / sp.speed * 0.22 - (gx * s + gz * c - along) * 0.006, -0.38, 0.3), 1.2 * dt); v.roll = toward(v.roll, clamp(side / sp.speed * 0.3 + (gz * s - gx * c - side) * 0.006, -0.42, 0.42), 1.5 * dt);
+    const below = deckAt(w, v.x, v.z), sea = map.sea + DECK.top, ty = floor(w, v.x, v.z);
+    const bump = () => { if (v.speed > 16) { destroy(w, v, null); return true; } Object.assign(v, was, { vx: -v.vx * 0.5, vz: -v.vz * 0.5 }); return false; }; // a slow bump only pushes it back
+    if (w.carriers.some(c => c && hitsIsland(c, v)) && bump()) return;
+    if (below && v.y < sea - 2.5) return destroy(w, v, null, "hit a carrier");
+    for (const o of housesNear(v)) if (v.y < o.y + o.h + 1.7 && Math.abs(v.x - o.x) < o.w + 2 && Math.abs(v.z - o.z) < o.d + 2) { if (was.y >= o.y + o.h + 1.6) { v.y = o.y + o.h + 1.7; v.vy = Math.max(0, v.vy); } else if (bump()) return; break; }
+    if (v.y < ty + 1.6) {
+      if (ty + 1.6 - v.y > 4 || v.vy < -10) return destroy(w, v, null); // flew into a cliff
+      const flatland = below ? below.team === v.team : !atSea(v.x, v.z) && height(v.x, v.z) > map.sea - 0.5 && groundNormal(v.x, v.z).y > 0.92;
+      if (flatland && v.speed < 9 && (down || dead)) {
+        Object.assign(v, { ground: true, deck: below || null, y: ty + 1.6, vx: 0, vy: 0, vz: 0, speed: 0 }); w.events.push({ type: "land", x: v.x, y: v.y, z: v.z });
+        say(w, v.player, atHome(v) ? "Nice landing! Loading missiles" : "Landed! Repairing slowly. Hold Space to take off", true);
+      } else if (dead && (atSea(v.x, v.z) || !flatland)) return destroy(w, v, null);
+      else { v.y = ty + 1.6; v.vy = Math.max(0, v.vy); if (dead) { v.vx *= 1 - 2 * dt; v.vz *= 1 - 2 * dt; } }
+    }
+  }
+  axes(v);
+  // The gun. It can point anywhere except behind.
+  const from = add(add(v, v.Y, -0.95), v.Z, 2.7), want = i.aim ? norm(sub(i.aim, from)) : aim, l = toLocal(v, want), yaw = Math.atan2(l.x, l.z), pitch = Math.asin(clamp(l.y, -1, 1)), reach = Math.abs(yaw) < 1.9;
+  v.turret = toward(v.turret, clamp(yaw, -1.9, 1.9), 6 * dt); v.gun = toward(v.gun, clamp(pitch, -1.1, 0.35), 5 * dt); v.cool -= dt;
+  if (i.fire && v.cool <= 0 && v.ammo > 0 && reach && !v.ground && Math.abs(v.turret - yaw) < 0.12 && Math.abs(v.gun - pitch) < 0.3) {
+    v.cool = nextShot(sp, v.cool, sp.gun.delay); v.ammo--;
+    const at = add(from, want, 1.2), s = sp.gun.miss; fireBullet(w, v.player, v.team, at, norm(add(want, V(rand(-s, s), rand(-s, s), rand(-s, s)))), sp.gun.speed, sp.gun);
+    w.events.push({ type: "mg", x: v.x, y: v.y, z: v.z, id: v.id });
+  }
+  stepLaunch(w, v, dt, ship);
+}
+// Bot helicopters stay low, stop a few hundred meters from an enemy, slide from side to side, and use the gun and missiles.
+function botHeli(w, p, v, dt) {
+  const b = p.brain, i = p.input, sp = v.spec; Object.assign(i, { throttle: 0, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false, aim: null });
+  const threat = w.missiles.find(m => m.target === v && dist(m, v) < 170);
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = Math.random() < 0.5; }
+  if ((b.reload = (b.reload || 0) + dt) > 35) { b.reload = 0; v.ammo = sp.gun.ammo; if (v.missiles < sp.missiles) v.missiles++; }
+  b.missile = (b.missile ?? rand(6, 14)) - dt; b.look = (b.look || 0) - dt;
+  const seen = e => canSee(v, add(middle(e), V(0, 1, 0)));
+  if (!b.target || b.target.dead || hidden(b.target) || (b.time -= dt) < 0) {
+    const foes = w.vehicles.filter(e => e.team !== p.team && !hidden(e) && !resting(e) && !e.spec.fly && w.time - e.born > 6 && !e.chute && flat(e, BASES[e.team]) > 170 && flat(e, FIELDS[e.team]) > 380).map(e => [dist(e, v) * ({ soldier: 1.3, plane: e.spec.heli ? 1 : 3 }[e.kind] || 1) * rand(0.8, 1.25), e]).sort((x, y) => x[0] - y[0]);
+    b.target = foes.length ? foes[0][1] : null; b.time = rand(10, 18); b.range = rand(170, 270); b.high = rand(22, 42); b.side = pick([-1, 1]); b.look = 0; b.err = null;
+  }
+  const e = b.target, goal = e || (w.points.filter(q => q.owner !== p.team).sort((x, y) => flat(x, v) - flat(y, v))[0] || w.points[0]), d = goal ? flat(goal, v) : 0;
+  if (goal) i.aimDir = norm(sub(e ? middle(e) : V(goal.x, v.y, goal.z), v));
+  if (b.look <= 0) { b.look = 0.4; b.sees = !!e && seen(e); if (Math.random() < 0.06) b.side = -b.side; }
+  const facing = goal ? Math.cos(wrap(Math.atan2(goal.x - v.x, goal.z - v.z) - v.yaw)) : 1, stop = e ? b.range : 60;
+  i.throttle = facing < 0.3 ? 0 : d > stop + 25 || (e && !b.sees && d > 90) ? 1 : e && d < stop * 0.6 ? -1 : 0;
+  i.steer = e && d < stop + 80 ? b.side : 0; if (threat) i.steer = b.side;
+  const low = v.y - Math.max(floor(w, v.x, v.z), ...[1.5, 3].map(t => { const q = V(v.x + v.vx * t, 0, v.z + v.vz * t); return Math.max(floor(w, q.x, q.z), ...housesNear(q).map(o => o.y + o.h)); })), wish = (b.high || 30) + (e && !b.sees ? 18 : 0);
+  if (v.ground || low < wish - 4) i.dodge = true; else if (low > wish + 8 || (v.fire && low > 8)) i.boost = true;
+  if (v.fire && !v.ground) { i.dodge = false; i.boost = true; }
+  if (!e || !b.sees || d > 400) return;
+  if (!b.err || (b.errTime -= dt) <= 0) { const m = dist(e, v) * (e.kind === "soldier" ? 0.02 : 0.03); b.err = V(rand(-m, m), rand(-m, m) * 0.6, rand(-m, m)); b.errTime = rand(0.4, 0.9); }
+  i.aim = add(add(ahead(e, dist(e, v) / sp.gun.speed), V(0, middle(e).y - e.y, 0)), b.err);
+  b.burst = (b.burst || 0) - dt; if (b.burst < -1.4) b.burst = rand(0.8, 1.8); i.fire = b.burst > 0 && d < 340 && !(e.kind === "ship" && !e.spec.sub);
+  if (b.missile < 0 && v.lock && v.lock.ready && v.lock.target === e) { i.missile = true; b.missile = rand(9, 18); }
 }
 // ---------------- Flares (E) ----------------
 // Missiles that are close, but not too close, chase the flares instead. Dropped too early, they burn out before the missile cares.
@@ -1769,7 +1880,7 @@ function stepGuard(w, v, dt) {
   v.guarding = true;
   if (v.guardWait > 0) return;
   v.guardWait = nextShot(v.spec, v.guardWait, g.delay);
-  const from = add(v, v.Y, dot(sub(foe, v), v.Y) > 0 ? 3.5 : -1.5), t = near / g.speed, aim = norm(sub(add(foe, foe.Z, foe.speed * t), from));
+  const from = add(v, v.Y, dot(sub(foe, v), v.Y) > 0 ? 3.5 : -1.5), t = near / g.speed, aim = norm(sub(ahead(foe, t), from));
   let dir = aim;
   if (Math.random() >= g.chance) { const side = norm(cross(aim, norm(V(rand(-1, 1), rand(-1, 1), rand(-1, 1))))); dir = norm(add(aim, side, rand(12, 18) * (foe.spec.scale || 1) / Math.max(near, 12))); } // a miss
   fireBullet(w, v.player, v.team, from, add(dir, V(rand(-1, 1), rand(-1, 1), rand(-1, 1)), g.miss), g.speed, { pen: 5, damage: g.damage, auto: true });
@@ -1829,7 +1940,7 @@ function stepMissiles(w, dt) {
     let dir = norm(m.v);
     const lure = m.target && m.target.kind === "flare", e = m.target && !m.target.dead && (lure ? m.target.life > 0 : w.vehicles.includes(m.target)) ? m.target : null;
     if (e) {
-      const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(middle(e), e.Z, e.speed * t), m));
+      const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(ahead(e, t), sub(middle(e), e)), m));
       const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : 1) * dt;
       if (angle > 2) m.target = null; // it flew past, so it loses track
       else if (angle <= max) dir = want;
@@ -1906,7 +2017,7 @@ function stepFlak(w, dt) {
       const from = h.spec ? add(h, toWorld(h, V(h.spec.flak.x, h.spec.flak.y, h.spec.flak.z))) : V(h.x + 42, height(h.x + 42, h.z) + 4, h.z);
       const v = w.vehicles.find(v => v.kind === "plane" && v.team !== team && !v.dead && !resting(v) && dist(v, from) < (h.spec ? h.spec.flak.range : 330));
       if (!v) continue;
-      const t = dist(v, from) / 480, at = add(v, v.Z, v.speed * t), dir = norm(sub(at, from));
+      const t = dist(v, from) / 480, at = ahead(v, t), dir = norm(sub(at, from));
       fireBullet(w, null, team, from, add(dir, V(rand(-1, 1), rand(-1, 1), rand(-1, 1)), 0.022), 480, { pen: 5, damage: 9, auto: true });
     }
   }
@@ -1970,7 +2081,7 @@ function botTank(w, p, v, dt) {
     // Aim ahead of the plane. The aim wanders, so bots miss a lot.
     const d = dist(air, v), mg = v.spec.mg;
     if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * (foot ? mg.footMiss : mg.botMiss); b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
-    i.aim = add(foot ? middle(foot) : add(air, air.Z, air.speed * d / mg.speed), b.mgErr);
+    i.aim = add(foot ? middle(foot) : ahead(air, d / mg.speed), b.mgErr);
     b.mgReact -= dt;
     i.fire = b.mgReact <= 0 && dot(gunDir(v), norm(sub(i.aim, add(v, V(0, 2.5, 0))))) > 0.998;
   } else if (e) {
@@ -2079,7 +2190,7 @@ function botGunner(w, p, v, dt) {
   b.idle = e ? 0 : (b.idle || 0) + dt; if (b.idle > 14) { b.idle = 0; b.goal = null; b.gun = null; b.gunLook = 20; return leaveNest(w, v); }
   if (!e) { i.aim = null; return; }
   const d = dist(e, n); if (!b.err || (b.errTime -= dt) <= 0) { const s = d * sp.miss; b.err = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.errTime = rand(0.3, 0.7); }
-  i.aim = add(add(e, e.Z, e.speed * d / sp.speed), b.err);
+  i.aim = add(ahead(e, d / sp.speed), b.err);
   if ((b.react -= dt) <= 0) { i.fire = dot(nestDir(n), norm(sub(i.aim, nestPivot(n)))) > 0.99; if (b.react < -1.5) b.react = rand(0.5, 1.2); }
 }
 function botSoldier(w, p, v, dt) {
@@ -2174,6 +2285,7 @@ function botBomber(w, p, v, dt) {
   i.aimDir = norm(V(dir.x, clamp((150 - low) * 0.012, -0.25, v.speed < 38 ? 0.05 : 0.4), dir.z));
 }
 function botPlane(w, p, v, dt) {
+  if (v.spec.heli) return botHeli(w, p, v, dt);
   const b = p.brain, i = p.input;
   Object.assign(i, { throttle: 1, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false });
   if (v.ground) { const way = (v.deck || FIELDS[p.team]).yaw; i.aimDir = norm(V(Math.sin(way), v.speed > 38 ? 0.25 : 0, Math.cos(way))); return; }
@@ -2199,7 +2311,7 @@ function botPlane(w, p, v, dt) {
   const e = b.target; let aim;
   if (e && (b.away -= dt) <= 0) {
     if (e.kind === "plane") {
-      const d = dist(e, v), t = d / (v.spec.gun.speed + v.speed), lead = add(e, e.Z, e.speed * t);
+      const d = dist(e, v), t = d / (v.spec.gun.speed + v.speed), lead = ahead(e, t);
       aim = norm(sub(lead, v)); aim.y += 0.004;
       if (d < 380 && dot(aim, v.Z) > 0.9985) i.fire = true;
       if (d < (e.spec.bombs ? e.spec.guard.range + 90 : 45)) { b.away = e.spec.bombs ? 5 : 2.5; b.dir = e.spec.bombs ? norm(V(v.x - e.x, 40, v.z - e.z)) : null; } // stay out of reach of a bomber's guns
@@ -2295,7 +2407,7 @@ function step(w, dt) {
   else if (w.time >= CFG.battle.maxTime) w.over = { winner: diff ? most(held) : most(w.tickets), how: "time", held }; // same number of points: more tickets wins
 }
 
-return { pilotEye, setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+return { ahead, pilotEye, setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map, makePlan, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 }
 globalThis.Sim = createSimulation();

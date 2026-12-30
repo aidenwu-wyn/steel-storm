@@ -279,7 +279,7 @@
 </div></div>
 <div class="screen" id="menu" hidden><div class="box">
   <div class="head"><h1 id="menuTitle"></h1><p id="menuNote"></p><div class="purse"></div></div>
-  <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
+  <div class="tabs" id="kinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="helicopter">Helicopters</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
   <div class="filters"><div class="choices nations" id="nations"></div>
   <div class="choices" id="startBoat" hidden><span>Start</span><button data-boat="no">At a camp</button><button data-boat="yes">Transport plane</button></div>
   <div class="choices" id="startFrom" hidden><span>Take off from</span><button data-from="airfield">Airfield runway</button><button data-from="carrier">Aircraft carrier</button></div></div>
@@ -289,7 +289,7 @@
 </div></div>
 <div class="screen shop" id="upgrade" hidden><div class="box">
   <div class="head"><h1>Upgrades</h1><p id="upgradeNote"></p><div class="purse"></div></div>
-  <div class="tabs" id="upgradeKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
+  <div class="tabs" id="upgradeKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="helicopter">Helicopters</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
   <div class="halves">
     <div class="shopLeft">
       <div class="stage" id="upgradeStage"><img id="upgradePicture" alt=""><canvas id="upgradeView"></canvas><h2 id="upgradeName"></h2><span>Drag to turn, scroll to zoom</span></div>
@@ -304,7 +304,7 @@
 </div></div>
 <div class="screen shop" id="paint" hidden><div class="box">
   <div class="head"><h1>Paint shop</h1><p id="paintNote"></p></div>
-  <div class="tabs" id="paintKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
+  <div class="tabs" id="paintKinds"><button data-kind="tank">Tanks</button><button data-kind="antitank">Anti-tank</button><button data-kind="plane">Planes</button><button data-kind="helicopter">Helicopters</button><button data-kind="bomber">Bombers</button><button data-kind="soldier">Infantry</button><button data-kind="ship">Ships</button></div>
   <div class="halves">
     <div class="shopLeft">
       <div id="closeUp"><canvas id="preview"></canvas>
@@ -389,7 +389,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=103"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=104"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {

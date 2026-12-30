@@ -433,6 +433,7 @@ const FLAG_SPOTS = {
   t90: [2.3, -1.2, 0.75], k2: [2.03, -0.9, 0.6], k1: [1.85, -0.2, 0.6], b17: [2.6, -5.42, 1.93], haneul: [2.25, -7.79, 0.88], f35: [0.9, -4.4, 0.6],
   f2: [0.9, -4.4, 0.9], f15j: [0.55, -4.45, 0.8], zero: [0.5, -3.9, 0.8], j35: [0.5, -4.05, 0.8], kf16: [1, -4.35, 1], alphajet: [1, -4.35, 1],
   challenger3: [2.3, -0.35, 0.5], tiger: [2.4, -0.05, 0.7], is2: [1.95, -0.1, 0.8], achilles: [2.04, -0.22, 0.8], type89: [1.96, -0.22, 0.8], amx10: [2.18, -0.6, 0.6], asu85: [1.9, -0.2, 0.75], m56: [1.8, -2.4, 0.6],
+  apache: [0.9, -5.65, 0.5], viper: [0.8, -5.8, 0.5], havoc: [0.9, -5.8, 0.5], alligator: [1.4, -5.8, 0.65], ectiger: [-0.1, 0.85, 0.6], z10: [0.7, -5.65, 0.6], z19: [0, 0.85, 0.6],
 };
 const flagPaint = {}, flagShapes = {};
 function flagMaterial(nation) {
@@ -724,7 +725,7 @@ function picture(type, paint) {
   // Find the vehicle in the big picture, and cut out a 16:9 piece around it
   const w = photo.width, h = photo.height, d = photo.getContext("2d").getImageData(0, 0, w, h).data;
   let l = w, r = 0, t = h, b = 0;
-  for (let y = 0; y < h; y++) { let some = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 12) { some++; l = Math.min(l, x); r = Math.max(r, x); } } if (some > 9) { t = Math.min(t, y); b = Math.max(b, y); } } // thin antennas may stick out of the picture
+  for (let y = 0; y < h; y++) { let some = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 12) { some++; l = Math.min(l, x); r = Math.max(r, x); } } if (some > (CONFIG.vehicles[type].heli ? 2 : 9)) { t = Math.min(t, y); b = Math.max(b, y); } } // thin antennas may stick out of the picture
   const wide = Math.max((r - l) * 1.1, (b - t) * 1.14 * 16 / 9), high = wide * 9 / 16, p = Object.assign(document.createElement("canvas"), { width: 384, height: 216 }), g = p.getContext("2d");
   g.fillStyle = `rgb(${d[0]},${d[1]},${d[2]})`; g.fillRect(0, 0, 384, 216); g.imageSmoothingQuality = "high";
   g.drawImage(photo, (l + r - wide) / 2, (t + b - high) / 2, wide, high, 0, 0, 384, 216);
@@ -817,6 +818,7 @@ function findTracks(parts) {
 }
 // Vehicles that use a ready-made model from js/models. Take one out of this list to get its old blocky look back (except the Sherman, which has no old look).
 // hull and turret: where the team marks go. No turret mark: the flag goes there instead. antenna: where the radio antenna stands, if the model has none. tracks: gives it the usual tracks, if the model has none that roll.
+const heliRack = (x, y, n = 4) => [[-0.17, -0.18], [0.17, -0.18], [-0.17, -0.42], [0.17, -0.42], [0, -0.64]].slice(0, n).map(([a, b]) => [x + a, y + b, 0]); // where a helicopter's missiles hang
 const READY = {
   // up: how high the turret sits, if not the usual 2.5. roll: moving tracks with the model's own wheel. x: how far the tracks are from the middle. wheels: [forward, up, radius], and ends: the same for the raised wheels at the front and back.
   sherman: { up: 2.4, hull: [1.76, 1.75, -0.9], antenna: [-0.6, 0.4, -0.7], roll: { x: 1.45, wheels: [[2.21, 0.37, 0.27], [1.28, 0.37, 0.27], [0.66, 0.37, 0.27], [-0.28, 0.37, 0.27], [-0.95, 0.37, 0.27], [-1.89, 0.37, 0.27]], ends: [[2.72, 0.82, 0.3], [-2.64, 0.77, 0.3]] } },
@@ -865,6 +867,14 @@ const READY = {
   tornado: { missiles: [[1.9, -0.05, -0.3], [2.9, -0.05, -0.8]], engines: [[0.33, 0.34, -4.26]], glow: 0.24, wheels: [[0, 3.1], [-0.75, -1], [0.75, -1]] },
   mirage2000: { missiles: [[1.5, -0.62, -1.8], [2.4, -0.6, -2.6]], engines: [[0, 0.35, -5.35]], glow: 0.34 },
   j20: { missiles: [[1.9, -0.3, -1.6], [2.7, -0.3, -2.3]], engines: [[0.42, -0.05, -5.2]], glow: 0.26 },
+  // Helicopters. missiles: on both sides. rotors: [how high, how far forward, how long the blades are, how many, which way it turns]. tail: the small rotor [x, y, z, size, blades]. chin: where the gun turns [y, z, length] or [y, z, length, x]
+  apache: { missiles: heliRack(1.85, -0.5), rotors: [[2.05, 0.1, 5.1, 4, 1]], tail: [0.34, 1.72, -6.05, 1, 4], chin: [-0.95, 2.45, 1.5] },
+  viper: { missiles: heliRack(1.75, -0.58), rotors: [[2, 0, 4.8, 4, 1]], tail: [0.32, 1.62, -6.15, 0.95, 4], chin: [-0.72, 3.05, 1.2] },
+  havoc: { missiles: heliRack(2.05, -0.58), rotors: [[2.2, 0, 5.5, 5, -1]], tail: [-0.38, 1.62, -6.15, 1.1, 4], chin: [-0.98, 3.1, 1.6] },
+  alligator: { missiles: heliRack(2.15, -0.64), rotors: [[1.95, 0, 4.9, 3, 1], [2.9, 0, 4.9, 3, -1]], chin: [-0.62, 1.4, 1.7, -0.9] },
+  ectiger: { missiles: heliRack(1.72, -0.6), rotors: [[1.95, 0, 4.7, 4, 1]], tail: [-0.32, 1.6, -6.05, 0.95, 3], chin: [-0.78, 2.9, 1.3] },
+  z10: { missiles: heliRack(1.78, -0.58, 5), rotors: [[2.05, 0, 4.7, 5, 1]], tail: [-0.34, 1.66, -6.08, 1, 4], chin: [-0.92, 2.8, 1.3] },
+  z19: { missiles: heliRack(1.6, -0.5, 3), rotors: [[1.95, 0, 4.3, 4, 1]], tail: [0, 0.62, -5.85, 0.6, 9], chin: [-0.8, 2.6, 1.1] },
   // swivel: the Harrier's four nozzles, which point down to hover
   harrier: { missiles: [[1.95, -0.25, -0.6], [2.75, -0.3, -1]], engines: [[0.85, 0.12, -0.75]], glow: 0.16, swivel: [[0.85, 0.12, -0.1], [0.9, 0.12, 1.5]], wheels: [[0, 2.6], [0, -1], [-3.5, -1.2], [3.5, -1.2]] },
   a10: { missiles: [[3.2, -0.6, 0.3], [4.2, -0.45, 0.1]], engines: [[0.88, 1.02, -3.05]], glow: 0.36 },
@@ -1130,7 +1140,28 @@ function readyPlane(team, body, type) {
   const swivel = []; if (R.swivel) for (const s of [-1, 1]) for (const [x, y, z] of R.swivel) { const n = new T.Group(); n.position.set(s * x, y, z); g.add(n); swivel.push(n); tube(n, 0.2, 0.23, 0.6, 0, 0, -0.28, M.steel); tube(n, 0.24, 0.24, 0.28, 0, 0, 0, body); }
   const model = { g, glow, gear: wheels(g, R.wheels), missiles, engines, swivel, props: (R.props || []).map(([x, y, z]) => propeller(g, x, y, z, mark, R.propSize)) }; setGlow(model, 0.6); return model;
 }
+function rotor(g, x, y, z, r, n, tail) { // a big one on top, or a small one on the tail
+  const p = new T.Group(), k = r > 2 ? 1 : 0.42; p.position.set(x, y, z); if (tail) p.rotation.z = Math.PI / 2; const turn = new T.Group(); p.add(turn); g.add(p);
+  tube(turn, 0.17 * k, 0.24 * k, 0.26 * k, 0, 0, 0, M.steel, "y");
+  for (let i = 0; i < n; i++) { const b = new T.Group(); b.rotation.y = i / n * Math.PI * 2; turn.add(b); box(b, 0.12 * k, 0.07 * k, r * 0.2, 0, 0, r * 0.1, M.steel); box(b, r > 2 ? 0.3 : 0.13, 0.035, r * 0.84, 0, 0, r * 0.58, M.rubber); }
+  const blur = new T.Mesh(new T.CircleGeometry(r, 40), M.blur ||= new T.MeshBasicMaterial({ color: 0x23282a, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })); blur.rotation.x = -Math.PI / 2; blur.visible = false; turn.add(blur);
+  return { turn, blur };
+}
+function heliModel(team, body, type) {
+  const g = new T.Group(), mark = M.teams[team], R = READY[type], missiles = [], gear = new T.Group(); g.add(gear);
+  if (MODELS[type]) ready(type, g, null, null, body, mark);
+  else { // a simple one until the real model has loaded
+    const wide = type === "alligator" ? 1.4 : 1; tube(g, 0.3, 0.75, 1.6, 0, -0.2, 3.3, body); box(g, 1.1 * wide, 1.5, 4, 0, -0.1, 0.6, body); box(g, 0.8, 0.6, 2.6, 0, 1.1, -0.6, body); tube(g, 0.45, 0.18, 4.8, 0, 0.3, -3.8, body); box(g, 0.16, 1.7, 0.9, 0, 1.1, -5.7, body);
+    const glass = new T.Mesh(new T.SphereGeometry(0.6, 14, 10), M.glass); glass.scale.set(0.75 * wide, 0.95, 2.3); glass.position.set(0, 0.6, 1.9); g.add(glass); box(g, 4.4, 0.14, 0.9, 0, -0.05, 0, body); box(g, 0.5, 0.62, 0.4, 0, 0.3, -4.1, mark);
+    for (const s of [-1, 1]) tube(g, 0.33, 0.33, 0.24, s * 0.95, -1.27, 1.3, M.track, "x"); tube(g, 0.1, 0.12, 1, 0, 1.5, 0, M.steel, "y");
+  }
+  for (const [x, y, z] of R.missiles) for (const s of [-1, 1]) { const m = missile(g, s * x, y, z); m.scale.setScalar(0.62); missiles.push(m); }
+  const [cy, cz, long, cx = 0] = R.chin, chin = new T.Group(), barrel = new T.Group(); chin.position.set(cx, cy, cz); g.add(chin); chin.add(barrel);
+  tube(chin, 0.2, 0.16, 0.22, 0, 0, 0, M.steel, "y"); box(barrel, 0.16, 0.18, 0.7, 0, -0.1, 0.1, M.track); tube(barrel, 0.045, 0.055, long, 0, -0.1, long / 2, M.steel); tube(barrel, 0.075, 0.075, 0.2, 0, -0.1, long, M.steel);
+  return { g, glow: [], gear, missiles, engines: [], swivel: [], chin, barrel, rotors: R.rotors.map(([y, z, r, n, way]) => ({ ...rotor(g, 0, y, z, r, n), way })), tail: R.tail && rotor(g, ...R.tail, true) };
+}
 function planeModel(team, body, type) {
+  if (READY[type] && READY[type].rotors) return heliModel(team, body, type);
   if (BOMBERS[type]) return (MODELS[type] && READY[type] ? readyBomber : bomberModel)(team, body, type);
   if (MODELS[type] && READY[type]) return readyPlane(team, body, type);
   const g = new T.Group(), mark = M.teams[team], J = JETS[type] || JETS.fighter, W = J.bodyW || 2.2, H = J.bodyH || 0.8, wingY = J.wingY ?? 0.12;
@@ -1283,6 +1314,12 @@ function syncVehicles(w, dt, hideId, myId, first) {
       if (m.swivel.length) {
         const down = v.spec.hover && (v.hovering > 0 || (v.ground && v.throttle > 0.1)) ? v.ground ? 1 : v.hovering : 0; m.tip = (m.tip || 0) + (down - (m.tip || 0)) * Math.min(1, 5 * dt); for (const n of m.swivel) n.rotation.x = -m.tip * 1.45;
         const low = v.y - height(v.x, v.z); if (down > 0.5 && low < 14 && Math.random() < dt * 30) { const a = Math.random() * 6.3; puff(v.x + Math.cos(a) * 2, Math.max(height(v.x, v.z), map.sea) + 0.4, v.z + Math.sin(a) * 2, low > 0 && height(v.x, v.z) < map.sea ? 0xe6eef0 : look_.dust || 0xa79a78, 1.1, 1.1, 0.4, Math.cos(a) * 14, 0, Math.sin(a) * 14); } // dust blown away from below
+      }
+      if (m.rotors) {
+        const goal = v.broken.engine ? 5 : v.ground ? 9 : 26; m.whirl = (m.whirl ?? goal) + (goal - (m.whirl ?? goal)) * Math.min(1, 1.5 * dt);
+        for (const r of m.rotors) { r.turn.rotation.y += r.way * m.whirl * dt; r.blur.visible = m.whirl > 15; } if (m.tail) { m.tail.turn.rotation.y += (v.broken.tail ? 3 : m.whirl * 1.7) * dt; m.tail.blur.visible = m.whirl > 15 && !v.broken.tail; }
+        m.chin.rotation.y = v.turret || 0; m.barrel.rotation.x = -(v.gun || 0);
+        const under = Sim.floor(w, v.x, v.z), low = v.y - under; if (low < 14 && m.whirl > 12 && Math.random() < dt * 26) { const a = Math.random() * 6.3, wet = under <= map.sea + 0.1 && height(v.x, v.z) < map.sea; puff(v.x + Math.cos(a) * 3, under + 0.4, v.z + Math.sin(a) * 3, wet ? 0xe6eef0 : look_.dust || 0xa79a78, 1, 1, 0.4, Math.cos(a) * 12, 0, Math.sin(a) * 12); } // wind from the rotor
       }
       if (m.props) for (const p of m.props) p.rotation.z += dt * (v.broken.engine ? 1 : 4 + v.throttle * 24);
       setGlow(m, v.broken.engine ? 0 : v.boosting ? 1.5 : 0.2 + v.throttle * 0.8); m.gear.visible = v.ground || v.y - Sim.floor(w, v.x, v.z) < 14 || nearCarrier(w, v); m.missiles.forEach((b, i) => b.visible = i < v.missiles);
