@@ -191,7 +191,11 @@ On the website, "Play together" works without a server, for free. The rooms and 
 - The free plan allows 100 database connections at once. Only hosts and players looking at the list use one
 - Try it locally with the Firebase emulator (database, auth) and `?online` at the end of the address
 
-**First person:** in a tank you look out of the hatch, over your own gun. In a plane you sit in a cockpit that tilts with the plane; every plane has the same one. The horizon stays level, so the mouse works as usual. As a soldier you see your own arms and gun. Zooming, the bombsight, and the sniper scope work the same in both views. Ships, pillboxes, anti-air guns, and riding in the transport plane always use the normal view.
+**First person:** drawn by `js/cockpit.js`. Your head leans a little with the vehicle, shakes on rough ground, and is pushed back by the cannon. The mouse works the same as in the normal view. Ships, pillboxes, anti-air guns, and riding in the transport plane always use the normal view.
+- **Tanks:** you stand in the hatch of your real turret, and turn with it. The game finds a flat spot on the roof of each model with a clear view ahead. Zooming in shows the gunner's sight: triangles for old German tanks, an arrow for old Soviet ones, a cross for old American and British ones, and a green one with range, reload, and turret direction for modern tanks.
+- **Planes:** you see your own real nose, wings, and propeller around the cockpit. There are four: screens for jets, round dials for the Zero and Me 262, a wide one with a control wheel for bombers, and flat windows for helicopters. All instruments work: speed, height, horizon, radar, fuel, engine, weapons, and warning lights. The stick and throttle move with you. Jets and helicopters have a green display on the glass, with lines on the real horizon.
+- **Soldiers:** you see your own arms and gun.
+- The bombsight and the sniper scope are the same in both views.
 
 **Save file:** a guest's progress belongs to one browser at one address, so this is how to move it, for example from a copy on your own computer to the website. The file has coins, unlocked vehicles, upgrades, paint, and totals, but no name or picture. Loading shows what the file has and what it replaces, and asks first. A file that isn't a Steelstorm save changes nothing. It works for signed-in players too; their profile keeps any upgrade that is higher than the one in the file.
 

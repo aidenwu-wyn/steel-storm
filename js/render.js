@@ -622,7 +622,7 @@ function makeModel(type, team, paint) {
   return m;
 }
 function dropModel(m) {
-  m.g.removeFromParent(); m.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  m.g.removeFromParent(); m.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData.whole) o.userData.whole.dispose(); if (o.isInstancedMesh) o.dispose(); });
   if (m.glow) m.glow.forEach(f => f.material.dispose());
   if (m.own) { if (m.own.map && !m.own.map.userData.shared) m.own.map.dispose(); m.own.dispose(); }
 }
@@ -1243,28 +1243,67 @@ function stepWrecks(w, dt) {
 const basis = new T.Matrix4(), v3 = a => new T.Vector3(a.x, a.y, a.z);
 // Slowing down close to its own carrier, so the wheels come out early
 const nearCarrier = (w, v) => { const c = w.carriers[v.team]; return !!c && v.speed < 66 && v.y < 70 && Math.hypot(c.x - v.x, c.z - v.z) < 420; };
-// What a pilot sees in first person: a dashboard with dials and the bars of the canopy. All planes share it, because many models are hollow inside.
-let cockpit = null;
-function dials() {
-  const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 512; c.height = 160; x.fillStyle = "#23282a"; x.fillRect(0, 0, 512, 160);
-  for (const [at, r, turn] of [[70, 46, 2.4], [186, 54, 0.6], [326, 54, 4], [442, 46, 5.4]]) {
-    x.fillStyle = "#0b0e0f"; x.strokeStyle = "#5c666a"; x.lineWidth = 5; x.beginPath(); x.arc(at, 80, r, 0, 6.3); x.fill(); x.stroke();
-    x.strokeStyle = "#d9dccf"; x.lineWidth = 3; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; x.beginPath(); x.moveTo(at + Math.cos(a) * r * 0.72, 80 + Math.sin(a) * r * 0.72); x.lineTo(at + Math.cos(a) * r * 0.86, 80 + Math.sin(a) * r * 0.86); x.stroke(); }
-    x.strokeStyle = "#ffb04a"; x.lineWidth = 4; x.beginPath(); x.moveTo(at, 80); x.lineTo(at + Math.cos(turn) * r * 0.66, 80 + Math.sin(turn) * r * 0.66); x.stroke();
-  }
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+// First person. In a plane you see your own real plane around a cockpit (js/cockpit.js). In a tank you stand in the hatch.
+let inside = null, cockpit = null, hatch = null; const roofs = new Map();
+const kit = () => inside ||= Cockpits(T, box, tube);
+// Where the commander's eyes are, measured from the middle of the turret (or of the whole tank if it has no turret). It looks for the highest flat part of the roof.
+function hatchSpot(v) {
+  const m = models.get(v.id); if (!m || m.temporary) return null; if (roofs.has(v.type)) return roofs.get(v.type);
+  const up = m.g.position.clone(), turned = m.g.quaternion.clone(), turret = m.turret.rotation.y, c = m.turret.position, tries = [[-0.45, -0.45], [0.45, -0.45], [0, -0.5], [-0.4, -0.9], [0.4, -0.9], [0, -0.1]], points = tries.flatMap(([x, z]) => [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].map(([a, b]) => [c.x + x + a, c.z + z + b, 0])), front = tries.map(([x, z]) => [0.35, 0.5, 0.65, 0.8, 1, 1.25].flatMap(b => [-0.3, -0.15, 0, 0.15, 0.3].map(a => [c.x + x + a, c.z + z + b, 0]))), every = [...points, ...front.flat()];
+  m.g.position.set(0, 0, 0); m.g.quaternion.identity(); m.turret.rotation.y = 0; m.g.updateMatrixWorld(true);
+  let shield = 0; m.g.traverse(o => { // the height of the highest triangle over each point
+    if (!o.isMesh || o.isInstancedMesh) return; const p = o.geometry.attributes.position, index = o.geometry.index, n = index ? index.count : p.count, A = [0, 1, 2].map(() => new T.Vector3());
+    for (let i = 0; i < n; i += 3) {
+      for (let k = 0; k < 3; k++) A[k].fromBufferAttribute(p, index ? index.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); const [q, r, t] = A; if (OPEN.includes(v.type)) for (const a of A) if (Math.abs(a.x - c.x) < 0.9 && a.z > c.z - 0.3 && a.z < c.z + 2.4) shield = Math.max(shield, a.y); if (Math.max(q.y, r.y, t.y) < 1.4 || Math.max(q.z, r.z, t.z) < c.z - 1.3 || Math.min(q.z, r.z, t.z) > c.z + 1.4) continue;
+      const area = (r.x - q.x) * (t.z - q.z) - (t.x - q.x) * (r.z - q.z); if (Math.abs(area) < 1e-7) continue;
+      for (const at of every) { const u = ((r.x - at[0]) * (t.z - at[1]) - (t.x - at[0]) * (r.z - at[1])) / area, w = ((t.x - at[0]) * (q.z - at[1]) - (q.x - at[0]) * (t.z - at[1])) / area; if (u >= 0 && w >= 0 && u + w <= 1) at[2] = Math.max(at[2], u * q.y + w * r.y + (1 - u - w) * t.y); }
+    }
+  });
+  let best = null; tries.forEach(([x, z], n) => { const all = points.slice(n * 5, n * 5 + 5).map(a => a[2]), y = Math.max(...all), ahead = Math.max(...front[n].map(a => a[2])), score = y - (y - Math.min(...all)) * 0.8 - Math.max(0, ahead - y - 0.15) * 3; if (!best || score > best.score + 0.04) best = { x: x + c.x, y: Math.max(y, shield - 0.05, Math.min(y + 0.3, ahead - 0.1)), z: z + c.z, score }; }); // high enough to see over a shield
+  m.g.position.copy(up); m.g.quaternion.copy(turned); m.turret.rotation.y = turret; m.g.updateMatrixWorld(true);
+  const spot = { x: best.x, y: Math.max(best.y, 1.9), z: best.z, cx: c.x, cz: c.z, fixed: !!v.spec.traverse }; roofs.set(v.type, spot); return spot;
 }
-function cockpitModel() { // measured from the pilot's eyes
-  const g = new T.Group(), dark = new T.MeshStandardMaterial({ color: 0x2a3032, roughness: 0.9 }), frame = new T.MeshStandardMaterial({ color: 0x3d4649, roughness: 0.7 });
-  const panel = new T.Mesh(new T.PlaneGeometry(0.92, 0.29), new T.MeshBasicMaterial({ map: dials() })); panel.position.set(0, -0.6, 0.86); panel.rotation.set(-0.35, Math.PI, 0, "YXZ"); g.add(panel);
-  box(g, 1.3, 0.05, 0.4, 0, -0.44, 1.02, dark); box(g, 1.3, 0.5, 0.1, 0, -0.72, 0.98, dark); // the top and front of the dashboard
-  for (const s of [-1, 1]) { box(g, 0.14, 0.09, 2.6, s * 0.7, -0.42, -0.1, dark); box(g, 0.05, 0.6, 2.6, s * 0.76, -0.74, -0.1, dark); } // the sides
-  for (const [z, r] of [[1.15, 0.7], [-0.35, 0.74]]) { const hoop = new T.Mesh(new T.TorusGeometry(r, 0.022, 8, 28, Math.PI), frame); hoop.scale.set(1, 1.3, 1); hoop.position.set(0, -0.42, z); g.add(hoop); } // canopy bars
-  g.traverse(o => { o.castShadow = o.receiveShadow = false; }); return g;
+const EYES = 0.31, OPEN = ["m56", "hellcat", "achilles"]; // how far your eyes are above the hatch
+function tankEye(v) {
+  const s = hatchSpot(v); if (!s) return null; const a = s.fixed ? 0 : v.turret, x = s.x - s.cx, z = s.z - s.cz - 0.12;
+  return { x: s.cx + x * Math.cos(a) + z * Math.sin(a), y: s.y + EYES, z: s.cz - x * Math.sin(a) + z * Math.cos(a) };
+}
+// Takes away the glass, and everything of the plane that is right around your head, and puts it back
+const trimmed = new WeakMap();
+function openCanopy(v, m, own) {
+  const [c, h] = Sim.cockpitBox(v), eye = [0, c.y + h.y * 0.6, c.z], at = new T.Vector3(), back = new T.Matrix4(); m.g.updateMatrixWorld(true); back.copy(m.g.matrixWorld).invert();
+  m.g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.material === M.blur) return; if (o.material === M.glass) { o.visible = !own; return; }
+    if (!own) { if (o.userData.whole) o.geometry = o.userData.whole; return; }
+    const whole = o.userData.whole ||= o.geometry; let part = trimmed.get(whole);
+    if (!part) {
+      const p = whole.attributes.position, index = whole.index, n = index ? index.count : p.count, keep = [], to = back.clone().multiply(o.matrixWorld);
+      for (let i = 0; i < n; i += 3) {
+        const t = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k); let x = 0, y = -99, z = 0; for (const k of t) { at.fromBufferAttribute(p, k).applyMatrix4(to); x += at.x / 3; y = Math.max(y, at.y); z += at.z / 3; } // y: its highest corner
+        x -= eye[0]; y -= eye[1]; z -= eye[2]; if (Math.abs(x) < 1.05 && y < 1.1 && z > -2.2 && ((z < 1.15 && y > -0.34) || (z < 2.8 && y > -0.2))) continue; keep.push(...t);
+      }
+      part = new T.BufferGeometry(); for (const k in whole.attributes) part.setAttribute(k, whole.attributes[k]); part.setIndex(keep); trimmed.set(whole, part);
+    }
+    o.geometry = part;
+  });
+}
+function syncFirst(w, dt, v, m, hideId, first) {
+  if (cockpit) cockpit.visible = false; if (hatch) hatch.visible = false; if (!v || !m || v.kind === "soldier") return;
+  const own = first && v.id !== hideId;
+  if (v.kind === "plane") {
+    if (own !== !!m.open) { openCanopy(v, m, own); m.open = own; if (!own && m.disc) { m.disc.visible = false; for (const p of m.props) p.visible = true; } } if (!own) return;
+    for (const p of m.props || []) if (Math.abs(p.position.x) < 0.2) { // a propeller right in front of you: a blur while it spins
+      if (!m.disc) { m.disc = new T.Mesh(new T.CircleGeometry(1.5, 40), M.blur ||= new T.MeshBasicMaterial({ color: 0x23282a, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })); m.disc.position.copy(p.position); p.parent.add(m.disc); }
+      m.disc.visible = !v.broken.engine && v.throttle > 0.1; p.visible = !m.disc.visible;
+    }
+    const e = Sim.pilotEye(v), g = kit().show(v, w, dt); m.g.visible = !m.temporary; if (g.parent !== scene) scene.add(g); cockpit = g; g.visible = true; g.position.set(e.x, e.y, e.z); g.quaternion.copy(m.g.quaternion);
+  } else if (v.kind === "tank" && own) {
+    const e = tankEye(v); if (!e) return; if (!hatch) scene.add(hatch = kit().hatch()); hatch.visible = !OPEN.includes(v.type); // no roof, no hatch
+    hatch.quaternion.copy(m.g.quaternion); hatch.position.set(e.x, e.y - EYES + 0.02, e.z).applyQuaternion(m.g.quaternion).add(m.g.position); hatch.rotateY(v.spec.traverse ? 0 : v.turret); hatch.translateZ(0.12);
+  }
 }
 function syncVehicles(w, dt, hideId, myId, first) {
-  if (cockpit) cockpit.visible = false;
-  const seen = new Set();
+  const seen = new Set(); let ours = null;
   let upgraded = false; // Spread geometry work over frames when several downloads finish at once.
   for (const v of [...w.vehicles, ...Sim.riders(w)]) {
     seen.add(v.id);
@@ -1324,10 +1363,7 @@ function syncVehicles(w, dt, hideId, myId, first) {
       if (m.props) for (const p of m.props) p.rotation.z += dt * (v.broken.engine ? 1 : 4 + v.throttle * 24);
       setGlow(m, v.broken.engine ? 0 : v.boosting ? 1.5 : 0.2 + v.throttle * 0.8); m.gear.visible = v.ground || v.y - Sim.floor(w, v.x, v.z) < 14 || nearCarrier(w, v); m.missiles.forEach((b, i) => b.visible = i < v.missiles);
     }
-    if (first && v.id === myId && v.kind === "plane" && hideId !== v.id) {
-      if (!cockpit) cockpit = cockpitModel(); if (cockpit.parent !== scene) scene.add(cockpit);
-      const e = Sim.pilotEye(v); m.g.visible = false; cockpit.visible = true; cockpit.position.set(e.x, e.y, e.z); cockpit.quaternion.copy(m.g.quaternion);
-    }
+    if (v.id === myId) ours = [v, m];
     if (v.boosting) for (const [x, y, z] of m.engines) for (let i = 0; i < 2; i++) {
       const b = -z + 0.2 + Math.random() * v.speed * dt; puff(v.x - v.Z.x * b + v.X.x * x + v.Y.x * y, v.y - v.Z.y * b + v.X.y * x + v.Y.y * y, v.z - v.Z.z * b + v.X.z * x + v.Y.z * y, i ? 0xff8a34 : 0xffe08a, i ? 0.36 : 0.26, 0.14);
     }
@@ -1345,6 +1381,7 @@ function syncVehicles(w, dt, hideId, myId, first) {
     const back = air ? 0 : 2.4; // tanks smoke from the engine at the back. Your own smoke is small, so you can still see
     if (bad && !v.fire && Math.random() < dt * 16 * bad) puff(v.x - v.Z.x * back + rnd(0.6), v.y + (air ? 0.3 : mine ? 1.2 : 1.8), v.z - v.Z.z * back + rnd(0.6), 0x3b3a38, air ? (mine ? 0.35 : 1.1) : mine ? 0.3 : 1.3, mine ? (air ? 0.35 : 0.5) : 1.8, mine && !air ? 1 : 2.5);
   }
+  syncFirst(w, dt, ...(ours || [null, null]), hideId, !!first);
   for (const [id, m] of models) if (!seen.has(id)) { models.delete(id); const until = burnt.get(id); burnt.delete(id); if (until && m.kind === "tank") burnTank(m, until, w); else if (lost.delete(id)) fallen.push({ m, time: 0 }); else dropModel(m); }
   stepWrecks(w, dt);
   for (const f of fallen) if (f.m.kind === "ship") { // ships tip over and sink
@@ -1526,7 +1563,8 @@ function draw(w, dt, hideId, myId, first) { // first: where you look in first pe
   if (under) renderDeep(w); else renderer.render(scene, camera);
 }
 const sunSide = new T.Vector3(0, 1, 0).cross(Looks.SUN).normalize(), sunUp = new T.Vector3().crossVectors(Looks.SUN, sunSide);
-function look(pos, dir, fov, focus, near = 0.5) {
+function look(pos, dir, fov, focus, near = 0.5, tilt = 0) { // tilt: how far your head leans to the side
+  const out = Math.hypot(dir.x, dir.z) || 1, s = Math.sin(tilt), c = Math.cos(tilt); camera.up.set(-dir.x * dir.y / out * c - dir.z / out * s, out * c, -dir.z * dir.y / out * c + dir.x / out * s);
   camera.position.set(pos.x, pos.y, pos.z); camera.lookAt(pos.x + dir.x, pos.y + dir.y, pos.z + dir.z);
   if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
@@ -1556,5 +1594,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { set under(on) { under = on; }, set ownDrone(id) { ownDrone = id; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { tankEye, set under(on) { under = on; }, set ownDrone(id) { ownDrone = id; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

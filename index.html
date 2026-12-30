@@ -389,7 +389,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=105"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=106"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {
@@ -411,7 +411,7 @@
     const base = load("js/config.js" + V).then(() => load("js/sim.js" + V));
     const graphics = load("lib/three.min.js" + V).then(() => load("js/looks.js" + V));
     await Promise.all([base, graphics, load("js/flags.js" + V), load("js/credits.js" + V), load("js/settings.js" + V), load("js/model-loader.js" + V), load("js/logo-pictures.js" + V).then(() => load("js/logos.js" + V)).then(() => load("js/account.js" + V)), load("js/saves.js" + V)]);
-    await Promise.all([load("js/net.js" + V), load("js/online.js" + V), load("js/render.js" + V)]);
+    await Promise.all([load("js/net.js" + V), load("js/online.js" + V), load("js/cockpit.js" + V), load("js/render.js" + V)]);
     await load("js/main.js" + V);
     if (!window.Game) throw new Error("Could not start the menu");
     document.querySelector("#title nav").hidden = false;

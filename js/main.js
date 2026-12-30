@@ -845,7 +845,18 @@ const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v
 const leadPoint = (o, v) => Sim.ahead(o, dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
 // Where a moving enemy ship will be when shells fired now would land
 const shipLead = (o, v) => v.spec.sub ? add(Sim.intercept(add(v, v.Z, v.spec.long), o, v.spec.gun.speed), V(0, 3, 0)) : add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
-const EYE = { tank: 3.4 };
+const OLD_SIGHTS = { germany: ["panzer", "tiger", "jagdpanther"], russia: ["t34", "is2", "su100", "asu85"], us: ["sherman", "hellcat", "m56", "achilles"] }; // the lines in the gunsight. Every other tank has a modern one
+// In first person your head moves a little: it leans with the vehicle, shakes with the engine and on rough ground, and is pushed back by the gun.
+const head = { id: 0, tilt: 0, x: 0, y: 0, z: 0, kick: 0, was: null };
+const bankOf = v => Math.atan2(v.X.y, v.Y.y);
+function moveHead(v, dt) {
+  if (head.id !== v.id) Object.assign(head, { id: v.id, tilt: 0, x: 0, y: 0, z: 0, kick: 0, was: { ...v.Z }, speed: v.speed });
+  const plane = v.kind === "plane", k = Math.min(1, 6 * dt), t = performance.now() / 1000, ease = (key, to) => { head[key] += (clamp(to, -0.06, 0.06) - head[key]) * k; };
+  head.tilt += ((plane ? 0.5 : 0.7) * Math.sin(bankOf(v)) - head.tilt) * k; head.kick *= Math.exp(-7 * dt);
+  if (dt > 0) { const rate = V((v.Z.x - head.was.x) / dt, (v.Z.y - head.was.y) / dt, (v.Z.z - head.was.z) / dt); ease("y", -dot(rate, v.Y) * 0.05); ease("x", -dot(rate, v.X) * 0.03); ease("z", -(v.speed - head.speed) / dt * 0.004 - head.kick); head.was = { ...v.Z }; head.speed = v.speed; }
+  const rough = plane ? (v.ground ? Math.min(1, v.speed / 30) * 0.008 : v.spec.heli ? 0.002 : 0.0006 + (v.boosting ? 0.003 : 0)) : Math.min(1, Math.abs(v.speed) / 12) * 0.014, hum = Math.sin(t * 31) + Math.sin(t * 47.3) * 0.7 + Math.sin(t * 12.7) * (plane ? 0.4 : 1.2);
+  return V(head.x, head.y + rough * hum, head.z);
+}
 let flight = null; // the drone you are flying, or that just blew up: where it is, and where you looked before
 function followDrone(v, dt) {
   const d = v && v.kind === "soldier" && v.drone; View.ownDrone = d ? d.id : 0;
@@ -864,8 +875,8 @@ function moveCamera(dt) {
       pos = add(lastPos, V(-Math.sin(look.yaw) * 45, 28, -Math.cos(look.yaw) * 45)); dir = norm(sub(add(lastPos, V(0, 3, 0)), pos)); focus = lastPos; }
   } else if (followDrone(v, dt)) { pos = flight.pos; if (!v.drone) dir = flight.dir; fov = 78; focus = pos; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "tank") {
-    if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = 18; }
-    else if (first) { pos = add(v, v.Y, EYE.tank); fov = 68; } // looking out of the hatch
+    if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = first ? 13 : 18; }
+    else if (first) { const e = View.tankEye(v) || V(0, 3.4, 0), m = moveHead(v, dt); pos = add(v, Sim.toWorld(v, add(V(e.x, e.y, e.z), m))); fov = 70; } // standing in the hatch
     else pos = add(add(v, V(0, 5.2, 0)), dir, -13);
     focus = v; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "ship") {
@@ -883,14 +894,14 @@ function moveCamera(dt) {
   } else {
     const big = v.spec.scale || 1, spot = zoom && v.spec.bombs && !v.ground && Sim.bombSpot(world, v);
     if (spot) { pos = V(v.x, v.y - 3, v.z); dir = norm(sub(spot, pos)); } // bombsight: looks at the spot where a bomb would land
-    else if (first) pos = Sim.pilotEye(v);
+    else if (first) pos = add(Sim.pilotEye(v), Sim.toWorld(v, moveHead(v, dt)));
     else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
-    fov = planeFov += ((spot ? 34 : v.spec.heli && zoom ? 26 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
+    fov = planeFov += ((spot ? 34 : v.spec.heli && zoom ? 26 : v.boosting ? 82 : first ? 74 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
   if (!blind(v) && !flight) pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
-  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, flight || (first && v.kind !== "tank") ? 0.15 : 0.5);
+  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, flight || (first && v.kind !== "tank") ? 0.12 : first && !zoom ? 0.25 : 0.5, first && !flight && !zoom && (v.kind === "tank" || v.kind === "plane") ? head.tilt : 0);
   if (v && !flight && (v.kind !== "plane" || v.spec.heli)) {
     const skip = v.spec.heli ? (first ? 3 : 25) : v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
@@ -937,7 +948,7 @@ function handle(e) {
   if (e.type === "bomb") { noise(0.25, 700, 0.3 * loud); tone(320, 180, 0.2, 0.06 * loud, "guns"); }
   if (e.type === "whistle") tone(1900, 420, 1.8, 0.16 * loud, "guns");
   if (e.type === "cannon" && e.turret !== undefined) shipGun(e.big ? e.boom > 1.2 ? "huge" : "big" : "small", e.big ? Math.min(0.6, 0.45 * e.boom) / (1 + (d / (170 * e.boom)) ** 2) : 0.25 / (1 + (d / 110) ** 2), d); // only ships have numbered turrets
-  if (e.type === "cannon") { if (e.turret === undefined) noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) shake = 0.5; }
+  if (e.type === "cannon") { if (e.turret === undefined) noise(0.5, 700, 0.5 * loud); if (me.vehicle && e.id === me.vehicle.id) { shake = firstPerson(me.vehicle) ? 0.12 : 0.5; head.kick = 0.5; } }
   if (e.type === "flares") { noise(0.35, 2600, 0.45 * loud); tone(900, 300, 0.4, 0.08 * loud, "guns"); }
   if (e.type === "mg" && e.heavy) noise(0.07, 1300, 0.24 * loud);
   else if (e.type === "mg") {
@@ -988,6 +999,7 @@ function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
   if (!me || mode === "title" || mode === "menu" || mode === "paint" || mode === "upgrade") return; // these pages cover the battle
   const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v && v.drone ? v.drone : v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
+  if (v && v.kind === "tank" && zoom && firstPerson(v)) gunSight(v); // under everything else
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
   const left = Math.ceil(Math.max(0, A ? A.left : CONFIG.battle.maxTime - world.time)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1083,9 +1095,23 @@ function parts(v, extra) {
 function crossPen(g) { const z = Settings.SIZES[Settings.now.size]; g.strokeStyle = g.fillStyle = Settings.COLORS[Settings.now.color]; g.lineWidth = 2 * Math.max(1, z); g.beginPath(); return z; }
 function cross(g, x, y, r0, r1, top) { const z = crossPen(g); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], ...(top ? [[0, -1]] : [])]) { g.moveTo(x + a * r0 * z, y + b * r0 * z); g.lineTo(x + a * r1 * z, y + b * r1 * z); } g.stroke(); }
 function dotRing(g, x, y, r) { const z = crossPen(g), d = 1.5 * z; if (r) { g.arc(x, y, r * z, 0, 7); g.stroke(); } g.fillRect(x - d, y - d, d * 2, d * 2); }
+// What the gunner sees when you zoom in first person: a dark tube with the lines of that country's sight
+function gunSight(v) {
+  const x = W / 2, y = H / 2, old = Object.keys(OLD_SIGHTS).find(k => OLD_SIGHTS[k].includes(v.type)), r = Math.min(W, H) * 0.45, line = (...p) => { ctx.beginPath(); for (const [a, b, c, d] of p) { ctx.moveTo(x + a, y + b); ctx.lineTo(x + c, y + d); } ctx.stroke(); };
+  ctx.save(); ctx.fillStyle = "#040505"; ctx.beginPath(); ctx.rect(0, 0, W, H); if (old) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.2832, true); ctx.closePath(); } else ctx.roundRect(x - r * 1.45, y - r * 0.95, r * 2.9, r * 1.9, 46); ctx.fill("evenodd");
+  const edge = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * (old ? 1 : 1.7)); edge.addColorStop(0, "rgba(4,5,5,0)"); edge.addColorStop(1, old ? "rgba(4,5,5,.75)" : "rgba(4,5,5,.5)"); ctx.fillStyle = edge; ctx.beginPath(); if (old) ctx.arc(x, y, r, 0, 7); else ctx.roundRect(x - r * 1.45, y - r * 0.95, r * 2.9, r * 1.9, 46); ctx.fill();
+  const ink = old ? "rgba(12,14,12,.9)" : "#7dff9a"; ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = 2; ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "left";
+  if (old === "germany") { const tri = (at, s) => { ctx.beginPath(); ctx.moveTo(x + at, y + 3); ctx.lineTo(x + at + s, y + 3 + s * 1.7); ctx.lineTo(x + at - s, y + 3 + s * 1.7); ctx.closePath(); ctx.stroke(); }; tri(0, 11); for (const i of [1, 2, 3]) for (const s of [-1, 1]) tri(s * i * 46, 6); line([0, r * 0.5, 0, r * 0.96]); }
+  else if (old === "russia") { line([-13, 20, 0, 3], [0, 3, 13, 20], [0, 26, 0, r * 0.96]); for (const i of [1, 2, 3, 4]) for (const s of [-1, 1]) line([s * i * 34, 3, s * i * 34, i % 2 ? 13 : 20]); }
+  else if (old) { line([-r * 0.7, 0, -26, 0], [26, 0, r * 0.7, 0], [0, 26, 0, r * 0.7]); for (const i of [1, 2, 3, 4]) for (const s of [-1, 1]) line([s * i * 48, -6, s * i * 48, 6]); }
+  else { line([-r * 0.55, 0, -34, 0], [34, 0, r * 0.55, 0], [0, 34, 0, r * 0.45], [0, -34, 0, -r * 0.3]); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) line([a * 34, b * 20, a * 34, b * 34], [a * 34, b * 34, a * 20, b * 34]); }
+  if (!old) { const at = x + r * 0.8, top = y + r * 0.8, c = "#7dff9a"; text(aimAt && !aimAt.sky ? `RANGE ${String(Math.round(aimAt.range)).padStart(4, "0")}` : "RANGE ----", x - r * 0.8, top, 19, c); text(v.weapon === "mg" ? "MG" : v.cool > 0 ? "LOADING" : "READY", at, top, 19, v.cool > 0 && v.weapon !== "mg" ? "#ffc861" : c, "right"); // the turret seen from above, on your hull
+    const a = v.turret, cx = x, cy = top - 8; ctx.strokeStyle = c; ctx.strokeRect(cx - 9, cy - 14, 18, 28); ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.moveTo(cx, cy); ctx.lineTo(cx - Math.sin(a) * 24, cy - Math.cos(a) * 24); ctx.stroke(); }
+  ctx.restore();
+}
 function tankHud(v) {
   const x = W / 2, y = H / 2, mg = v.weapon === "mg", ready = mg ? v.mgAmmo > 0 : v.cool <= 0;
-  cross(ctx, x, y, 6, zoom ? 60 : 16);
+  if (zoom && firstPerson(v)) dotRing(ctx, x, y, 0); else cross(ctx, x, y, 6, zoom ? 60 : 16);
   if (aimAt && !aimAt.sky) text(`${Math.round(aimAt.range)} m`, x + 24, y + 30, 15, "#f3f1e7", "left", false);
   // Circle: where the gun is really pointing
   const from = add(v, Sim.toWorld(v, V(0, 2.5, 0))), d = aimAt ? Math.max(20, dist(aimAt, from)) : 300, g = Sim.gunDir(v), hit = add(from, g, d);
@@ -1230,12 +1256,25 @@ function bombCircle(v) {
   ring(m.x, m.y, 3, c, 3);
   if (zoom) text(hot ? "Drop now!" : v.bombs > 0 ? `Bombsight: ${Settings.key("fire").toLowerCase()} to drop, ${Settings.key("aim").toLowerCase()} to go back` : "No bombs left. Land at your airfield for more", W / 2, H * 0.3, 20, c, "center");
 }
+// The green display on the glass in front of the pilot. The lines lie on the real horizon. Old planes and bombers don't have it, only a ring in the gunsight.
+function flightDisplay(v) {
+  const style = v.spec.heli ? "heli" : v.spec.bombs ? "" : ["zero", "me262"].includes(v.type) ? "old" : "jet", eye = Sim.pilotEye(v), n = View.project(add(eye, v.Z, 500)); if (!style || !n.front) return;
+  const u = H / 720, r = 118 * u; ctx.save(); ctx.strokeStyle = ctx.fillStyle = "#7dff9a"; ctx.lineWidth = 2; ctx.globalAlpha = 0.95; ctx.shadowColor = "rgba(0,40,15,.8)"; ctx.shadowBlur = 3;
+  if (style === "old") { ctx.strokeStyle = "#ffb04a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, 46 * u, 0, 7); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(n.x + a * 38 * u, n.y + b * 38 * u); ctx.lineTo(n.x + a * 54 * u, n.y + b * 54 * u); } ctx.stroke(); ctx.restore(); return; }
+  const flatZ = Math.hypot(v.Z.x, v.Z.z) || 1, pitch = Math.asin(clamp(v.Z.y, -1, 1)), side = V(v.Z.z / flatZ, 0, -v.Z.x / flatZ), at = (up, s) => { const c = Math.cos(up); return View.project(add(add(eye, V(v.Z.x / flatZ * c, Math.sin(up), v.Z.z / flatZ * c), 500), side, s * 500)); };
+  ctx.save(); ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.clip(); ctx.font = `bold ${12 * u}px ${FONT}`; ctx.beginPath();
+  for (let i = -8; i <= 8; i++) { const up = i * Math.PI / 18; if (Math.abs(up - pitch) > 0.3) continue; const w = i ? 0.055 : 0.2; for (const s of [-1, 1]) { const a = at(up, s * 0.03), b = at(up, s * w); if (!a.front || !b.front) continue; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); if (i && s < 0) ctx.fillText(Math.abs(i * 10), b.x + 4, b.y + 4); } } ctx.stroke(); ctx.restore();
+  const high = Math.max(0, v.y - 1.6 - Sim.floor(world, v.x, v.z)), turn = Math.round((Math.atan2(-v.Z.x, v.Z.z) * 180 / Math.PI + 360) % 360) % 360, tag = (s, x, y, al) => { ctx.textAlign = al; ctx.font = `bold ${16 * u}px ${FONT}`; ctx.fillText(s, x, y); };
+  tag((v.speed * 3.6).toFixed(0), n.x - r - 6, n.y + 5, "right"); tag(high.toFixed(0), n.x + r + 6, n.y + 5, "left"); tag(String(turn).padStart(3, "0"), n.x, n.y - r + 2, "center"); tag(`${v.lock ? "LOCK" : "GUN"} ${v.lock ? v.missiles : v.ammo}`, n.x - r * 0.8, n.y + r * 0.95, "right");
+  ctx.beginPath(); ctx.arc(n.x, n.y, 7 * u, 0, 7); ctx.moveTo(n.x - 20 * u, n.y); ctx.lineTo(n.x - 7 * u, n.y); ctx.moveTo(n.x + 7 * u, n.y); ctx.lineTo(n.x + 20 * u, n.y); ctx.moveTo(n.x, n.y - 7 * u); ctx.lineTo(n.x, n.y - 15 * u); ctx.stroke(); ctx.restore();
+}
 function planeHud(v) {
+  if (firstPerson(v) && !(zoom && v.spec.bombs)) flightDisplay(v);
   const heli = !!v.spec.heli, bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
   if (bomber) bombCircle(v);
   if (!sight) dotRing(ctx, W / 2, H / 2, 13);
   const nose = View.project(add(v, v.Z, 350));
-  if (nose.front && !sight && !heli) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
+  if (nose.front && !sight && !heli && !(firstPerson(v) && !bomber)) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
   // Aim the green cross at the orange circle to hit a moving plane
   if (!bomber) for (const o of world.vehicles) if (o.kind === "plane" && o.team !== me.team && spotted.has(o.id) && dist(o, v) < 520) {
     const p = View.project(Sim.ahead(o, dist(o, v) / (v.spec.gun.speed + (heli ? 0 : v.speed)))); if (p.front) ring(p.x, p.y, 8, "#ffc861");
