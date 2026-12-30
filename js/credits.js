@@ -211,14 +211,6 @@ globalThis.CREDITS = {
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
   {
-   "id": "leopardc1",
-   "title": "LEOPARD C1 (LOW POLY)",
-   "by": "lm9241221",
-   "page": "https://sketchfab.com/3d-models/leopard-c1-low-poly-d9da6ac4ea27496a8e8e6ee08ca2fc5e",
-   "license": "CC BY 4.0",
-   "terms": "http://creativecommons.org/licenses/by/4.0/"
-  },
-  {
    "id": "me262",
    "title": "Me262",
    "by": "manilov.ap",
@@ -425,8 +417,6 @@ globalThis.CREDITS = {
   "amx10",
   "amx30",
   "asu85",
-  "centurion",
-  "cf188",
   "f22",
   "haneul",
   "is2",
@@ -435,7 +425,6 @@ globalThis.CREDITS = {
   "k2",
   "kf21",
   "m56",
-  "p51",
   "type89",
   "type96"
  ]

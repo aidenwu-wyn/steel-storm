@@ -5,7 +5,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), HOME =
 // name in the logo (small letters only), what to show, and the angle: around, and from above
 const LIST = [
   ["sherman", "sherman"], ["tiger", "tiger"], ["panzer", "panzer"], ["soviet", "t34"], ["abrams", "abrams"], ["leopard", "leopard2"], ["hellcat", "hellcat"], ["jagdpanther", "jagdpanther"],
-  ["raptor", "f22"], ["warthog", "a10"], ["typhoon", "typhoon"], ["harrier", "harrier"], ["mustang", "p51"], ["zero", "zero"], ["fortress", "b17"], ["lancaster", "lancaster"],
+  ["raptor", "f22"], ["warthog", "a10"], ["typhoon", "typhoon"], ["harrier", "harrier"], ["mustang", "p51"], ["zero", "zero"], ["fortress", "b17"], ["lancaster", "lancaster"], // the P-51 left the game, but its logo stays for the players who picked it. Bring js/models/p51.js back from git before making the logos again
   ["destroyer", "destroyer"], ["battleship", "battleship"], ["submarine", "submarine"], ["antiair", "aagun"], ["rifle", "rifle"], ["rifleman", "soldier"], ["sniper", "sniper"], ["paratrooper", "paratrooper"],
 ];
 function shoot(LIST) { // runs in the browser

@@ -105,9 +105,9 @@ File names describe the look; they are not exact copies of real vehicles.
 | `vehicles/tank-type96.glb` | 9,564 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/tank-challenger1.glb` | 12,628 | [Challenger 1 Main Battle Tank](https://sketchfab.com/3d-models/challenger-1-main-battle-tank-a2270041fd6348a1a394d562e62ae9da), changed with `tools/make-planes.py` | Muhamad Mirza Arrafi | CC BY 4.0 |
 | `vehicles/tank-amx30.glb` | 6,540 | made for this game with `tools/make-planes.py` | - | - |
-| `vehicles/tank-leopardc1-low.glb` | 4,326 | [LEOPARD C1 (LOW POLY)](https://sketchfab.com/3d-models/leopard-c1-low-poly-d9da6ac4ea27496a8e8e6ee08ca2fc5e), changed with `tools/make-planes.py` | lm9241221 | CC BY 4.0 |
+| `vehicles/tank-leopardc1-low.glb` (not used now) | 4,326 | [LEOPARD C1 (LOW POLY)](https://sketchfab.com/3d-models/leopard-c1-low-poly-d9da6ac4ea27496a8e8e6ee08ca2fc5e), changed with `tools/make-planes.py` | lm9241221 | CC BY 4.0 |
 | `vehicles/tank-leopardc1.glb` | 7,384 | made for this game with `tools/make-planes.py`, not used now | - | - |
-| `vehicles/tank-centurion.glb` | 8,704 | made for this game with `tools/make-planes.py` | - | - |
+| `vehicles/tank-centurion.glb` | 8,704 | made for this game with `tools/make-planes.py`, not used now | - | - |
 | `vehicles/tank-jagdpanther.glb` | 8,124 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/tank-amx10.glb` | 6,964 | made for this game with `tools/make-planes.py` | - | - |
 | `vehicles/tank-asu85.glb` | 6,128 | made for this game with `tools/make-planes.py` | - | - |

@@ -1830,7 +1830,7 @@ function stepMissiles(w, dt) {
     const lure = m.target && m.target.kind === "flare", e = m.target && !m.target.dead && (lure ? m.target.life > 0 : w.vehicles.includes(m.target)) ? m.target : null;
     if (e) {
       const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(middle(e), e.Z, e.speed * t), m));
-      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : e.spec.trick || 1) * dt;
+      const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : 1) * dt;
       if (angle > 2) m.target = null; // it flew past, so it loses track
       else if (angle <= max) dir = want;
       else dir = norm(add(dir, norm(sub(want, V(dir.x * dot(dir, want), dir.y * dot(dir, want), dir.z * dot(dir, want)))), Math.tan(max)));
