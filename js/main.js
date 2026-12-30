@@ -75,7 +75,7 @@ function tone(from, to, length, volume, kind = "beeps") {
 // ---------- Screens and the vehicle menu ----------
 function drawHelp() {
   const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, drop a bomb (bomber), or launch a torpedo (submarine)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber), or use the periscope (submarine)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("jump"), "Jump out of the transport plane, then open your parachute (paratrooper)"], [k("special"), "Dive or come up (submarine), or drop depth charges (Destroyer)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("grenade")} / ${k("smoke")}`, "Throw a grenade / a smoke grenade (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
-    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), "Fire a missile once locked on (plane, helicopter)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), "Fire a missile once locked on (plane, helicopter)"], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
   $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
 }
 drawHelp();
@@ -822,14 +822,14 @@ const lookDir = () => V(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look
 function readInput() {
   const v = me.vehicle, i = me.input, on = mode === "play", k = a => on && Settings.down(keys, a, v.kind) ? 1 : 0;
   if (!v) return;
-  if (v.kind === "soldier") zoom = !!k("aim"); // soldiers aim while the button is held, tanks click to switch
+  if (v.kind === "soldier") zoom = !!k("aim") && !v.drone; // soldiers aim while the button is held, tanks click to switch
   i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!k("reload");
-  i.dodge = !!(k("roll") || k("jump") || k("special")); i.scope = !!(v.spec.sub && zoom); i.grenade = !!k("grenade"); i.smoke = !!k("smoke"); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
+  i.dodge = !!(k("roll") || k("jump") || k("special")); i.scope = !!(v.spec.sub && zoom); i.grenade = !!k("grenade"); i.smoke = !!k("smoke"); i.drone = !!k("drone"); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
   i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" || v.spec.heli ? aimAt : null;
 }
 
 // Looking through a sniper scope
-const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.boat && !me.vehicle.nest && me.vehicle.weapon !== "rocket");
+const scoped = () => !!(zoom && me && me.vehicle && me.vehicle.kind === "soldier" && me.vehicle.spec.gun.scope && !me.vehicle.boat && !me.vehicle.nest && !me.vehicle.drone && me.vehicle.weapon !== "rocket");
 // A submarine under the water sees only what is down there with it, or what is inside the periscope
 const submerged = v => !!v && !!v.spec.sub && Sim.hidden(v), blind = v => submerged(v) && !zoom;
 const periscopeSize = () => Math.min(W, H) * 0.44;
@@ -839,19 +839,30 @@ function inSight(o, v) {
 }
 // ---------- Camera ----------
 // First person, if the player picked it in the settings. Not while riding in a plane, or on a pillbox or anti-air gun
-const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.boat && !v.nest);
+const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.drone && !v.boat && !v.nest);
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
 const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
 const leadPoint = (o, v) => Sim.ahead(o, dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
 // Where a moving enemy ship will be when shells fired now would land
 const shipLead = (o, v) => v.spec.sub ? add(Sim.intercept(add(v, v.Z, v.spec.long), o, v.spec.gun.speed), V(0, 3, 0)) : add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
 const EYE = { tank: 3.4 };
+let flight = null; // the drone you are flying, or that just blew up: where it is, and where you looked before
+function followDrone(v, dt) {
+  const d = v && v.kind === "soldier" && v.drone; View.ownDrone = d ? d.id : 0;
+  if (d) { if (!flight || flight.id !== d.id) flight = { id: d.id, v, look: { ...look } }; Object.assign(flight, { pos: V(d.x, d.y, d.z), dir: lookDir(), left: 0.6 }); return true; }
+  if (!flight) return false;
+  if (flight.left === 0.6) { flight.pos = add(add(flight.pos, flight.dir, -9), V(0, 3, 0)); flight.pos.y = Math.max(flight.pos.y, Sim.floor(world, flight.pos.x, flight.pos.z) + 1.5); } // step back to see the explosion
+  if ((flight.left -= dt) > 0 && v) return true;
+  if (v) look = flight.look; flight = null; return false;
+}
 function moveCamera(dt) {
+  if (flight && flight.v !== (me && me.vehicle)) flight = null; // that soldier is gone
   const v = me && me.vehicle; let pos, dir = lookDir(), fov = 65, focus; const first = firstPerson(v);
   if (!v) {
     if (mode === "title" || !me) { const a = performance.now() / 14000; pos = V(Math.sin(a) * 170, 62, Math.cos(a) * 170); dir = norm(sub(V(0, 8, 0), pos)); focus = V(0, 0, 0); }
     else { if (isOut()) { if (!watchable().includes(watched)) watchNext(); if (watched) lastPos = V(watched.x, watched.y, watched.z); }
       pos = add(lastPos, V(-Math.sin(look.yaw) * 45, 28, -Math.cos(look.yaw) * 45)); dir = norm(sub(add(lastPos, V(0, 3, 0)), pos)); focus = lastPos; }
+  } else if (followDrone(v, dt)) { pos = flight.pos; if (!v.drone) dir = flight.dir; fov = 78; focus = pos; lastPos = V(v.x, v.y, v.z);
   } else if (v.kind === "tank") {
     if (zoom) { pos = add(v, V(0, 3.1, 0)); fov = 18; }
     else if (first) { pos = add(v, v.Y, EYE.tank); fov = 68; } // looking out of the hatch
@@ -876,11 +887,11 @@ function moveCamera(dt) {
     else pos = add(add(v, dir, -19 * big), V(0, 4.5 * big, 0));
     fov = planeFov += ((spot ? 34 : v.spec.heli && zoom ? 26 : v.boosting ? 82 : 68) - planeFov) * (1 - Math.exp(-5 * dt)); focus = v; lastPos = V(v.x, v.y, v.z);
   }
-  if (!blind(v)) pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
+  if (!blind(v) && !flight) pos.y = Math.max(pos.y, (v && v.kind === "plane" ? Sim.floor(world, pos.x, pos.z) : Sim.height(pos.x, pos.z)) + (v && v.kind === "soldier" ? 0.5 : 1.2));
   shake *= Math.exp(-6 * dt);
   cam = pos; camDir = dir;
-  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, first && v.kind !== "tank" ? 0.15 : 0.5);
-  if (v && (v.kind !== "plane" || v.spec.heli)) {
+  View.look(add(pos, V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)), dir, fov, focus, flight || (first && v.kind !== "tank") ? 0.15 : 0.5);
+  if (v && !flight && (v.kind !== "plane" || v.spec.heli)) {
     const skip = v.spec.heli ? (first ? 3 : 25) : v.kind === "soldier" ? (scoped() || first ? 0.8 : v.nest ? 5.8 : 4.5) : v.kind === "ship" ? (zoom ? 5 : v.spec.view.skip) : zoom || first ? 3 : 16, from = add(pos, dir, skip); // start past our own tank
     aimAt = Sim.raycast(world, from, dir, v.kind === "ship" ? 1500 : 900, v.id); aimAt = { ...aimAt.point, sky: aimAt.sky, range: aimAt.dist, vehicle: aimAt.vehicle };
     if (blind(v)) aimAt = { ...V(v.x + Math.sin(look.yaw) * 400, Sim.map.sea, v.z + Math.cos(look.yaw) * 400), sky: true, range: 400, vehicle: null }; // only a direction
@@ -976,7 +987,7 @@ function ring(x, y, r, color, width = 2) { ctx.strokeStyle = color; ctx.lineWidt
 function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
   if (!me || mode === "title" || mode === "menu" || mode === "paint" || mode === "upgrade") return; // these pages cover the battle
-  const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
+  const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v && v.drone ? v.drone : v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
   const left = Math.ceil(Math.max(0, A ? A.left : CONFIG.battle.maxTime - world.time)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1017,6 +1028,9 @@ function drawHud(dt) {
       continue;
     }
     text(o.player.name, p.x, p.y - 7, foot ? 13 : 15, COL[o.team], "center");
+  }
+  for (const d of world.drones) if (!v || v.drone !== d) { // red marks around enemy drones close by, blue ones around friends
+    const far = dist(d, eye); if (far > 150 || !Sim.canSee(eye, d)) continue; const p = View.project(d); if (p.front) { ring(p.x, p.y, 9 + 60 / (far + 4), COL[d.team], 2); text(d.team === me.team ? "Drone" : "Enemy drone", p.x, p.y - 18, 14, COL[d.team], "center"); }
   }
   if (v) ({ tank: tankHud, plane: planeHud, soldier: soldierHud, ship: shipHud })[v.kind](v);
   if (v && v.boat) {
@@ -1161,7 +1175,18 @@ function nestHud(v) {
   parts(v, [[`${sp.name}: ${sp.hits - n.h.hits} of ${sp.hits} hits left`, "#f3f1e7"], [busy ? "Reloading" : `Bullets ${n.belt} / ${sp.belt}`, busy ? "#ffc861" : "#b9f07c"]]);
   text("Press E to get off", x, H - 26, 20, "#f3f1e7", "center");
 }
+// What the drone's camera shows: how much battery is left, how far away it is, and how to fly it
+function droneHud(v) {
+  const d = v.drone, c = CONFIG.drone, far = dist(d, v), x = W / 2, y = H / 2, s = Math.min(W, H) * 0.3, green = "#b9f07c";
+  ctx.strokeStyle = "rgba(243,241,231,.75)"; ctx.lineWidth = 3; ctx.beginPath(); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(x + a * s * 1.3, y + b * (s - 34)); ctx.lineTo(x + a * s * 1.3, y + b * s); ctx.lineTo(x + a * (s * 1.3 - 34), y + b * s); } ctx.stroke();
+  cross(ctx, x, y, 8, 20, true); dotRing(ctx, x, y, 0);
+  parts(v, [["Flying a drone", green], [`Battery ${Math.ceil(Math.max(0, d.left))} s`, d.left < 6 ? "#ff7657" : "#f3f1e7"], [`${Math.round(far)} m away`, far > c.range * 0.85 ? "#ffc861" : "#f3f1e7"], `${Math.round(Math.hypot(d.v.x, d.v.y, d.v.z) * 3.6)} km/h`]);
+  if (far > c.range * 0.92) text("Too far away! Turn back", x, H * 0.3, 26, "#ffb199", "center"); else if (d.left < 6) text("The battery is almost empty!", x, H * 0.3, 26, "#ffb199", "center");
+  if (world.time - v.hurtTime < 2) text("You are being shot at!", x, H * 0.25, 28, "#ff7657", "center");
+  const k = Settings.key; text(`${k("forward")}: fly where you look    ${k("jump")} / ${k("sprint")}: up / down    ${k("fire")}: blow it up`, x, H - 26, 19, "#f3f1e7", "center");
+}
 function soldierHud(v) {
+  if (v.drone) return droneHud(v);
   if (v.nest) return nestHud(v);
   if (v.chute) { // on the way down
     const high = Math.max(0, v.y - Math.max(Sim.height(v.x, v.z), Sim.map.sea)), fall = v.chute === "fall";
@@ -1181,6 +1206,7 @@ function soldierHud(v) {
   if (wait > 0) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - wait)); ctx.stroke(); }
   parts(v, [[`${sp.rocket.ammo ? `${Settings.key("rifle")}  ` : ""}${sp.gun.name} ${v.reloading > 0 ? "(reloading)" : `${v.ammo} / ${sp.gun.clip}`}`, rocket ? "#9aa5a8" : "#b9f07c"], ...(sp.rocket.ammo ? [[`${Settings.key("rocket")}  Rockets ${v.rockets}`, rocket ? "#b9f07c" : "#9aa5a8"]] : []),
     [`${Settings.key("grenade")}  Grenades ${v.grenades}`, v.grenades ? "#f3f1e7" : "#9aa5a8"], [`${Settings.key("smoke")}  Smoke grenades ${v.smokes}`, v.smokes ? "#f3f1e7" : "#9aa5a8"]]);
+  if (!v.boat && !v.chute) { const wait = v.droneWait || 0; text(wait > 0 ? `Drone ready in ${Math.ceil(wait)}` : `${Settings.key("drone")}: Fly a drone`, x, H - 52, 19, wait > 0 ? "#9aa5a8" : "#b9f07c", "center"); }
   for (const s of world.shells) if (s.kind === "grenade" && s.team !== v.team && dist(s, v) < 14) { const p = View.project(add(s, V(0, 0.4, 0))); if (p.front) { ring(p.x, p.y, 13, "#ff4a30", 3); text("!", p.x, p.y + 7, 20, "#ff4a30", "center"); } } // run away from it
   if (home) text(`At ${world.assault ? "base" : "camp"}: press Esc to change vehicle`, x, H - 26, 20, "#f3f1e7", "center");
 }
@@ -1332,10 +1358,10 @@ function tick(dt) {
   if (engine) {
     engine.ships.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.03);
     const v = me && me.vehicle, on = v && !muted && !world.over && !frozen; if (on && v.spec.heli) { const slow = v.ground ? 0.6 : 1; engine.g.gain.setTargetAtTime((performance.now() / 1000 * 11 * slow) % 1 < 0.4 ? 0.11 : 0.025, audio.currentTime, 0.012); } // the beat of the rotor
-    else engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
+    else engine.g.gain.setTargetAtTime(on ? { tank: 0.05, plane: 0.025, soldier: v.drone ? 0.03 : 0, ship: 0.06 }[v.kind] : 0, audio.currentTime, 0.1);
     const jet = on && v.kind === "plane" && !v.broken.engine; engine.jg.gain.setTargetAtTime(jet ? (v.spec.heli ? 0.012 : 0.03 + v.throttle * 0.05) + (v.boosting ? 0.06 : 0) : 0, audio.currentTime, 0.15);
     if (jet) engine.jf.frequency.setTargetAtTime(500 + v.throttle * 500 + v.speed * 4, audio.currentTime, 0.2);
-    if (on) engine.o.frequency.setTargetAtTime(v.spec.heli ? 44 + v.throttle * 6 : v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
+    if (on) engine.o.frequency.setTargetAtTime(v.drone ? 210 + Math.hypot(v.drone.v.x, v.drone.v.y, v.drone.v.z) * 5 : v.spec.heli ? 44 + v.throttle * 6 : v.kind === "ship" ? 26 + Math.abs(v.speed) : v.kind === "tank" ? 38 + Math.abs(v.speed) * 2.2 : 55 + v.throttle * 45 + v.speed * 0.3 + (v.boosting ? 35 : 0) || 40, audio.currentTime, 0.1);
   }
   updateMusic(dt);
   if (!graphicsReady) return;

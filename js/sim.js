@@ -603,7 +603,7 @@ function setDown(w, gone, rubble) {
 // attacker: the team that attacks on "assault" maps
 function createWorld(mapId = "hills", attacker = 0) {
   loadMap(mapId); rebuildHouses(); for (let i = rocks.length; i--;) if (rocks[i].k === "burnt") rocks.splice(i, 1);
-  const w = { map: mapId, time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], events: [], over: null, downTrees: new Set(), rubble: [], cracks: [],
+  const w = { map: mapId, time: 0, nextId: 1, players: [], vehicles: [], shells: [], missiles: [], drones: [], botDrone: [30, 30], events: [], over: null, downTrees: new Set(), rubble: [], cracks: [],
     tickets: [teams().tickets, teams().tickets], points: POINTS.map(p => ({ ...p, owner: -1, prog: 0 })), aa: [0, 0], flares: [], shipWait: [{}, {}], carriers: [null, null], carrierBack: [0, 0], boats: [{}, {}], boatBack: [{}, {}], stand: [false, false], left: [0, 0], hunt: [null, null], smokes: [] }; // stand: which teams are making a last stand, and left: how many fighters those have
   if (CFG.maps[mapId].assault) {
     const defender = 1 - attacker, rules = { ...CFG.assault, ...(NESTED.includes(mapId) && CFG.assault.forts), ...CFG.maps[mapId].assault };
@@ -620,7 +620,7 @@ function targets(w, team) {
   if (w.assault) return [frontPoint(w)];
   const open = w.points.filter(q => q.owner !== team); return open.length ? open : w.points;
 }
-const emptyInput = () => ({ throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, flares: false, repair: false, reload: false, scope: false, grenade: false, smoke: false, weapon: "cannon" });
+const emptyInput = () => ({ drone: false, throttle: 0, steer: 0, aim: null, aimDir: null, fire: false, missile: false, dodge: false, boost: false, flares: false, repair: false, reload: false, scope: false, grenade: false, smoke: false, weapon: "cannon" });
 function addPlayer(w, { name, team, bot = null }) {
   const p = { id: w.nextId++, name, team, bot, vehicle: null, wait: 0, kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, input: emptyInput(), brain: {} };
   w.players.push(p);
@@ -1362,6 +1362,78 @@ function stepGrenade(w, s, dt) {
   }
   const box = w.nests.find(n => n.type === "pillbox" && !n.dead && dist(at, n) < n.h.w + 2.5); hitNests(w, s, at, box ? box.h : null);
 }
+// ---------------- Drones ----------------
+// F sends one up. The soldier stands still and flies it: it goes where they look, and blows up when it rams something, or on a click.
+const canFly = v => !v.nest && !v.boat && !v.chute;
+function launchDrone(w, v) {
+  const c = CFG.drone, i = v.player.input, go = i.drone && !v.droneKey; v.droneKey = i.drone;
+  if (!go || !canFly(v)) return;
+  if (v.droneWait > 0) return say(w, v.player, `Drone ready in ${Math.ceil(v.droneWait)}`, false);
+  const up = add(v, V(0, 2.4, 0)), out = V(Math.sin(v.yaw) * 1.2, 0, Math.cos(v.yaw) * 1.2), at = sceneryHit(up, out) ? up : add(up, out);
+  v.drone = { id: w.nextId++, ...at, v: V(0, 4, 0), yaw: v.yaw, pitch: 0, left: c.battery, team: v.team, owner: v, warned: new Set() }; w.drones.push(v.drone);
+  w.events.push({ type: "throw", ...at, id: v.id }); say(w, v.player, "Ram it into something! Left click blows it up", true);
+}
+// Gone, with a bang or just broken
+function endDrone(w, d, bang, hit = null, scene = null) {
+  if (d.gone) return; const v = d.owner, by = v.player, c = CFG.drone, at = V(d.x, d.y, d.z);
+  d.gone = true; w.drones = w.drones.filter(o => o !== d); v.drone = null; v.droneWait = c.wait; v.calm = 0.5; // calm: the keys that flew it don't make the soldier run or shoot right away
+  if (scene && scene.water) { w.events.push({ type: "splash", ...at, size: 1 }); return; }
+  w.events.push({ type: "blast", ...at, size: bang ? 2 : 0.6 }); if (!bang) return;
+  splash(w, at, c.blast, by, d.team, hit); shake(w, at, c.near, by, d.team, hit);
+  if (hit) {
+    feelHit(w, hit, { v: d.v, by }, true); hit.hitBy = by; hit.hitTime = w.time; by.score += 20;
+    if (hit.kind === "plane") blowPlane(w, hit, by, "Drone hit!");
+    else if (hit.kind === "soldier") hurtSoldier(w, hit, 200, by);
+    else { say(w, by, "Drone hit!", true); if (hit.kind === "ship") hurtShip(w, hit, c.ship, by); else { hurtPart(w, hit, "engine", c.engine, by); hurtPart(w, hit, "tracks", c.tracks, by); loseCrew(w, hit, c.crew, by); } }
+  } else if (scene && scene.house) hitHouse(w, scene.house, by, at);
+  hitNests(w, { team: d.team, by }, at, !hit && scene && scene.house);
+}
+function stepDrone(w, d, i, dt) {
+  const c = CFG.drone, v = d.owner, dir = i.aimDir || V(Math.sin(d.yaw), 0, Math.cos(d.yaw)), top = c.speed * (v.player.bot ? c.botSpeed : 1);
+  d.yaw = Math.atan2(dir.x, dir.z); d.pitch = Math.asin(clamp(dir.y, -1, 1)); d.left -= dt;
+  let go = add(V(dir.x * i.throttle * top, dir.y * i.throttle * top, dir.z * i.throttle * top), V(-Math.cos(d.yaw), 0, Math.sin(d.yaw)), i.steer * top * 0.7); go.y += (i.dodge ? c.lift : 0) - (i.boost ? c.lift : 0);
+  const far = dist(d, v); if (far > c.range) { const home = norm(sub(v, d)); if (dot(go, home) < 6) go = V(home.x * 10, home.y * 10, home.z * 10); } // too far away to control: it turns back
+  const off = sub(go, d.v), L = len(off); d.v = add(d.v, off, L > 1e-6 ? Math.min(1, c.push * dt / L) : 0);
+  if (i.fire && !d.trigger && d.left < c.battery - 0.4) return endDrone(w, d, true); d.trigger = i.fire && (d.trigger || d.left >= c.battery - 0.4); // a click that was held since before the launch doesn't count
+  const low = height(d.x, d.z) + 0.5; if (len(d.v) < 12.5 && d.y + d.v.y * dt < low && low > map.sea) { d.v.y = Math.max(0, d.v.y); d.y = Math.max(d.y, low); } // a soft touch on the ground is fine
+  const step = V(d.v.x * dt, d.v.y * dt, d.v.z * dt), scene = sceneryHit(d, step); let t = scene ? scene.t : 1, hit = null;
+  for (const e of w.vehicles) {
+    if (e.dead || e.team === d.team || hidden(e) || dist(e, d) > len(step) + reach(e) + 1) continue;
+    const h = vehicleHit(e, d, step), near = e.kind === "soldier" && dist(middle(e), d) < 1.1; if (near || (h && h.t <= t)) { t = near ? 0 : h.t; hit = e; }
+  }
+  Object.assign(d, add(d, step, t));
+  if (hit || scene) return endDrone(w, d, true, hit, hit ? null : scene);
+  if (d.left <= 0) { say(w, v.player, "The battery is empty", false); return endDrone(w, d, true); }
+  for (const e of w.vehicles) if (!e.player.bot && e.team !== d.team && !d.warned.has(e.id) && dist(e, d) < 60) { d.warned.add(e.id); say(w, e.player, "Enemy drone! Shoot it or hide!", false); }
+}
+// Bullets and shells can knock an enemy drone out of the air
+function hitDrone(w, s, d, t) {
+  for (const o of w.drones) if (o.team !== s.team) {
+    const to = sub(o, s), k = clamp(dot(to, d) / Math.max(1e-6, dot(d, d)), 0, t); if (dist(add(s, d, k), o) > 0.75) continue;
+    say(w, s.by, "Drone shot down!", true); if (s.by) s.by.score += 10; say(w, o.owner.player, "Your drone was shot down", false); endDrone(w, o, false); return true;
+  }
+  return false;
+}
+// Bots send drones after tanks, and now and then after soldiers. They fly over things, then dive.
+function botDrone(w, p, v, dt) {
+  const b = p.brain, i = p.input, still = () => Object.assign(i, emptyInput(), { weapon: i.weapon });
+  if (!v.drone) {
+    i.drone = false;
+    if (b.prey) { b.prey = null; still(); return true; } // it is over
+    if (v.droneWait > 0 || w.time < w.botDrone[v.team] || v.air || !canFly(v) || (b.target && !b.target.dead)) return false;
+    if ((b.droneLook = (b.droneLook ?? rand(1, 4)) - dt) > 0) return false; b.droneLook = 2;
+    const over = add(v, V(0, 16, 0)), e = pick(w.vehicles.filter(e => e.team !== v.team && !resting(e) && w.time - e.born > 8 && dist(e, v) > 45 && dist(e, v) < 240 && (e.kind === "tank" || (e.kind === "soldier" && Math.random() < 0.15)) && canSee(over, middle(e))));
+    if (!e) return false;
+    still(); b.prey = e; b.miss = V(rand(-2.6, 2.6), 0, rand(-2.6, 2.6)); w.botDrone[v.team] = w.time + CFG.drone.bots; i.drone = true; i.aimDir = norm(sub(e, v)); return true;
+  }
+  still(); const d = v.drone;
+  if (!b.prey || b.prey.dead) b.prey = w.vehicles.filter(e => e.team !== v.team && !resting(e) && !hidden(e) && (e.kind === "tank" || e.kind === "soldier") && dist(e, v) < 300 && canSee(d, middle(e))).sort((a, c) => flat(a, d) - flat(c, d))[0]; // someone else got it first: take the closest one
+  const e = b.prey; if (!e) { i.fire = true; i.aimDir = V(Math.sin(d.yaw), 0, Math.cos(d.yaw)); return true; }
+  const far = flat(e, d), aim = add(add(ahead(e, Math.min(2, far / 19)), V(0, middle(e).y - e.y, 0)), b.miss);
+  i.throttle = 1; i.aimDir = norm(sub(far > 45 ? V(aim.x, Math.max(aim.y, height(d.x, d.z)) + 15, aim.z) : aim, d));
+  if (far > 25 && sceneryHit(d, V(i.aimDir.x * 14, i.aimDir.y * 14, i.aimDir.z * 14))) { i.throttle = 0; i.dodge = true; } // up and over
+  return true;
+}
 // ---------------- Submarines, torpedoes, and depth charges ----------------
 // Space dives or comes back up. The air runs out underwater and fills up again on the surface.
 function stepDive(w, v, dt) {
@@ -1531,6 +1603,13 @@ function hitNests(w, s, at, house) {
   }
 }
 function stepSoldier(w, v, dt) {
+  const p = v.player, real = p.input, busy = !!v.drone || v.calm > 0; if (!v.drone) v.droneWait = Math.max(0, (v.droneWait || 0) - dt); if (!busy) launchDrone(w, v);
+  if (v.drone) { v.droneKey = real.drone; stepDrone(w, v.drone, busy ? real : { ...emptyInput(), aimDir: real.aimDir }, dt); }
+  v.calm = v.drone ? 0.5 : Math.max(0, (v.calm || 0) - dt);
+  if (!busy && !v.drone) return walk(w, v, dt);
+  p.input = { ...emptyInput(), weapon: real.weapon, aimDir: V(Math.sin(v.yaw), 0, Math.cos(v.yaw)) }; walk(w, v, dt); p.input = real; // the soldier stands still meanwhile
+}
+function walk(w, v, dt) {
   if (v.nest) return stepGunner(w, v, dt);
   if (v.player.input.flares && !v.useKey && !v.air && !v.chute) { v.useKey = true; const n = nestNear(w, v); if (n && useNest(w, v, n)) return; }
   v.useKey = v.player.input.flares;
@@ -1933,6 +2012,12 @@ function stepLock(w, v, dt) {
   v.lock.time += dt;
   if (!v.lock.ready && v.lock.time >= lockTime(v)) { v.lock.ready = true; w.events.push({ type: "lock", to: v.player.id }); }
 }
+// A missile or a drone hit a plane. Tough ones can survive it.
+function blowPlane(w, v, by, words) {
+  if (!v.spec.tough) return destroy(w, v, by);
+  say(w, by, words, true); for (const part of ["wings", "engine", "tail"]) hurtPart(w, v, part, 65, by);
+  if (v.broken.wings) destroy(w, v, by);
+}
 function stepMissiles(w, dt) {
   moveFlares(w, dt);
   for (const m of w.missiles) {
@@ -1962,13 +2047,7 @@ function stepMissiles(w, dt) {
     if (!hit) continue;
     feelHit(w, hit, m, true);
     hit.hitBy = m.by; hit.hitTime = w.time; m.by.score += 20;
-    if (hit.kind === "plane") {
-      if (!hit.spec.tough) { destroy(w, hit, m.by); continue; }
-      say(w, m.by, "Missile hit!", true); // tough planes can survive one
-      for (const part of ["wings", "engine", "tail"]) hurtPart(w, hit, part, 65, m.by);
-      if (hit.broken.wings) destroy(w, hit, m.by);
-      continue;
-    }
+    if (hit.kind === "plane") { blowPlane(w, hit, m.by, "Missile hit!"); continue; }
     say(w, m.by, "Missile hit!", true);
     if (hit.kind === "ship") { hurtShip(w, hit, m.spec.ship || 15, m.by); continue; }
     hurtPart(w, hit, "engine", 70, m.by); hurtPart(w, hit, "tracks", 70, m.by); loseCrew(w, hit, 2, m.by);
@@ -1992,6 +2071,7 @@ function stepShells(w, dt) {
       const h = vehicleHit(v, s, d);
       if (h && h.t <= t) { t = h.t; target = v; hit = h; }
     }
+    if (w.drones.length && hitDrone(w, s, d, t)) { s.life = 0; continue; }
     const at = add(s, d, t);
     s.travel += L * t; s.x = at.x; s.y = at.y; s.z = at.z;
     if (s.warn && w.time > s.warn) { // a whistle just before it lands
@@ -2194,7 +2274,7 @@ function botGunner(w, p, v, dt) {
   if ((b.react -= dt) <= 0) { i.fire = dot(nestDir(n), norm(sub(i.aim, nestPivot(n)))) > 0.99; if (b.react < -1.5) b.react = rand(0.5, 1.2); }
 }
 function botSoldier(w, p, v, dt) {
-  const b = p.brain, i = p.input; i.flares = false;
+  const b = p.brain, i = p.input; i.flares = false; if (botDrone(w, p, v, dt)) return; i.aimDir = null;
   if (v.nest) return botGunner(w, p, v, dt);
   if (v.chute) { // steer to the point, and open the parachute at a different height each time
     const g = b.goal || v; Object.assign(i, { throttle: flat(g, v) > 5 ? 1 : 0, steer: 0, fire: false, boost: false, aim: V(g.x, v.y - 4, g.z), dodge: v.chute === "fall" && v.y - height(v.x, v.z) < (b.open ??= rand(42, 70)) }); return;
@@ -2383,6 +2463,7 @@ function step(w, dt) {
   for (const v of w.vehicles) if (!v.dead) ({ tank: stepTank, plane: stepPlane, soldier: stepSoldier, ship: stepShip })[v.kind](w, v, dt);
   stepNests(w, dt); stepFlak(w, dt); stepShells(w, dt); stepMissiles(w, dt);
   w.vehicles = w.vehicles.filter(v => !v.dead);
+  for (const d of [...w.drones]) if (d.owner.dead || !w.vehicles.includes(d.owner)) endDrone(w, d, false); // nobody is flying it
   if (w.assault) return stepAssault(w, dt);
   for (const q of w.points) {
     const n = onPoint(w, q);

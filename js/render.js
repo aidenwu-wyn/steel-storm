@@ -1385,6 +1385,22 @@ function missileModel(m) {
   const g = new T.Group(); tube(g, 0.16, 0.16, 2.2, 0, 0, 0, M.paint); tube(g, 0.01, 0.16, 0.5, 0, 0, 1.35, M.teams[m.team]);
   box(g, 1, 0.06, 0.4, 0, 0, -0.9, M.steel); box(g, 0.06, 1, 0.4, 0, 0, -0.9, M.steel); return g;
 }
+// The small drones that soldiers fly. You don't see your own, because you look out of its camera.
+const droneMeshes = new Map(); let ownDrone = 0;
+function droneModel(d) {
+  const g = new T.Group(), props = []; g.scale.setScalar(1.5);
+  box(g, 0.16, 0.09, 0.42, 0, 0, 0, M.track); box(g, 0.12, 0.08, 0.26, 0, 0.08, -0.03, M.teams[d.team]); tube(g, 0.055, 0.055, 0.4, 0, -0.1, 0.05, M.steel); tube(g, 0.005, 0.06, 0.16, 0, -0.1, 0.33, M.teams[d.team]); // the body, the battery, and the charge underneath
+  box(g, 0.08, 0.08, 0.06, 0, 0.03, 0.23, M.glass);
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const arm = box(g, 0.04, 0.03, 0.42, x * 0.15, 0, z * 0.15, M.track); arm.rotation.y = x * z * Math.PI / 4; tube(g, 0.035, 0.035, 0.08, x * 0.3, 0.04, z * 0.3, M.steel, "y");
+    const p = new T.Group(); p.position.set(x * 0.3, 0.09, z * 0.3); g.add(p); box(p, 0.03, 0.008, 0.34, 0, 0, 0, M.rubber); props.push(p);
+  }
+  join(g); g.userData.props = props; return g;
+}
+function syncDrones(w, dt) {
+  syncFlying(w.drones, droneMeshes, droneModel);
+  for (const d of w.drones) { const g = droneMeshes.get(d.id); g.visible = d.id !== ownDrone; g.rotation.set(Math.min(0.5, Math.hypot(d.v.x, d.v.z) * 0.018), d.yaw, 0, "YXZ"); for (const p of g.userData.props) p.rotation.y += dt * 40; }
+}
 function syncFlying(list, store, make) {
   const seen = new Set();
   for (const s of list) {
@@ -1489,7 +1505,7 @@ function draw(w, dt, hideId, myId, first) { // first: where you look in first pe
   weather(dt);
   syncVehicles(w, dt, hideId, myId, first); syncNests(w);
   syncFlying(w.shells, shellMeshes, s => { if (s.kind === "torpedo") { const b = new T.Group(); tube(b, 0.3, 0.3, 5, 0, 0, 0, M.steel); tube(b, 0.1, 0.3, 0.7, 0, 0, 2.8, M.teams[s.team]); return b; } if (s.kind === "grenade" || s.kind === "smoke") { const b = new T.Group(), o = s.kind === "smoke" ? tube(b, 0.075, 0.075, 0.26, 0, 0, 0, M.steel) : new T.Mesh(new T.SphereGeometry(0.1, 10, 8), M.track); if (s.kind === "smoke") tube(b, 0.08, 0.08, 0.07, 0, 0, 0.05, M.teams[s.team]); else { o.scale.z = 1.3; b.add(o); } return b; } if (s.kind === "charge") { const b = new T.Group(); tube(b, 0.55, 0.55, 1.5, 0, 0, 0, M.track, "x"); for (const x of [-0.5, 0.5]) tube(b, 0.6, 0.6, 0.12, x, 0, 0, M.steel, "x"); return b; } if (s.bomb) { const b = new T.Group(); tube(b, 0.4, 0.36, 1.9, 0, 0, 0, M.track); tube(b, 0.05, 0.4, 0.6, 0, 0, 1.25, M.teams[s.team]); box(b, 1.1, 0.07, 0.6, 0, 0, -1.1, M.steel); box(b, 0.07, 1.1, 0.6, 0, 0, -1.1, M.steel); return b; } if (s.kind === "rocket") { const r = missileModel(s); r.scale.setScalar(0.55); return r; } const m = new T.Mesh(shellGeo, tracer[s.team]); s.big ? m.scale.set(4 * s.boom, 4 * s.boom, 6 * s.boom) : s.kind === "shell" ? m.scale.set(1.8, 1.8, 7) : m.scale.set(1, 1, 6); return m; });
-  syncFlying(w.missiles, missileMeshes, missileModel);
+  syncFlying(w.missiles, missileMeshes, missileModel); syncDrones(w, dt);
   for (const s of w.smokes || []) if (s.r > 1) for (let n = dt * 7 / Math.max(1, w.smokes.length / 2) + Math.random(); n >= 1; n--) { // thick white smoke, rolling slowly
     const a = Math.random() * 6.3, d = Math.sqrt(Math.random()) * s.r * 0.75; puff(s.x + Math.sin(a) * d, Math.max(height(s.x, s.z) + 1, s.y - 1 + Math.random() * s.r * 0.55), s.z + Math.cos(a) * d, [0xe3e5e2, 0xd2d5d2, 0xc4c8c6][n % 3 | 0], s.r * 0.45 + Math.random() * 0.6, 3, 0.15, rnd(0.8), 0, rnd(0.8), { thick: 1 });
   }
@@ -1540,5 +1556,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { set under(on) { under = on; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { set under(on) { under = on; }, set ownDrone(id) { ownDrone = id; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

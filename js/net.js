@@ -6,9 +6,9 @@ const CFG = globalThis.CONFIG, S = globalThis.Sim, { V, cross } = S.vec, G = CFG
 const round = n => Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
 const xyz = a => [round(a.x), round(a.y), round(a.z)];
 // Timers that only the player using the vehicle needs to see
-const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock", "oxygen", "throwWait", "nadeRefill"]);
+const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock", "oxygen", "throwWait", "droneWait", "nadeRefill"]);
 // Things the rules remember that nobody has to see
-const SKIP = new Set(["Y", "born", "hitTime", "hurtTime", "leakTold", "mgHint", "inSnow", "fireSafe", "player", "spec", "missileKey", "fireKey", "flareKey", "boostKey", "dodgeKey", "useKey", "pulled", "wing", "jumpKey", "drop", "next", "route", "late", "out", "from", "nadeKey", "smokeKey"]);
+const SKIP = new Set(["Y", "born", "hitTime", "hurtTime", "leakTold", "mgHint", "inSnow", "fireSafe", "player", "spec", "missileKey", "fireKey", "flareKey", "boostKey", "dodgeKey", "useKey", "pulled", "wing", "jumpKey", "drop", "next", "route", "late", "out", "from", "nadeKey", "smokeKey", "droneKey", "calm"]);
 const LISTS = new Set(["parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "deep", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
 
 // One value of a vehicle, made small enough to send. undefined means "not sent".
@@ -62,6 +62,7 @@ class Packer { // one for each player, because each one gets different timers an
     if (shells.length) out.shells = shells;
     if (ended.length) out.ended = ended;
     this.part(out, "missiles", w.missiles.map(m => [m.id, m.team, m.target ? m.target.id : 0, ...xyz(m), ...xyz(m.v)]));
+    this.part(out, "drones", w.drones.map(d => [d.id, d.team, d.owner.id, ...xyz(d), ...xyz(d.v), round(d.yaw), round(d.pitch), round(d.left)]));
     this.part(out, "flares", w.flares.map(f => [f.id, ...xyz(f), ...xyz(f.v)]));
     this.part(out, "smokes", w.smokes.map(s => [s.id, ...xyz(s), round(s.born)]));
     this.part(out, "tickets", w.tickets.map(round)); // null: no limit
@@ -150,6 +151,8 @@ class Mirror {
     w.shells = [...this.shells.values()].map(o => o.s);
     if (snap.missiles) this.missiles = new Map(snap.missiles.map(([id, team, target, x, y, z, a, b, c]) => [id, { t: snap.t, from: V(x, y, z), m: { id, team, target: find(target), x, y, z, v: V(a, b, c) } }]));
     w.missiles = [...(this.missiles || new Map()).values()].map(o => o.m);
+    if (snap.drones) this.drones = snap.drones.map(([id, team, owner, x, y, z, a, b, c, yaw, pitch, left]) => { const old = w.drones.find(d => d.id === id); return Object.assign(old || { id, team }, { owner: find(owner), from: V(x, y, z), v: V(a, b, c), x, y, z, yaw, pitch, left }); });
+    w.drones = (this.drones || []).filter(d => d.owner); for (const o of w.vehicles) o.drone = null; for (const d of w.drones) d.owner.drone = d;
     if (snap.flares) w.flares = snap.flares.map(([id, x, y, z, a, b, c]) => ({ id, x, y, z, v: V(a, b, c) }));
     if (snap.smokes) w.smokes = snap.smokes.map(([id, x, y, z, born]) => ({ id, x, y, z, born, r: 0 }));
     // The battle
@@ -180,13 +183,14 @@ class Mirror {
       }
       if (v.kind === "soldier" || v.kind === "ship") { v.Z = V(Math.sin(v.yaw), 0, Math.cos(v.yaw)); v.X = V(v.Z.z, 0, -v.Z.x); v.Y = V(0, 1, 0); } else v.Y = cross(v.Z, v.X);
     }
+    for (const d of w.drones) { const to = next && next.drones && next.drones.find(o => o[0] === d.id); d.x = to ? mix(d.from.x, to[3], k) : d.from.x; d.y = to ? mix(d.from.y, to[4], k) : d.from.y; d.z = to ? mix(d.from.z, to[5], k) : d.from.z; }
     w.time = Math.max(w.time, this.time); S.setSmoke(w);
     for (const { t, from, go, drop, s } of this.shells.values()) { const d = Math.max(0, this.time - t); s.x = from.x + go.x * d; s.y = from.y + go.y * d - G * drop * d * d / 2; s.z = from.z + go.z * d; s.v.y = go.y - G * drop * d; }
     for (const { t, from, m } of (this.missiles || new Map()).values()) { const d = Math.max(0, Math.min(0.1, this.time - t)); m.x = from.x + m.v.x * d; m.y = from.y + m.v.y * d; m.z = from.z + m.v.z * d; }
   }
 }
 // What a player presses, checked before the rules see it
-const KEYS = ["fire", "missile", "dodge", "boost", "flares", "repair", "reload", "scope", "grenade", "smoke"], WEAPONS = ["cannon", "mg", "rifle", "rocket"];
+const KEYS = ["fire", "missile", "dodge", "boost", "flares", "repair", "reload", "scope", "grenade", "smoke", "drone"], WEAPONS = ["cannon", "mg", "rifle", "rocket"];
 const point = (a, most) => a && [a.x, a.y, a.z].every(n => Number.isFinite(n) && Math.abs(n) <= most) ? V(a.x, a.y, a.z) : null;
 function cleanInput(i) {
   const n = a => Math.max(-1, Math.min(1, Number.isFinite(a) ? a : 0)), o = { throttle: n(i && i.throttle), steer: n(i && i.steer), aim: point(i && i.aim, 5000), aimDir: point(i && i.aimDir, 1.01), weapon: i && WEAPONS.includes(i.weapon) ? i.weapon : "cannon" };

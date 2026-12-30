@@ -104,6 +104,10 @@ globalThis.CONFIG = {
   // Smoke grenades: size of the cloud in meters, and time it lasts. Nobody can see through it, not even bots.
   grenade: { fuse: 2.6, speed: 19, wait: 0.9, blast: 8, close: 1.6, near: 4, refill: 2 },
   smoke: { fuse: 1.4, size: 7, time: 12, bots: 45, clear: 40 },
+  // Drones that soldiers fly (F). wait: seconds after one is gone until the next is ready. battery: seconds it can fly. range: how far from the soldier it can go.
+  // speed and lift: how fast it flies, and goes up and down. blast: how close it must go off to hurt soldiers. near: breaks a tank's tracks this close.
+  // engine, tracks, crew: damage to a tank it rams. ship: damage to a ship. bots: seconds between bot drones, for each team. botSpeed: how much slower bots fly.
+  drone: { wait: 15, battery: 25, range: 400, speed: 27, lift: 11, push: 45, blast: 9, near: 5, engine: 70, tracks: 70, crew: 2, ship: 10, bots: 25, botSpeed: 0.7 },
   // Jumping out: fall and sink are how fast you drop without and with the parachute, steer and glide how fast you can move sideways, and auto is the height where it opens by itself.
   parachute: { fall: 42, sink: 8, steer: 14, glide: 9, auto: 40 },
   // Where the glass over the pilot is on each plane: [back, front, bottom, top], measured from the middle of the plane. It matches the 3D models. A bullet in there takes the plane down at once.

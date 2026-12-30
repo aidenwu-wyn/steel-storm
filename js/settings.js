@@ -11,7 +11,7 @@ const ACTIONS = {
   fire: ["all", "Fire", "Mouse0"], aim: ["all", "Zoom or aim", "Mouse2"], stats: ["all", "See the stats (hold)", "Tab"], mute: ["all", "Sound on / off", "KeyM"],
   cannon: ["tank", "Cannon", "Digit1"], mg: ["tank", "Machine gun", "Digit2"], repair: ["tank", "Repair (hold)", "KeyF"],
   missile: ["plane", "Fire a missile", "KeyF"], flares: ["plane", "Flares", "KeyE"], roll: ["plane", "Roll, or go up (helicopter)", "Space"], boost: ["plane", "Boost (hold), or go down (helicopter)", "ShiftLeft"],
-  rifle: ["soldier", "Rifle", "Digit1"], rocket: ["soldier", "Rockets", "Digit2"], reload: ["soldier", "Reload", "KeyR"], sprint: ["soldier", "Sprint (hold)", "ShiftLeft"], jump: ["soldier", "Jump, or open the parachute", "Space"], use: ["soldier", "Get on or off a gun", "KeyE"], grenade: ["soldier", "Throw a grenade", "KeyG"], smoke: ["soldier", "Throw a smoke grenade", "KeyQ"],
+  rifle: ["soldier", "Rifle", "Digit1"], rocket: ["soldier", "Rockets", "Digit2"], reload: ["soldier", "Reload", "KeyR"], sprint: ["soldier", "Sprint (hold)", "ShiftLeft"], jump: ["soldier", "Jump, or open the parachute", "Space"], use: ["soldier", "Get on or off a gun", "KeyE"], grenade: ["soldier", "Throw a grenade", "KeyG"], smoke: ["soldier", "Throw a smoke grenade", "KeyQ"], drone: ["soldier", "Fly a drone", "KeyF"],
   special: ["ship", "Dive (submarine) or drop depth charges (Destroyer)", "Space"],
 };
 const EXTRA = { forward: "ArrowUp", back: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", cannon: "Numpad1", mg: "Numpad2", rifle: "Numpad1", rocket: "Numpad2" }; // these work too, unless you use them for something else
@@ -37,7 +37,7 @@ function load() {
   const keys = {}; for (const a in ACTIONS) keys[a] = s.keys && typeof s.keys[a] === "string" && allowed(s.keys[a]) ? s.keys[a] : ACTIONS[a][2];
   const ids = Object.keys(ACTIONS);
   // Actions that are newer than the save get a free key if you already use their normal one for something else
-  for (const a of ["special", "grenade", "smoke"]) if (s.keys && typeof s.keys === "object" && !(a in s.keys) && ids.some(b => clash(a, b) && keys[b] === keys[a])) keys[a] = ["KeyG", "KeyQ", "KeyC", "KeyV", "KeyB", "KeyX", "KeyZ", "KeyT", "KeyH", "KeyJ", "KeyK", "KeyL"].find(c => !ids.some(b => b !== a && clash(a, b) && keys[b] === c)) || keys[a];
+  for (const a of ["special", "grenade", "smoke", "drone"]) if (s.keys && typeof s.keys === "object" && !(a in s.keys) && ids.some(b => clash(a, b) && keys[b] === keys[a])) keys[a] = ["KeyG", "KeyQ", "KeyC", "KeyV", "KeyB", "KeyX", "KeyZ", "KeyT", "KeyH", "KeyJ", "KeyK", "KeyL"].find(c => !ids.some(b => b !== a && clash(a, b) && keys[b] === c)) || keys[a];
   if (!ids.some(a => ids.some(b => clash(a, b) && keys[a] === keys[b]))) now.keys = keys; // a broken save goes back to the normal keys
   changed = ids.some(a => now.keys[a] !== ACTIONS[a][2]);
 }
@@ -57,7 +57,7 @@ const taken = (code, kind) => Object.keys(ACTIONS).some(a => active(a, kind) && 
 const does = (code, a, kind) => active(a, kind) && (now.keys[a] === code || (EXTRA[a] === code && !taken(code, kind)));
 const down = (keys, a, kind) => active(a, kind) && !!(keys[now.keys[a]] || (EXTRA[a] && keys[EXTRA[a]] && !taken(EXTRA[a], kind)));
 // Messages are written with the normal keys, like "Press E". This puts your own keys in.
-const WORDS = { w: ["forward"], s: ["back"], e: ["flares", "use"], f: ["repair", "missile"], r: ["reload"], g: ["grenade"], q: ["smoke"], 1: ["cannon", "rifle"], 2: ["mg", "rocket"], space: ["roll", "jump", "special"], shift: ["boost", "sprint"], m: ["mute"], "right click": ["aim"] };
+const WORDS = { w: ["forward"], s: ["back"], e: ["flares", "use"], f: ["repair", "missile", "drone"], r: ["reload"], g: ["grenade"], q: ["smoke"], 1: ["cannon", "rifle"], 2: ["mg", "rocket"], space: ["roll", "jump", "special"], shift: ["boost", "sprint"], m: ["mute"], "right click": ["aim"] };
 function reword(text, kind) {
   return !changed ? text : text.replace(/\b(press|hold) (right click|space|shift|[wsefrmgq12])\b/gi, (all, verb, word) => {
     const a = WORDS[word.toLowerCase()].find(x => active(x, kind)); return !a || now.keys[a] === ACTIONS[a][2] ? all : `${verb} ${nameOf(now.keys[a])}`;

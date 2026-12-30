@@ -450,6 +450,11 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
   - A grenade goes off after 2.6 seconds and hurts enemy soldiers within 8 m, so it can also get people behind walls if it lands past them. Right on a tank (within about 1.6 m) it breaks the tracks, hurts the engine, and knocks out crew: a second one usually finishes the tank. Within 4 m it only hurts the tracks. Four destroy a pillbox. A red "!" shows where an enemy grenade is.
   - Smoke makes a cloud 7 m in size for 12 seconds. Nobody can see through it: bots can't aim through it and missiles can't lock on.
   - Bots throw grenades at enemies 11 to 31 m away. They rarely use smoke: at most one every 45 seconds for all the bots together, only when badly hurt, and never within 40 m of a real player.
+- **Drones (F):** every soldier can fly one. You look out of its camera, and it blows up when it rams something, or on a left click. W flies where you look (97 km/h), S back, A and D sideways, Space up, Shift down. It has 25 seconds of battery and reaches 400 m. The next one is ready 15 seconds after the last one is gone.
+  - Your soldier stands still meanwhile and can be shot. If they go down, so does the drone. No drones from a gun, a parachute, or the transport plane.
+  - Ramming a tank breaks its engine and tracks and hurts the crew: usually two finish a tank. A direct hit destroys most planes and helicopters (tough ones survive some) and any soldier. It counts as one hit on a building or pillbox, and barely hurts a ship. Enemy soldiers within 9 m get hurt too.
+  - Any bullet or shell that hits a drone knocks it down. Enemy drones within 150 m have a red circle, and you hear about one that comes within 60 m.
+  - Bots send at most one every 25 seconds for each team, mostly at tanks, and fly slower.
 - **Paratrooper:** a submachine gun with 40 bullets (6 hits to stop a soldier, but very fast), 2 rockets, and a slightly faster sprint. Only they can parachute. On the Infantry page, "Start" has the transport plane for them.
 - **Transport plane:** each team has one, with 6 seats. A bot flies it across the map. Press Space to jump, then Space again to open the parachute (it also opens by itself near the ground). Steer while you float, and you can shoot. You can't capture until you land. Enemies can shoot the plane down, and everyone still inside is lost. A new one comes after 45 seconds.
 - Explosions hurt soldiers nearby, and tanks can run over enemy soldiers. Planes can't lock missiles onto them.
@@ -524,6 +529,7 @@ An F-35 finds planes from 40% farther than that. The same distances limit missil
 | Flares | | E | |
 | Use a pillbox or anti-air gun | | | E |
 | Grenade, smoke grenade | | | G, Q |
+| Fly a drone | | | F |
 | Jump out, open the parachute | | | Space |
 | Special | | | | Space: dive or come up (Submarine), depth charges (Destroyer) |
 | Repair | Stop and hold F | Land at your airfield or carrier and stop | Heals by itself, R reloads |
