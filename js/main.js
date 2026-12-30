@@ -75,7 +75,7 @@ function tone(from, to, length, volume, kind = "beeps") {
 // ---------- Screens and the vehicle menu ----------
 function drawHelp() {
   const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, drop a bomb (bomber), or launch a torpedo (submarine)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber), or use the periscope (submarine)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("jump"), "Jump out of the transport plane, then open your parachute (paratrooper)"], [k("special"), "Dive or come up (submarine), or drop depth charges (Destroyer)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("grenade")} / ${k("smoke")}`, "Throw a grenade / a smoke grenade (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
-    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), "Fire a missile once locked on (plane, helicopter)"], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), `Fire missile after lock. Hold ${k("radar")} for radar (automatic on bombers)`], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
   $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
 }
 drawHelp();
@@ -823,7 +823,7 @@ function readInput() {
   const v = me.vehicle, i = me.input, on = mode === "play", k = a => on && Settings.down(keys, a, v.kind) ? 1 : 0;
   if (!v) return;
   if (v.kind === "soldier") zoom = !!k("aim") && !v.drone; // soldiers aim while the button is held, tanks click to switch
-  i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!k("reload");
+  i.throttle = k("forward") - k("back"); i.steer = k("right") - k("left"); i.fire = !!k("fire"); i.repair = !!k("repair"); i.missile = !!k("missile"); i.reload = !!(k("reload") || k("radar"));
   i.dodge = !!(k("roll") || k("jump") || k("special")); i.scope = !!(v.spec.sub && zoom); i.grenade = !!k("grenade"); i.smoke = !!k("smoke"); i.drone = !!k("drone"); i.boost = !!(k("boost") || k("sprint")); i.flares = !!(k("flares") || k("use")); // planes / soldiers
   i.aimDir = v.spec.bombs && zoom ? V(Math.sin(look.yaw), 0, Math.cos(look.yaw)) : lookDir(); i.aim = v.kind !== "plane" || v.spec.heli ? aimAt : null;
 }
@@ -1269,9 +1269,13 @@ function flightDisplay(v) {
   ctx.beginPath(); ctx.arc(n.x, n.y, 7 * u, 0, 7); ctx.moveTo(n.x - 20 * u, n.y); ctx.lineTo(n.x - 7 * u, n.y); ctx.moveTo(n.x + 7 * u, n.y); ctx.lineTo(n.x + 20 * u, n.y); ctx.moveTo(n.x, n.y - 7 * u); ctx.lineTo(n.x, n.y - 15 * u); ctx.stroke(); ctx.restore();
 }
 function planeHud(v) {
+  const k = Settings.key;
   if (firstPerson(v) && !(zoom && v.spec.bombs)) flightDisplay(v);
   const heli = !!v.spec.heli, bomber = !!v.spec.bombs, sight = bomber && zoom && !v.ground;
   if (bomber) bombCircle(v);
+  const radar = bomber || me.input.reload;
+  const cooldown = radar ? v.radarWait : v.missileWait;
+  text(`Radar ×${v.radarAmmo}  ${v.radarWait > 0 ? Math.ceil(v.radarWait) + "s" : ""} ${bomber ? k("missile") : k("radar") + " + " + k("missile")}`, W / 2, H / 2 + 96, 15, radar ? "#78ffbf" : "#fff", "center");
   if (!sight) dotRing(ctx, W / 2, H / 2, 13);
   const nose = View.project(add(v, v.Z, 350));
   if (nose.front && !sight && !heli && !(firstPerson(v) && !bomber)) { ctx.strokeStyle = "#b9f07c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(nose.x - 14, nose.y); ctx.lineTo(nose.x + 14, nose.y); ctx.moveTo(nose.x, nose.y - 14); ctx.lineTo(nose.x, nose.y + 14); ctx.stroke(); }
@@ -1285,7 +1289,7 @@ function planeHud(v) {
       const done = clamp(v.lock.time / Sim.lockTime(v), 0, 1), r = 46 - 22 * done, c = v.lock.ready ? "#ff5a3c" : "#ffc861";
       ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.beginPath(); // four corners that close in as the lock builds
       for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { ctx.moveTo(p.x + a * r, p.y + b * (r - 10)); ctx.lineTo(p.x + a * r, p.y + b * r); ctx.lineTo(p.x + a * (r - 10), p.y + b * r); } ctx.stroke();
-      text(v.lock.ready ? (v.missileWait > 0 ? `Locked: ready in ${Math.ceil(v.missileWait)}` : "Locked: press F") : "Locking...", p.x, p.y + r + 22, 18, c, "center");
+      text(v.lock.ready ? (cooldown > 0 ? `Locked: ready in ${Math.ceil(cooldown)}` : `Locked: press ${k("missile")}`) : "Locking...", p.x, p.y + r + 22, 18, c, "center");
     }
   }
   const alt = Math.max(0, v.y - 1.6 - Sim.floor(world, v.x, v.z));

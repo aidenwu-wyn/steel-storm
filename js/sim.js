@@ -909,7 +909,7 @@ function deploy(w, p, type, from = "airfield") { // from: planes can also start 
   const v = { id: w.nextId++, type, spec, kind: spec.kind, player: p, team: p.team, x: s.x, y: height(s.x, s.z) + (tank ? 0 : 1.6), z: s.z,
     yaw: deck ? deck.yaw : home.yaw, pitch: 0, roll: 0, speed: 0, cool: 0, ammo: spec.gun.ammo, hitBy: null, hitTime: -99, born: w.time };
   if (tank) Object.assign(v, { turret: 0, gun: 0, weapon: "cannon", mgAmmo: spec.mg.ammo, mgCool: 0, crew: spec.crew, fuel: 100, parts: { engine: 100, tracks: 100, gun: 100 }, broken: {} });
-  else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, fuel: 100, parts: { engine: 100, wings: 100, tail: 100 }, broken: {}, ...(spec.heli && { vx: 0, vy: 0, vz: 0, turret: 0, gun: 0 }) });
+  else Object.assign(v, { y: floor(w, s.x, s.z) + 1.6, deck, ground: true, throttle: 0, spin: 0, dodge: null, dodgeWait: 0, dodgeKey: false, boosting: false, boostLeft: spec.boost.time, boostWait: 0, boostKey: false, bombs: spec.bombs || 0, bombWait: 0, fireKey: true, guardWait: 0, radarAmmo: 2, radarWait: 0, missiles: spec.missiles, missileKey: false, missileWait: 0, flareWait: 0, flareKey: false, lock: null, fuel: 100, parts: { engine: 100, wings: 100, tail: 100 }, broken: {}, ...(spec.heli && { vx: 0, vy: 0, vz: 0, turret: 0, gun: 0 }) });
   return enter(w, p, v);
 }
 function enter(w, p, v) {
@@ -1751,7 +1751,7 @@ function stepPlane(w, v, dt) {
   }
   axes(v);
   for (const h of housesNear(v)) if (v.y < h.y + h.h + 3 && Math.abs(v.x - h.x) < h.w + 2 && Math.abs(v.z - h.z) < h.d + 2) return destroy(w, v, by);
-  if (sp.bombs) { stepBombs(w, v, dt); stepGuard(w, v, dt); stepDodge(w, v, dt); return; }
+  if (sp.bombs) { stepLaunch(w, v, dt, ship); stepBombs(w, v, dt); stepGuard(w, v, dt); stepDodge(w, v, dt); return; }
   v.cool -= dt;
   if (i.fire && v.cool <= 0 && v.ammo > 0) {
     v.cool = nextShot(sp, v.cool, sp.gun.delay); v.ammo--; v.wing = -(v.wing || 1);
@@ -1765,17 +1765,23 @@ function stepPlane(w, v, dt) {
 // Locks on, and fires a missile when asked
 function stepLaunch(w, v, dt, ship) {
   const sp = v.spec, i = v.player.input;
-  stepLock(w, v, dt);
+  const radar = !!(sp.bombs || i.reload);
+  const missile = radar ? radarMissile : sp.missile;
+  if (v.ground) v.radarAmmo = 2;
+  v.radarWait = Math.max(0, v.radarWait - dt);
+  stepLock(w, v, dt, missile, radar);
   v.missileWait = Math.max(0, v.missileWait - dt);
+  const wait = radar ? v.radarWait : v.missileWait;
   if (i.missile && !v.missileKey && !v.ground) {
-    if (v.missiles <= 0) say(w, v.player, `No missiles left. Land at your airfield${ship ? " or carrier" : ""} for more`, false);
-    else if (v.missileWait > 0) say(w, v.player, `Next missile ready in ${Math.ceil(v.missileWait)}`, false);
+    if (radar ? !v.radarAmmo : !v.missiles) say(w, v.player, `No missiles left. Land at your airfield${ship ? " or carrier" : ""} for more`, false);
+    else if (wait > 0) say(w, v.player, `Next missile ready in ${Math.ceil(wait)}`, false);
     else if (!v.lock || !v.lock.ready) say(w, v.player, "No lock. Hold the cursor over an enemy", false);
     else {
-      v.missiles--; v.missileWait = sp.missile.wait;
-      const speed = v.speed + 30, go = sp.heli ? norm(sub(middle(v.lock.target), v)) : v.Z; // helicopters don't have to point at the enemy
+      if (radar) { v.radarAmmo--; v.radarWait = missile.wait; }
+      else { v.missiles--; v.missileWait = missile.wait; }
+      const speed = v.speed + 30, go = radar || sp.heli ? norm(sub(middle(v.lock.target), v)) : v.Z; // helicopters don't have to point at the enemy
       w.missiles.push({ id: w.nextId++, ...add(v, v.Y, -1.5), v: V(go.x * speed, go.y * speed, go.z * speed), speed,
-        by: v.player, team: v.team, target: v.lock.target, spec: sp.missile, life: sp.missile.life });
+        by: v.player, team: v.team, target: v.lock.target, spec: missile, life: missile.life });
       w.events.push({ type: "missile", x: v.x, y: v.y, z: v.z });
       v.lock = null; // each missile needs a fresh lock
     }
@@ -1993,11 +1999,12 @@ function stepDodge(w, v, dt) {
 const middle = v => add(v, V(0, { tank: 1.6, soldier: 1.1, plane: 0, ship: 4, flare: 0 }[v.kind], 0));
 // Hold the cursor over an enemy to lock on. It is measured from the camera spot behind the plane, to match the screen.
 const planeEye = (v, dir) => add(add(v, dir, -19), V(0, 4.5, 0));
-const lockTime = v => v.spec.missile.lockTime * (v.lock.target.spec.sneaky || 1);
-function stepLock(w, v, dt) {
-  const m = v.spec.missile, dir = v.player.input.aimDir;
-  if (v.ground || !dir || v.missiles <= 0) { v.lock = null; return; }
-  const eye = planeEye(v, dir), old = v.lock && v.lock.target;
+const radarMissile = { wait: 10, lockTime: 1.2, range: 1000, cone: 0.095, speed: 310, turn: 0.85, life: 8 };
+const lockTime = v => (v.lock.radar ? radarMissile : v.spec.missile).lockTime * (v.lock.target.spec.sneaky || 1);
+function stepLock(w, v, dt, m, radar) {
+  const dir = v.player.input.aimDir;
+  if (v.ground || !dir || !(radar ? v.radarAmmo : v.missiles)) { v.lock = null; return; }
+  const eye = planeEye(v, dir), old = v.lock && v.lock.radar === radar && v.lock.target;
   let best = null, bestAngle = Infinity;
   for (const e of w.vehicles) {
     if (e.dead || hidden(e) || e.kind === "soldier" || e.team === v.team || dist(e, v) > (e.kind === "plane" ? Math.min(m.range, radarReach(v, e)) : m.range)) continue; // soldiers are too small to lock, and stealthy planes have to be closer
@@ -2008,7 +2015,7 @@ function stepLock(w, v, dt) {
     }
   }
   if (!best) { v.lock = null; return; }
-  if (best !== old) v.lock = { target: best, time: 0, ready: false };
+  if (best !== old) v.lock = { radar, target: best, time: 0, ready: false };
   v.lock.time += dt;
   if (!v.lock.ready && v.lock.time >= lockTime(v)) { v.lock.ready = true; w.events.push({ type: "lock", to: v.player.id }); }
 }

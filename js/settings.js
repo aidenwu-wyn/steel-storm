@@ -10,7 +10,7 @@ const ACTIONS = {
   forward: ["all", "Forward / speed up", "KeyW"], back: ["all", "Back / slow down", "KeyS"], left: ["all", "Left", "KeyA"], right: ["all", "Right", "KeyD"],
   fire: ["all", "Fire", "Mouse0"], aim: ["all", "Zoom or aim", "Mouse2"], stats: ["all", "See the stats (hold)", "Tab"], mute: ["all", "Sound on / off", "KeyM"],
   cannon: ["tank", "Cannon", "Digit1"], mg: ["tank", "Machine gun", "Digit2"], repair: ["tank", "Repair (hold)", "KeyF"],
-  missile: ["plane", "Fire a missile", "KeyF"], flares: ["plane", "Flares", "KeyE"], roll: ["plane", "Roll, or go up (helicopter)", "Space"], boost: ["plane", "Boost (hold), or go down (helicopter)", "ShiftLeft"],
+  radar: ["plane", "Hold for radar missiles", "KeyR"], missile: ["plane", "Fire a missile", "KeyF"], flares: ["plane", "Flares", "KeyE"], roll: ["plane", "Roll, or go up (helicopter)", "Space"], boost: ["plane", "Boost (hold), or go down (helicopter)", "ShiftLeft"],
   rifle: ["soldier", "Rifle", "Digit1"], rocket: ["soldier", "Rockets", "Digit2"], reload: ["soldier", "Reload", "KeyR"], sprint: ["soldier", "Sprint (hold)", "ShiftLeft"], jump: ["soldier", "Jump, or open the parachute", "Space"], use: ["soldier", "Get on or off a gun", "KeyE"], grenade: ["soldier", "Throw a grenade", "KeyG"], smoke: ["soldier", "Throw a smoke grenade", "KeyQ"], drone: ["soldier", "Fly a drone", "KeyF"],
   special: ["ship", "Dive (submarine) or drop depth charges (Destroyer)", "Space"],
 };

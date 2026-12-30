@@ -2,6 +2,7 @@
 
 - **Read [DEPLOY.md](DEPLOY.md)** before you push, deploy, add files, or change `firebase.json` or `.github/workflows/`. Every push to `main` updates the public website, unless it only changes `.md` files.
 - The game's design is in [SPEC.md](SPEC.md).
+- The owner wants each finished game update published to https://steelstorm.web.app/. Follow DEPLOY.md and verify the live version after publishing.
 
 ## Handoff after Version 9 · 2026-12-29 UTC
 

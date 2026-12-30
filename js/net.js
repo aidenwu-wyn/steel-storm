@@ -6,7 +6,7 @@ const CFG = globalThis.CONFIG, S = globalThis.Sim, { V, cross } = S.vec, G = CFG
 const round = n => Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
 const xyz = a => [round(a.x), round(a.y), round(a.z)];
 // Timers that only the player using the vehicle needs to see
-const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock", "oxygen", "throwWait", "droneWait", "nadeRefill"]);
+const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "radarWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock", "oxygen", "throwWait", "droneWait", "nadeRefill"]);
 // Things the rules remember that nobody has to see
 const SKIP = new Set(["Y", "born", "hitTime", "hurtTime", "leakTold", "mgHint", "inSnow", "fireSafe", "player", "spec", "missileKey", "fireKey", "flareKey", "boostKey", "dodgeKey", "useKey", "pulled", "wing", "jumpKey", "drop", "next", "route", "late", "out", "from", "nadeKey", "smokeKey", "droneKey", "calm"]);
 const LISTS = new Set(["parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "deep", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
@@ -19,7 +19,7 @@ function small(key, a) {
   if (key === "X" || key === "Z") return xyz(a);
   if (key === "boat" || key === "nest" || key === "deck") return a.id;
   if (key === "riders") return a.map(r => r.id);
-  if (key === "lock") return [a.target.id, round(a.time), a.ready];
+  if (key === "lock") return [a.target.id, round(a.time), a.ready, a.radar];
   if (key === "fire") return { dive: round(a.dive), time: round(a.time) };
   if (LISTS.has(key)) return Array.isArray(a) ? a.map(round) : Object.fromEntries(Object.entries(a).map(([k, n]) => [k, typeof n === "number" ? round(n) : n]));
   return undefined;
@@ -139,7 +139,7 @@ class Mirror {
     for (const u of this.units.values()) if (u.link) for (const k in u.link) {
       const a = u.link[k];
       if (k === "riders") u.v.riders = a.map(find).filter(Boolean);
-      else if (k === "lock") { const target = a && find(a[0]); u.v.lock = target ? { target, time: a[1], ready: a[2] } : null; }
+      else if (k === "lock") { const target = a && find(a[0]); u.v.lock = target ? { target, time: a[1], ready: a[2], radar: a[3] } : null; }
       else u.v[k] = k === "nest" ? w.nests.find(n => n.id === a) || null : find(a);
     }
     for (const p of w.players) p.vehicle = null;
