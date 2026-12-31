@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path"), DIR = path.join(__dirname, "../js/models"), list = [], ours = [], lost = [];
 for (const file of fs.readdirSync(DIR).filter(f => f.endsWith(".js")).sort()) {
   const id = file.slice(0, -3), notes = fs.readFileSync(path.join(DIR, file), "utf8").split("\n").filter(l => l.startsWith("//"));
-  const licenseOf = s => { const [, name, url] = s.match(/(CC BY \d\.\d|CC0 \d\.\d|Sketchfab Free Standard)(?: \((http[^)]+)\))?/) || []; return name && { license: name, terms: url || "https://creativecommons.org/publicdomain/zero/1.0/" }; };
+  const licenseOf = s => { const [, name, url] = s.match(/(CC BY(?:-NC)? \d\.\d|CC0 \d\.\d|Sketchfab Free Standard)(?: \((http[^)]+)\))?/) || []; return name && { license: name, terms: url || "https://creativecommons.org/publicdomain/zero/1.0/" }; };
   if (id === "scenery") { // one line for each model: "title" by maker: page
     const terms = licenseOf(notes[0]), made = notes.slice(1).map(l => l.match(/^\/\/ "(.+)" by (.+): (https:\S+)$/)); if (!terms || !made.length || made.includes(null)) lost.push(id);
     for (const m of made) if (m) list.push({ title: m[1], by: m[2], page: m[3], ...terms }); continue;

@@ -1343,18 +1343,29 @@ def destroyer():
     save_parts(p, "ship-fletcher")
 
 def leopard2():
-    fresh(); bpy.ops.import_scene.gltf(filepath=HEAVY + "tank_low-poly__2.glb"); T = next(m.name for m in bpy.data.materials if m.name.startswith("Textures_Body")); sheet = array("f", bytes(1024 * 1024 * 16)); i = picture(T).copy(); i.scale(1024, 1024); spots = {T: put_picture(sheet, 1024, i, (0, 0))}
-    for k in range(3, len(sheet), 4): sheet[k] = 1
-    keep_picture(sheet, 1024, 1024, "tank-leopard2a6.jpg")
-    def sort(name, mat, lo, hi): return {"Body 1": ("hull", "body"), "Body 2": ("turret", "body"), "Body 3": ("gun", "body"), "Wheel_L 4": ("wheel", "body")}.get(name.split("_Tex")[0])
-    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, 1024, 1024); g = p["gun"]; end = max(v.co.z for v in g.verts); tip = [v.co for v in g.verts if v.co.z > end - .05]; axis = (min(c.y for c in tip) + max(c.y for c in tip)) / 2; print("INFO axis", axis, "x", sum(c.x for c in tip) / len(tip), "turret from", min(v.co.z for v in p["turret"].verts), max(v.co.z for v in p["turret"].verts))
-    for b in (p["hull"], p["turret"]):
-        thin(b, 420); uv = b.loops.layers.uv.active
-        for f in b.faces: # rubber, sights and other dark parts, by the color in the picture
-            u = [sum(l[uv].uv[a] for l in f.loops) / len(f.loops) for a in (0, 1)]; q = (int(u[1] * 1023) * 1024 + int(u[0] * 1023)) * 4; r, gr, c = sheet[q:q + 3]
-            if max(r, gr, c) < .45 and abs(r - c) < .08 and f.calc_area() < .006: f.material_index = KINDS.index("steel")
-    shape_tank(p, 2.26, 2, -.01, .37, 2.05, axis, .1, 0, 5.7)
-    rolls("leopard2", [(z, .205, .163) for z in (1.124, .759, .37, -.002, -.377, -.742, -1.131)] + [(1.533, .453, .138), (-1.401, .41, .16)], 2.26, 2, -.01); save_parts(p, "tank-leopard2a6")
+    fresh()
+    bpy.ops.import_scene.gltf(filepath=HEAVY + "leopard_2a4.glb")
+    sheet = array("f", bytes(2048 * 1536 * 16))
+    spots = {}
+    for m in bpy.data.materials:
+        if "interior" in m.name: continue
+        i = picture(m.name).copy()
+        i.scale(512, 512)
+        n = len(spots)
+        spots[m.name] = put_picture(sheet, 2048, i, (512 * (n % 4), 512 * (n // 4)))
+    keep_picture(sheet, 2048, 1536, "tank-leopard2a4.jpg")
+    def sort(name, mat, lo, hi):
+        key = name.split("_")[0]
+        if key in ("wheel9", "tire9"): return ("wheel", "body")
+        if key.startswith(("track", "tire", "interior", "inteior")): return None
+        if key.startswith("wheel") and (hi.y - lo.y > .5 or abs(lo.z) > 2.6): return None
+        if key in ("mount", "weapon", "weapon3"): return ("gun", "body")
+        part = "hull" if mat.startswith(("leopard-2a4-hull", "leopard-2a4-wheels")) else "turret"
+        return (part, "glass" if "lens" in key else "steel" if key.startswith(("weapon", "wheel", "antennas")) else "body")
+    p = sorted_parts(lambda x, y, z: (y, z, x), sort, spots, 2048, 1536)
+    shape_tank(p, 1, .96, -.214, .76, 2.05, 1.99, 0, 0, 5.7)
+    rolls("leopard2", [(z, .407, .345) for z in (2.233, 1.369, .587, -.185, -1.017, -1.844, -2.706)] + [(3.104, .843, .29), (-3.267, .84, .319)], 1, .96, -.214)
+    save_parts(p, "tank-leopard2a4")
 
 def k1():
     K = P, add, side, along, stack, tube, box, pair, barrel, hatch, smg, smoke, grille, wheel, modern = kit(); wheel(6); modern(3.4, -3.4, 1.46, 2.0)

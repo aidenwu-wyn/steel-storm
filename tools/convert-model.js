@@ -9,7 +9,7 @@ const MODELS = {
   t90: { file: LIGHT + "tank-t90.glb", skin: LIGHT + "tank-t90.jpg", made: true, from: SKETCHFAB("T90 (low poly)", "t90-low-poly-408ef69bd74042c08d4d1923ff57ad75", "lm9241221") },
   abrams: { file: LIGHT + "tank-abrams.glb", skin: LIGHT + "tank-abrams.jpg", made: true, from: SKETCHFAB("Low Poly Abrams Free Model", "low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd", "Lasha-Georgy Bajadze") },
   battleship: { file: LIGHT + "ship-dunkerque.glb", skin: LIGHT + "ship-dunkerque.jpg", made: true, unit: 500, from: SKETCHFAB("Dunkerque Fast Battleship", "dunkerque-fast-battleship-aa5630f12ffc493bbb6fe29024b30e06", "adrielcz") },
-  leopard2: { file: LIGHT + "tank-leopard2a6.glb", skin: LIGHT + "tank-leopard2a6.jpg", made: true, unit: 5000, from: SKETCHFAB("Tank Low-Poly # 2", "tank-low-poly-2-e4cd6f2c524c45419d939174de58978b", "Sidra") },
+  leopard2: { file: LIGHT + "tank-leopard2a4.glb", skin: LIGHT + "tank-leopard2a4.jpg", made: true, unit: 5000, from: '"Leopard 2A4" https://sketchfab.com/3d-models/leopard-2a4-480ecd56a6cd4bf5a57f7c50dfec7b6b by 42manako, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/), changed: resized, repainted, rigged for movement and stripped of interior parts' },
   // forward: which way the model points. split: sorts loose pieces into hull, turret, and gun (or null to leave one out), from the lowest and highest corner of each.
   // These get the game's own rolling tracks. base: the height in the model that touches the ground. deck: the height of the hull's roof, where the turret sits.
   k1: { file: LIGHT + "tank-k1.glb", skin: LIGHT + "tank-k1.jpg", made: true, unit: 5000, from: "made for this game with tools/make-planes.py" },

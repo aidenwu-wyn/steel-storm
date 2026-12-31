@@ -389,7 +389,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=108"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=109"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {
@@ -418,7 +418,7 @@
 
     // Tanks and aircraft have built-in shapes. Fetch their detailed models on demand.
     // Keep this version stable between releases unless the model files themselves change.
-    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=90", priority);
+    const loadModel = (id, priority) => load("js/models/" + id + ".js?v=91", priority);
     const required = ["scenery", "soldier", "destroyer", "battleship"];
     let done = 0;
     status.textContent = "Loading battlefield…";

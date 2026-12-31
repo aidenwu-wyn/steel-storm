@@ -204,11 +204,11 @@ globalThis.CREDITS = {
   },
   {
    "id": "leopard2",
-   "title": "Tank Low-Poly # 2",
-   "by": "Sidra",
-   "page": "https://sketchfab.com/3d-models/tank-low-poly-2-e4cd6f2c524c45419d939174de58978b",
-   "license": "CC BY 4.0",
-   "terms": "http://creativecommons.org/licenses/by/4.0/"
+   "title": "Leopard 2A4",
+   "by": "42manako",
+   "page": "https://sketchfab.com/3d-models/leopard-2a4-480ecd56a6cd4bf5a57f7c50dfec7b6b",
+   "license": "CC BY-NC 4.0",
+   "terms": "https://creativecommons.org/licenses/by-nc/4.0/"
   },
   {
    "id": "me262",
