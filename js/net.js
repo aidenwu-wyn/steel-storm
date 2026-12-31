@@ -9,7 +9,7 @@ const xyz = a => [round(a.x), round(a.y), round(a.z)];
 const PRIVATE = new Set(["cool", "cools", "mgCool", "rocketCool", "guardWait", "missileWait", "radarWait", "flareWait", "dodgeWait", "bombWait", "boostWait", "boostLeft", "rearm", "reloading", "refill", "lock", "oxygen", "throwWait", "droneWait", "nadeRefill"]);
 // Things the rules remember that nobody has to see
 const SKIP = new Set(["Y", "born", "hitTime", "hurtTime", "leakTold", "mgHint", "inSnow", "fireSafe", "player", "spec", "missileKey", "fireKey", "flareKey", "boostKey", "dodgeKey", "useKey", "pulled", "wing", "jumpKey", "drop", "next", "route", "late", "out", "from", "nadeKey", "smokeKey", "droneKey", "calm"]);
-const LISTS = new Set(["parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "deep", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
+const LISTS = new Set(["levels", "parts", "broken", "turrets", "cools"]), POSE = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "turret", "gun", "up", "deep", "turrets", "X", "Z"], TURNS = new Set(["yaw", "roll", "spin", "turret", "turrets"]);
 
 // One value of a vehicle, made small enough to send. undefined means "not sent".
 function small(key, a) {
@@ -92,6 +92,7 @@ const mix = (a, b, k, turns) => typeof b !== "number" || typeof a !== "number" ?
 // A copy of the server's battle. It shows things a tiny moment late, so it can always glide smoothly between two messages.
 class Mirror {
   constructor(start, now = () => performance.now() / 1000) {
+    this.allowUpgrades = start.allowUpgrades === true;
     const w = this.world = S.createWorld(start.map, start.attacker);
     Object.assign(w, { vehicles: [], carriers: [null, null], boats: [{}, {}], players: start.players.map(p => ({ kills: 0, deaths: 0, assists: 0, damage: 0, score: 0, wait: 0, vehicle: null, input: {}, ...p })) });
     this.me = w.players.find(p => p.id === start.you);
@@ -120,7 +121,7 @@ class Mirror {
       let u = this.units.get(id);
       if (!u) {
         const player = d.p ? w.players.find(p => p.id === d.p) : { name: d.who, team: d.team, bot: true, input: {} };
-        const spec = d.type === "carrier" ? CFG.carrier : CFG.landing[d.type] || CFG.vehicles[d.type];
+        const spec = d.type === "carrier" ? CFG.carrier : CFG.landing[d.type] || S.upgraded(CFG.vehicles[d.type], d.levels);
         this.units.set(id, u = { v: { id, spec, player, team: d.team, X: V(1, 0, 0), Y: V(0, 1, 0), Z: V(0, 0, 1) }, pose: {}, from: null });
       }
       for (const k in d) {

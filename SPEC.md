@@ -170,7 +170,7 @@ Then the room page shows who is there and what it is waiting for. "Leave room" g
 - If the host leaves, the player who has been there longest becomes the host and gets a message. The "Leave this battle?" page tells the host who that will be. The battle goes on
 - **Limits, so nobody can use up the server** (`LIMITS` in `server.js`): 2 battles, 20 rooms, and 200 connections at once. One address can have 10 connections and 1 battle. When something is full, the game says so
 - **Walking away:** after 3 minutes without a key or the mouse, the game asks "Are you still there?". After 30 more seconds you leave the room, and a bot takes over. A host waiting alone gets 10 minutes
-- You both earn coins like in bot mode, but upgrades are off, so it is fair
+- Both players earn coins. The host can turn on saved vehicle upgrades in the lobby before battle. They start off by default.
 - Someone who leaves or loses the connection is replaced by a bot and can come back while the battle lasts. If both are gone for a minute, the battle ends
 - Coins, unlocked vehicles, and paint are saved in each browser, for the address it uses. So the game is shared on its usual address (port 8090, the same as `share/Start server.command`), and only the battle itself uses port 8091. Opening port 8091 sends you on to 8090. If the first part of the address changes, that browser starts fresh
 - A copy of the game opened from a folder can join too: type the other computer's address on the "Play together" page
@@ -209,7 +209,7 @@ Signing in with Google is optional. Guests play the same game, and their progres
 - **Saving:** first in the browser, then online about 2 seconds later. Without a connection you can keep playing, and it is saved online later
 - **Two computers:** coins and stats earned on both are added together, and every unlocked vehicle and upgrade is kept
 - **Signing out** goes back to the guest's progress. **Deleting a profile** asks first, and then Google asks you to sign in again. It is gone forever
-- **Cheating:** the browser counts the coins, so someone could change their own. It doesn't help them when playing together, where upgrades are off
+- **Cheating:** the browser counts the coins, so someone could change their own. Hosts can keep upgrades off so saved levels give no advantage in multiplayer
 
 ## Coins and unlocking
 You start with one tank and one plane from each nation:

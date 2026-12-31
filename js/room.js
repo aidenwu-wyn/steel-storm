@@ -36,7 +36,7 @@ function createRoom(code, about, env) {
 
   let Sim; // Each active room needs its own mutable terrain and map state.
   const seats = Array(8).fill(null);
-  const settings = { limit: 8, together: true, late: true, map: "", side: "random", ...about };
+  const settings = { limit: 8, together: true, allowUpgrades: false, late: true, map: "", side: "random", ...about };
   let battle = null, host = null, order = 0;
   const online = () => seats.filter(s => s?.line);
   const teamOf = s => settings.together ? 0 : s.team;
@@ -129,14 +129,26 @@ function createRoom(code, about, env) {
   function hear(seat, m) {
     const p = battle && seat.inBattle ? seat.player : null, w = battle && battle.world;
     if (m.type === "input") { if (p) { seat.input = Net.cleanInput(m.i); for (const k of Net.KEYS) if (seat.input[k]) seat.pressed[k] = true; } }
-    else if (m.type === "deploy") { if (!p) return; const from = ["airfield", "carrier", "boat"].includes(m.from) ? m.from : "airfield", ok = typeof m.vehicle === "string" && Object.hasOwn(CFG.vehicles, m.vehicle), r = ok ? Sim.deploy(w, p, m.vehicle, from) : { ok: false, reason: "Unknown vehicle" }; if (r.ok) { seat.input = null; seat.pressed = {}; } seat.line.send({ type: "deployed", ok: r.ok, reason: r.reason, id: p.vehicle ? p.vehicle.id : 0 }); }
+    else if (m.type === "deploy") {
+      if (!p) return;
+      const from = ["airfield", "carrier", "boat"].includes(m.from) ? m.from : "airfield";
+      const ok = typeof m.vehicle === "string" && Object.hasOwn(CFG.vehicles, m.vehicle);
+      p.upgrades = null;
+      if (ok && settings.allowUpgrades && m.levels) {
+        const levels = Object.fromEntries(Sim.UPGRADES.map(stat => [stat, Sim.upgradeLevel(m.levels, stat)]));
+        p.upgrades = { [m.vehicle]: levels };
+      }
+      const r = ok ? Sim.deploy(w, p, m.vehicle, from) : { ok: false, reason: "Unknown vehicle" };
+      if (r.ok) { seat.input = null; seat.pressed = {}; }
+      seat.line.send({ type: "deployed", ok: r.ok, reason: r.reason, id: p.vehicle ? p.vehicle.id : 0 });
+    }
     else if (m.type === "abandon") { if (p) Sim.abandon(w, p); }
     else if (m.type === "paint") { seat.paint = cleanPaint(m.paint); if (battle && seat.player) for (const o of seats) if (o && o !== seat && o.line && o.inBattle) o.line.send({ type: "paint", id: seat.player.id, paint: seat.paint }); }
     else if (m.type === "name") { seat.name = cleanName(m.name, seats.indexOf(seat)); lobby(); }
     else if (m.type === "settings" && seat === host && !battle) {
       if (Number.isInteger(m.limit) && m.limit >= Math.max(4, online().length) && m.limit <= 8)
         settings.limit = m.limit;
-      for (const field of ["public", "late", "together"])
+      for (const field of ["public", "late", "together", "allowUpgrades"])
         if (typeof m[field] === "boolean") settings[field] = m[field];
       Object.assign(settings, cleanMap(m));
       lobby();
@@ -168,7 +180,7 @@ function createRoom(code, about, env) {
   }
   function join(seat) {
     const w = battle.world, p = seat.player; if (p.bot) bot(seat, false); seat.input = null; seat.pressed = {}; seat.pack = new Net.Packer(w, p, Sim); seat.events = Net.catchUp(w);
-    seat.line.send({ type: "start", map: w.map, attacker: battle.attacker, you: p.id, players: w.players.map(({ id, name, team, bot }) => ({ id, name, team, bot: !!bot })), paints: seats.filter(Boolean).map(s => [s.player.id, s.paint]) });
+    seat.line.send({ type: "start", allowUpgrades: settings.allowUpgrades, map: w.map, attacker: battle.attacker, you: p.id, players: w.players.map(({ id, name, team, bot }) => ({ id, name, team, bot: !!bot })), paints: seats.filter(Boolean).map(s => [s.player.id, s.paint]) });
   }
   const STEP = 1000 / 60; // a slow line (over the internet) gets every second message, so the host sends half as much
   function run() {

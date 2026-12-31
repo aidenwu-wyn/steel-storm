@@ -531,7 +531,7 @@ function newBattle(mapId) {
   startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
 }
 function beginBattle(mapId) {
-  lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
+  lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); document.body.classList.toggle("noUpgrades", !!mirror && !mirror.allowUpgrades); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
 }
 $("start").onclick = () => { lobbyMaps = false; show("maps"); }; $("again").onclick = () => { if (mirror) { mainMenu(); openTogether(); } else { lobbyMaps = false; show("maps"); } };
 $("howOpen").onclick = () => show("how"); $("howBack").onclick = () => show("title");
@@ -548,7 +548,7 @@ function drawCredits() {
 }
 $("creditsOpen").onclick = () => { drawCredits(); show("credits"); $("credits").scrollTop = 0; }; $("creditsBack").onclick = () => show("title");
 // Back to the main menu, which ends the battle
-function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } landing = null; document.body.classList.remove("online"); View.setBlue(0); world = me = null; messages = []; feed = []; hits = []; hitMark = null; aimAt = null; lastPos = V(0, 0, 0); View.newWorld(); show("title"); }
+function mainMenu() { if (mirror) { mirror = null; send({ type: "leave" }); } landing = null; document.body.classList.remove("online", "noUpgrades"); View.setBlue(0); world = me = null; messages = []; feed = []; hits = []; hitMark = null; aimAt = null; lastPos = V(0, 0, 0); View.newWorld(); show("title"); }
 // ---------- Play together: two computers on the same Wi-Fi ----------
 // server.js runs the battle. This page sends what you press, and "mirror" shows what the server says is happening.
 let mirror = null, line = null, lobbyInfo = null, lobbyMaps = false, lobbyNote = "", retry = 0, landing = null, wanted = false; // wanted: keep the line open
@@ -709,6 +709,8 @@ function drawLobby() {
   for (const option of $("capacity").options) option.disabled = Number(option.value) < count;
   $("publicRoom").checked = L.public;
   $("lateJoin").checked = L.late;
+  $("allowUpgrades").checked = L.allowUpgrades;
+  $("upgradeRule").textContent = L.allowUpgrades ? "Vehicle upgrades on · Your saved upgrades apply" : "Vehicle upgrades off · Everyone uses base stats";
   $("teamPick").hidden = L.together || L.battle;
   for (const b of $("teamPick").querySelectorAll("button"))
     b.setAttribute("aria-pressed", Number(b.dataset.team) === you.team);
@@ -730,6 +732,7 @@ function drawLobby() {
 }
 $("capacity").onchange = e => send({ type: "settings", limit: Number(e.target.value) });
 $("publicRoom").onchange = e => send({ type: "settings", public: e.target.checked });
+$("allowUpgrades").onchange = e => send({ type: "settings", allowUpgrades: e.target.checked });
 $("lateJoin").onchange = e => send({ type: "settings", late: e.target.checked });
 $("teamPick").onclick = e => {
   if (e.target.dataset.team) send({ type: "team", team: Number(e.target.dataset.team) });
@@ -758,7 +761,7 @@ $("unlockYes").onclick = () => { const ok = unlock(choice); askUnlock = false; r
 $("deploy").onclick = () => {
   if (isOut()) return play();
   if (isLocked(choice)) { askUnlock = purse.coins >= priceOf(choice); refreshScreens(); if (askUnlock) $("unlockNo").focus(); return; }
-  if (mirror) return send({ type: "deploy", vehicle: choice, from: startNow() }); // "deployed" comes back when it is done
+  if (mirror) return send({ type: "deploy", vehicle: choice, from: startNow(), levels: mirror.allowUpgrades ? upgrades[choice] : undefined }); // "deployed" comes back when it is done
   const r = Sim.deploy(world, me, choice, startNow());
   if (!r.ok) { $("menuNote").textContent = r.reason; return; }
   startDriving();

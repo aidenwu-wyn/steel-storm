@@ -913,6 +913,7 @@ function deploy(w, p, type, from = "airfield") { // from: planes can also start 
   return enter(w, p, v);
 }
 function enter(w, p, v) {
+  if (p.upgrades?.[v.type] && v.spec !== CFG.vehicles[v.type]) v.levels = p.upgrades[v.type];
   axes(v); p.vehicle = v; p.lastKind = v.kind; p.lastType = v.type; p.input = emptyInput(); p.brain = {};
   w.vehicles.push(v);
   return { ok: true };
