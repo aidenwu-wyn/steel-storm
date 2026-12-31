@@ -12,9 +12,9 @@ globalThis.CREDITS = {
   },
   {
    "id": "abrams",
-   "title": "Low Poly Abrams Free Model",
-   "by": "Lasha-Georgy Bajadze",
-   "page": "https://sketchfab.com/3d-models/low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd",
+   "title": "M1 Abrams",
+   "by": "Artem Goyko",
+   "page": "https://sketchfab.com/3d-models/m1-abrams-2577a4eccbc74b2da6dba5bfd09b7511",
    "license": "CC BY 4.0",
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
