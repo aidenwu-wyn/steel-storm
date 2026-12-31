@@ -12,9 +12,9 @@ globalThis.CREDITS = {
   },
   {
    "id": "abrams",
-   "title": "M1 Abrams",
-   "by": "Artem Goyko",
-   "page": "https://sketchfab.com/3d-models/m1-abrams-2577a4eccbc74b2da6dba5bfd09b7511",
+   "title": "General Dynamics M1A2 Abrams Main Battle Tank",
+   "by": "Muhamad Mirza Arrafi",
+   "page": "https://sketchfab.com/3d-models/general-dynamics-m1a2-abrams-main-battle-tank-10a16c96ca8b4ebc855915f5d5202046",
    "license": "CC BY 4.0",
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },

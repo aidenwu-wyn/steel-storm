@@ -572,30 +572,24 @@ def t90():
 
 def abrams():
     fresh()
-    bpy.ops.import_scene.gltf(filepath=HEAVY + "m1_abrams.glb")
-    mat = next(m.name for m in bpy.data.materials if m.name.startswith("Material_001"))
-    sheet = array("f", bytes(512 * 512 * 16))
-    image = picture(mat).copy()
-    image.scale(512, 512)
-    spots = {mat: put_picture(sheet, 512, image, (0, 0))}
-    keep_picture(sheet, 512, 512, "tank-abrams.jpg")
+    bpy.ops.import_scene.gltf(filepath=HEAVY + "general_dynamics_m1a2_abrams_main_battle_tank.glb")
+    mats = sorted(m.name for m in bpy.data.materials if m.name.startswith("Material__"))
+    spots, W, H = together([mats[0], *mats[2:]], "tank-abrams.jpg", 384)
 
     def sort(name, paint, lo, hi):
-        if paint != mat: return None # the game builds moving tracks
+        if paint == "Material__26": return None # moving tracks
+        if paint != "Material__25": return ("turret", "steel") # roof gun
         c, d = (lo + hi) / 2, hi - lo
-        if abs(c.x) > 1.1 and hi.y < 1.31:
-            # Keep one complete road wheel for all fourteen positions.
-            return ("wheel", "body") if c.x > 0 and abs(c.z + .44) < .12 and d.y > .6 else None
-        if d.y > 1.9 or max(d) < .035: return None # antennas and tiny fasteners
-        if hi.z > 4 or (hi.z > 2.25 and lo.y > 1.7 and abs(c.x) < .4): return ("gun", "body")
-        if hi.y < 1.8 or d.z > 6 or (lo.y < 1.5 and abs(c.x) > 1.5): return ("hull", "body")
-        return ("turret", "steel" if small(lo, hi, .25) else "body")
+        if abs(c.x) > 70 and hi.y < 95 and d.y > 40:
+            return ("wheel", "body") if c.x > 0 and abs(c.z + 20) < 5 else None
+        if hi.z > 350: return ("gun", "body")
+        if hi.y < 125: return ("hull", "body")
+        return ("turret", "steel" if small(lo, hi, 12) else "body")
 
-    p = sorted_parts(lambda x, y, z: (-10 * y, 10 * (z + .241), -10 * x), sort, spots, 512, 512)
-    for name, part in p.items():
-        thin(part, 90 if name == "wheel" else lambda n: max(8, int(n * .4)))
-    shape_tank(p, 1, .91, -1.05, .85, 2.05, 2.01, -.7, 0, 5.3)
-    rolls("abrams", [(z, .435, .34) for z in (1.39, .67, -.12, -.87, -1.65, -2.43, -3.24)] + [(2.3, .91, .3), (-4.3, .81, .37)], 1, .91, -1.05)
+    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H)
+    thin(p["turret"], lambda n: max(10, int(n * .45)) if n > 100 else min(n, 54))
+    shape_tank(p, .0146, .013, -13, 60, 2.05, 135.5, -10, 0, 5.3)
+    rolls("abrams", [(z, 29.5, 23.7) for z in (155, 88, 33, -20, -72, -125, -177)] + [(221, 61, 23.7), (-243, 67, 26)], .0146, .013, -13)
     save_parts(p, "tank-abrams")
 
 def sherman():

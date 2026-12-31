@@ -425,7 +425,7 @@ A normal tank cannon gets through 122 mm. With no turret, the gun only swings ab
 
 An F-35 finds planes from 40% farther than that. The same distances limit missile locks, and minimap marks for Tiny and Small planes. Bot pilots also can't pick a plane as a target until it is that close (Big ones from anywhere).
 
-**Flares (planes):** E drops 8 burning flares. Missiles chasing you from 25 to 250 m away go after them instead. That works for 1 second after you drop them, so too early is wasted. They then need 15 seconds, and never run out. Bot pilots use them against about a third of missiles. Flares replaced the old plane abilities.
+**Flares (planes):** E drops 8 burning flares. Standard missiles chasing you from 25 to 250 m away go after them instead. That works for 1 second after you drop them, so too early is wasted. They then need 15 seconds, and never run out. Bot pilots use them against about a third of missiles. Radar missiles ignore flares. Roll or turn sharply between 35 and 230 m to break radar lock.
 
 **Missiles (planes):** hold the cursor over an enemy plane or tank for 1 second to lock on (650 m range, with a clear view), then press F. Each missile needs its own lock, and there is a 2 second cooldown between missiles. One hit destroys a plane (the A-10 survives the first); a healthy tank takes two. Bot pilots use them too.
 

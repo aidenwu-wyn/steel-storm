@@ -1782,7 +1782,7 @@ function stepLaunch(w, v, dt, ship) {
       else { v.missiles--; v.missileWait = missile.wait; }
       const speed = v.speed + 30, go = radar || sp.heli ? norm(sub(middle(v.lock.target), v)) : v.Z; // helicopters don't have to point at the enemy
       w.missiles.push({ id: w.nextId++, ...add(v, v.Y, -1.5), v: V(go.x * speed, go.y * speed, go.z * speed), speed,
-        by: v.player, team: v.team, target: v.lock.target, spec: missile, life: missile.life });
+        by: v.player, team: v.team, target: v.lock.target, radar, spec: missile, life: missile.life });
       w.events.push({ type: "missile", x: v.x, y: v.y, z: v.z });
       v.lock = null; // each missile needs a fresh lock
     }
@@ -1859,7 +1859,7 @@ function stepHeli(w, v, dt) {
 function botHeli(w, p, v, dt) {
   const b = p.brain, i = p.input, sp = v.spec; Object.assign(i, { throttle: 0, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false, aim: null });
   const threat = w.missiles.find(m => m.target === v && dist(m, v) < 170);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = Math.random() < 0.5; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5; }
   if ((b.reload = (b.reload || 0) + dt) > 35) { b.reload = 0; v.ammo = sp.gun.ammo; if (v.missiles < sp.missiles) v.missiles++; }
   b.missile = (b.missile ?? rand(6, 14)) - dt; b.look = (b.look || 0) - dt;
   const seen = e => canSee(v, add(middle(e), V(0, 1, 0)));
@@ -1902,7 +1902,7 @@ function stepFlares(w, v, dt) {
   v.flareKey = i.flares;
   if (!(v.flareTime > 0)) return;
   v.flareTime -= dt; const mine = w.flares.filter(o => o.owner === v.id); let fooled = false;
-  for (const m of w.missiles) if (m.target === v && mine.length && dist(m, v) > f.reach[0] && dist(m, v) < f.reach[1]) { m.target = pick(mine); m.fooled = v; fooled = true; }
+  for (const m of w.missiles) if (!m.radar && m.target === v && mine.length && dist(m, v) > f.reach[0] && dist(m, v) < f.reach[1]) { m.target = pick(mine); m.fooled = v; fooled = true; }
   if (fooled) say(w, v.player, "Flares worked!", true);
 }
 function moveFlares(w, dt) {
@@ -1974,7 +1974,7 @@ function stepGuard(w, v, dt) {
 }
 function stepDodge(w, v, dt) {
   const d = v.spec.dodge, i = v.player.input;
-  if (v.spec.bombs) { if (i.dodge && !v.dodgeKey) say(w, v.player, "Too big to roll! Press E for flares", false); v.dodgeKey = i.dodge; return; }
+  if (v.spec.bombs) { if (i.dodge && !v.dodgeKey) say(w, v.player, "Too big to roll! Turn hard instead", false); v.dodgeKey = i.dodge; return; }
   v.dodgeWait = Math.max(0, v.dodgeWait - dt);
   if (i.dodge && !v.dodgeKey && !v.dodge && !v.ground && v.dodgeWait <= 0) {
     // Roll the way you are steering: A or D first, then the mouse. 1 is right, -1 is left.
@@ -2026,13 +2026,28 @@ function blowPlane(w, v, by, words) {
   say(w, by, words, true); for (const part of ["wings", "engine", "tail"]) hurtPart(w, v, part, 65, by);
   if (v.broken.wings) destroy(w, v, by);
 }
+// A sustained change in flight direction can break radar lock during the final approach.
+function breaksRadar(m, v, dt) {
+  if (!m.radar || v.kind !== "plane" || v.ground) return false;
+  const [near, far] = v.spec.dodge.shake;
+  const range = dist(m, v);
+  // Require a hard turn relative to the aircraft’s handling, including slower bombers.
+  const rate = Math.min(.6, v.spec.turn * .75);
+  const turning = m.heading && dot(m.heading, v.Z) < Math.cos(rate * dt);
+  m.heading = v.Z;
+  m.turnTime = turning && range > near && range < far ? (m.turnTime || 0) + dt : 0;
+  return m.turnTime >= .15;
+}
 function stepMissiles(w, dt) {
   moveFlares(w, dt);
   for (const m of w.missiles) {
     m.life -= dt; m.speed = Math.min(m.spec.speed, m.speed + 120 * dt);
     let dir = norm(m.v);
     const lure = m.target && m.target.kind === "flare", e = m.target && !m.target.dead && (lure ? m.target.life > 0 : w.vehicles.includes(m.target)) ? m.target : null;
-    if (e) {
+    if (e && breaksRadar(m, e, dt)) {
+      m.target = null;
+      say(w, e.player, "Radar missile dodged!", true);
+    } else if (e) {
       const t = Math.min(2, dist(e, m) / m.speed), want = norm(sub(add(ahead(e, t), sub(middle(e), e)), m));
       const angle = Math.acos(clamp(dot(dir, want), -1, 1)), max = m.spec.turn * (lure ? 6 : 1) * dt;
       if (angle > 2) m.target = null; // it flew past, so it loses track
@@ -2353,7 +2368,7 @@ function botSoldier(w, p, v, dt) {
 // Bot bombers fly high and level over tanks, soldiers, and ships, and drop a few bombs on each pass.
 function botBomber(w, p, v, dt) {
   const b = p.brain, i = p.input, threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = Math.random() < 0.5; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5; }
   if (v.bombs < v.spec.bombs && (b.reload = (b.reload || 0) + dt) > 9) { v.bombs++; b.reload = 0; }
   b.away = (b.away || 0) - dt; b.wait = (b.wait || 0) - dt;
   if (!b.target || b.target.dead || (b.time -= dt) < 0) {
@@ -2387,7 +2402,7 @@ function botPlane(w, p, v, dt) {
   else if (b.boost < 0 && !v.boostKey && (chased || chasing)) { i.boost = true; b.boost = rand(12, 25); }
   // Bot pilots notice some missiles, and drop flares or roll away.
   const threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; if (v.flareWait <= 0 && Math.random() < 0.35) i.flares = true; else i.dodge = Math.random() < 0.35; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; if (!threat.radar && v.flareWait <= 0 && Math.random() < 0.35) i.flares = true; else i.dodge = Math.random() < 0.35; }
   if (v.missiles < v.spec.missiles && (b.reload = (b.reload || 0) + dt) > 45) { v.missiles++; b.reload = 0; }
   b.missile = (b.missile ?? rand(8, 20)) - dt;
   if (b.missile < 0 && v.lock && v.lock.ready && (v.lock.target === b.target || v.lock.target.kind === "plane") && !resting(v.lock.target)) { i.missile = true; b.missile = rand(15, 30); }

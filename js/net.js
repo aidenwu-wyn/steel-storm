@@ -61,7 +61,7 @@ class Packer { // one for each player, because each one gets different timers an
     for (const id of this.shells.keys()) if (!flying.has(id)) { ended.push(id); this.shells.delete(id); }
     if (shells.length) out.shells = shells;
     if (ended.length) out.ended = ended;
-    this.part(out, "missiles", w.missiles.map(m => [m.id, m.team, m.target ? m.target.id : 0, ...xyz(m), ...xyz(m.v)]));
+    this.part(out, "missiles", w.missiles.map(m => [m.id, m.team, m.target ? m.target.id : 0, ...xyz(m), ...xyz(m.v), !!m.radar]));
     this.part(out, "drones", w.drones.map(d => [d.id, d.team, d.owner.id, ...xyz(d), ...xyz(d.v), round(d.yaw), round(d.pitch), round(d.left)]));
     this.part(out, "flares", w.flares.map(f => [f.id, ...xyz(f), ...xyz(f.v)]));
     this.part(out, "smokes", w.smokes.map(s => [s.id, ...xyz(s), round(s.born)]));
@@ -150,7 +150,7 @@ class Mirror {
     for (const [id, kind, team, x, y, z, a, b, c, drop, boom, bomb] of snap.shells || []) this.shells.set(id, { t: snap.t, from: V(x, y, z), go: V(a, b, c), drop, s: { id, kind, team, x, y, z, v: V(a, b, c), big: !!boom, boom, bomb: !!bomb } });
     for (const id of snap.ended || []) this.shells.delete(id);
     w.shells = [...this.shells.values()].map(o => o.s);
-    if (snap.missiles) this.missiles = new Map(snap.missiles.map(([id, team, target, x, y, z, a, b, c]) => [id, { t: snap.t, from: V(x, y, z), m: { id, team, target: find(target), x, y, z, v: V(a, b, c) } }]));
+    if (snap.missiles) this.missiles = new Map(snap.missiles.map(([id, team, target, x, y, z, a, b, c, radar]) => [id, { t: snap.t, from: V(x, y, z), m: { id, team, target: find(target), radar, x, y, z, v: V(a, b, c) } }]));
     w.missiles = [...(this.missiles || new Map()).values()].map(o => o.m);
     if (snap.drones) this.drones = snap.drones.map(([id, team, owner, x, y, z, a, b, c, yaw, pitch, left]) => { const old = w.drones.find(d => d.id === id); return Object.assign(old || { id, team }, { owner: find(owner), from: V(x, y, z), v: V(a, b, c), x, y, z, yaw, pitch, left }); });
     w.drones = (this.drones || []).filter(d => d.owner); for (const o of w.vehicles) o.drone = null; for (const d of w.drones) d.owner.drone = d;

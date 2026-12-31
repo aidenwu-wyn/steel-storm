@@ -75,7 +75,7 @@ function tone(from, to, length, volume, kind = "beeps") {
 // ---------- Screens and the vehicle menu ----------
 function drawHelp() {
   const k = Settings.key, HELP = [[["forward", "left", "back", "right"].map(k).join(" "), "Drive the tank, run, or steer the ship"], ["Mouse", "Aim, or steer the plane"], [k("fire"), "Fire, drop a bomb (bomber), or launch a torpedo (submarine)"], [`${k("cannon")} / ${k("mg")}`, "Cannon / machine gun (tank)"], [`${k("rifle")} / ${k("rocket")}`, "Rifle / rockets (soldier)"], [k("aim"), "Zoom in or out (tank, ship, bomber), or use the periscope (submarine)"], [`${k("aim")} (hold)`, "Aim, or use the scope (soldier)"], [`${k("sprint")} / ${k("jump")}`, "Sprint / jump (soldier)"], [k("jump"), "Jump out of the transport plane, then open your parachute (paratrooper)"], [k("special"), "Dive or come up (submarine), or drop depth charges (Destroyer)"], [k("reload"), "Reload (soldier)"], [k("use"), "Get on or off a gun (soldier)"], [`${k("grenade")} / ${k("smoke")}`, "Throw a grenade / a smoke grenade (soldier)"], [`${k("repair")} (hold)`, "Repair while stopped (tank)"],
-    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Drop flares to fool missiles (plane, helicopter)"], [k("missile"), `Fire missile after lock. Press ${k("radar")} to switch between standard and radar missiles (bombers use radar only)`], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
+    [`${k("forward")} / ${k("back")}`, "Plane speed up / down"], [k("roll"), "Roll to dodge missiles (plane)"], [k("boost"), "Hold to boost (plane)"], [`${k("roll")} / ${k("boost")}`, "Go up / go down (helicopter)"], [["forward", "left", "back", "right"].map(k).join(" "), "Fly forward, sideways, or back (helicopter)"], [k("flares"), "Fool standard missiles with flares. Roll or turn hard against radar missiles."], [k("missile"), `Fire missile after lock. Press ${k("radar")} to switch between standard and radar missiles (bombers use radar only)`], [k("drone"), "Fly a drone and ram it into something (soldier)"], ["Esc", "Free the mouse, change vehicle at base"], [`${k("stats")} (hold)`, "See everyone's stats"], [k("mute"), "Mute"]];
   $("help").innerHTML = $("help2").innerHTML = HELP.map(([key, t]) => `<div><b>${key}</b><span>${t}</span></div>`).join("");
 }
 drawHelp();
@@ -1303,8 +1303,22 @@ function planeHud(v) {
   if (heli) parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Bullets ${v.ammo}`, `Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, flares]);
   else parts(v, [`${(v.speed * 3.6).toFixed(0)} km/h   Height ${alt.toFixed(0)} m`, `Power ${Math.round(v.throttle * 100)}%`, bomber ? `Bombs ${v.bombs} of ${v.spec.bombs}` : `Bullets ${v.ammo}   Missiles ${v.missiles}${v.missiles && v.missileWait > 0 ? ` (ready in ${Math.ceil(v.missileWait)})` : ""}`, bomber ? (v.guarding ? ["Automatic guns: firing!", "#ffc861"] : "Automatic guns ready") : v.dodgeWait > 0 ? `Roll ready in ${Math.ceil(v.dodgeWait)}` : "Roll ready",
     v.boosting ? `Boosting: ${v.boostLeft.toFixed(1)}` : v.boostWait > 0 ? `Boost ready in ${Math.ceil(v.boostWait)}` : v.boostLeft < v.spec.boost.time ? `Boost refilling: ${v.boostLeft.toFixed(1)}` : "Boost ready", flares]);
-  const threat = Math.min(...world.missiles.filter(m => m.target === v).map(m => dist(m, v))); // no missiles gives Infinity
-  if (threat < Infinity) text(v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1] ? "Press E for flares!" : heli ? "Missile! Hide behind something!" : threat < v.spec.dodge.shake[1] ? (bomber || v.dodgeWait > 0 ? "Turn hard!" : "Press Space to roll!") : `Missile incoming: ${Math.round(threat)} m`, W / 2, H * 0.25, 28, "#ff7657", "center");
+  let incoming = null, threat = Infinity;
+  for (const m of world.missiles) {
+    if (m.target !== v) continue;
+    const range = dist(m, v);
+    if (range < threat) { incoming = m; threat = range; }
+  }
+  if (incoming) {
+    const canFlare = !incoming.radar && v.flareWait <= 0 && threat > v.spec.flares.reach[0] && threat < v.spec.flares.reach[1];
+    let warning = incoming.radar ? "Radar missile!" : "Missile!";
+    if (canFlare) warning += ` Press ${k("flares")} for flares!`;
+    else if (threat >= v.spec.dodge.shake[1]) warning += ` ${Math.round(threat)} m`;
+    else if (heli) warning += " Turn hard or take cover!";
+    else if (bomber || v.dodgeWait > 0 || threat <= v.spec.dodge.shake[0]) warning += " Turn hard!";
+    else warning += ` Roll (${k("roll")}) or turn hard!`;
+    text(warning, W / 2, H * .25, 28, "#ff7657", "center");
+  }
   if (v.fire) text(heli ? (v.fire.dive ? "Keep going down!" : "On fire! Hold Shift to go down fast") : v.fire.dive ? "Keep diving!" : "On fire! Dive to put it out", W / 2, H * 0.36, 26, "#ff9d2e", "center");
   if (v.outside) text("Leaving the battle: turning back", W / 2, H * 0.3, 26, "#ffb199", "center");
   else if (heli) {
