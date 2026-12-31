@@ -2,12 +2,12 @@
 // Turns a tank or plane GLB into a small script, because browsers can't load .glb files when the game is opened by double-clicking.
 // Run from the game folder: node tools/convert-model.js
 const fs = require("fs"), path = require("path"), T = require("../lib/three.min.js");
-const LIGHT = "assets/models/light/vehicles/", SKETCHFAB = (name, page, by) => `"${name}" https://sketchfab.com/3d-models/${page} by ${by}, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), changed: resized, recolored, and some parts removed`;
+const LIGHT = "assets/models/light/vehicles/", SKETCHFAB = (name, page, by, changes = "resized, recolored, and some parts removed") => `"${name}" https://sketchfab.com/3d-models/${page} by ${by}, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/), changed: ${changes}`;
 const MODELS = {
   // made: comes from tools/make-planes.py in parts that are already the right size. skin: a picture with the colors it came with, for "Original" in the paint shop
   sherman: { file: LIGHT + "tank-sherman-own.glb", skin: LIGHT + "tank-sherman-own.jpg", made: true, from: SKETCHFAB("M4 sherman tank (low poly)", "m4-sherman-tank-low-poly-b6077e73ab0049e9aa2e14696c5e6784", "idk63230") },
   t90: { file: LIGHT + "tank-t90.glb", skin: LIGHT + "tank-t90.jpg", made: true, from: SKETCHFAB("T90 (low poly)", "t90-low-poly-408ef69bd74042c08d4d1923ff57ad75", "lm9241221") },
-  abrams: { file: LIGHT + "tank-abrams.glb", skin: LIGHT + "tank-abrams.jpg", made: true, from: SKETCHFAB("General Dynamics M1A2 Abrams Main Battle Tank", "general-dynamics-m1a2-abrams-main-battle-tank-10a16c96ca8b4ebc855915f5d5202046", "Muhamad Mirza Arrafi") },
+  abrams: { file: LIGHT + "tank-abrams.glb", skin: LIGHT + "tank-abrams.jpg", made: true, from: SKETCHFAB("Low Poly Abrams Free Model", "low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd", "Lasha-Georgy Bajadze", "resized and rigged for animation") },
   battleship: { file: LIGHT + "ship-dunkerque.glb", skin: LIGHT + "ship-dunkerque.jpg", made: true, unit: 500, from: SKETCHFAB("Dunkerque Fast Battleship", "dunkerque-fast-battleship-aa5630f12ffc493bbb6fe29024b30e06", "adrielcz") },
   leopard2: { file: LIGHT + "tank-leopard2a4.glb", skin: LIGHT + "tank-leopard2a4.jpg", made: true, unit: 5000, from: '"Leopard 2A4" https://sketchfab.com/3d-models/leopard-2a4-480ecd56a6cd4bf5a57f7c50dfec7b6b by 42manako, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/), changed: resized, repainted, rigged for movement and stripped of interior parts' },
   // forward: which way the model points. split: sorts loose pieces into hull, turret, and gun (or null to leave one out), from the lowest and highest corner of each.

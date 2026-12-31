@@ -789,7 +789,9 @@ function rollTracks(m, v, dt) {
   // Never more than 0.4 links in one picture, or fast tracks would seem to run backward, like wheels in old movies.
   const most = t.step * 0.4, move = [v.speed * dt + turn, v.speed * dt - turn].map(d => most * Math.tanh(d / most));
   if (Math.abs(move[0]) + Math.abs(move[1]) < 1e-4) return;
-  t.rolled[0] += move[0]; t.rolled[1] += move[1]; placeTracks(t);
+  t.rolled[0] += move[0]; t.rolled[1] += move[1];
+  if (t.running) for (const animate of t.running) animate(t.rolled);
+  else placeTracks(t);
 }
 // Ready-made models have their own links and wheels. This takes them out of the hull, so they can move. Without them, the tracks stay still.
 const modelTracks = {};
@@ -803,6 +805,60 @@ function pieces({ p }) {
     const f = found.get(k); f.list.push(i); for (let a = 0; a < 3; a++) { f.lo[a] = Math.min(f.lo[a], p[i * 3 + a]); f.hi[a] = Math.max(f.hi[a], p[i * 3 + a]); }
   }
   return [...found.values()].map(f => ({ ...f, mid: f.lo.map((l, a) => (l + f.hi[a]) / 2), size: f.lo.map((l, a) => f.hi[a] - l) }));
+}
+// Keep the supplied wheels and tread pieces in one draw call per mesh.
+// Rotate each wheel around its own axle. Each tread follows its neighbours around the belt.
+function movingParts(part, geometry) {
+  const { p, n, where } = part, { position, normal } = geometry.attributes;
+  const wheels = where === "rollers", groups = [];
+  if (wheels) groups.push(...pieces(part));
+  else {
+    // Each exported cleat has 20 triangles and each pad has 8. Adjacent pads can touch.
+    const stride = where === "cleats" ? 60 : 24;
+    for (let i = 0; i < p.length / 3; i += stride) {
+      const list = Array.from({ length: stride }, (_, j) => i + j);
+      const mid = [0, 1, 2].map(a => list.reduce((sum, j) => sum + p[j * 3 + a], 0) / stride);
+      groups.push({ list, mid });
+    }
+  }
+  const paths = [-1, 1].map(side => {
+    const row = groups.filter(f => Math.sign(f.mid[0]) === side);
+    if (!wheels) {
+      const angle = f => Math.atan2(f.mid[1] - .56, f.mid[2]);
+      row.sort((a, b) => angle(a) - angle(b));
+      row.forEach((f, i) => {
+        const a = row[(i + row.length - 1) % row.length].mid, b = row[(i + 1) % row.length].mid;
+        f.tangent = Math.atan2(b[1] - a[1], b[2] - a[2]);
+      });
+    }
+    return row;
+  });
+  return rolled => {
+    paths.forEach((row, side) => {
+      const phase = rolled[side] / .2, step = Math.floor(phase), fraction = phase - step;
+      row.forEach((f, i) => {
+        const [, y, z] = f.mid;
+        let dy = y, dz = z, angle;
+        if (wheels) angle = rolled[side] / (f.size[1] / 2);
+        else {
+          const j = ((i + step) % row.length + row.length) % row.length;
+          const a = row[j], b = row[(j + 1) % row.length];
+          dy = a.mid[1] + (b.mid[1] - a.mid[1]) * fraction;
+          dz = a.mid[2] + (b.mid[2] - a.mid[2]) * fraction;
+          angle = a.tangent + Math.atan2(Math.sin(b.tangent - a.tangent), Math.cos(b.tangent - a.tangent)) * fraction - f.tangent;
+        }
+        const c = Math.cos(angle), s = Math.sin(angle);
+        for (const v of f.list) {
+          const k = v * 3 + 1, h = p[k] - y, l = p[k + 1] - z;
+          position.array[k] = dy + h * c + l * s;
+          position.array[k + 1] = dz + l * c - h * s;
+          normal.array[k] = n[k] * c + n[k + 1] * s;
+          normal.array[k + 1] = n[k + 1] * c - n[k] * s;
+        }
+      });
+    });
+    position.needsUpdate = normal.needsUpdate = true;
+  };
 }
 function findTracks(parts) {
   const track = parts.find(q => q.where === "hull" && q.paint === "track"), rubber = parts.find(q => q.where === "hull" && q.paint === "rubber"); if (!track || !rubber) return false;
@@ -823,7 +879,7 @@ const READY = {
   // up: how high the turret sits, if not the usual 2.5. roll: moving tracks with the model's own wheel. x: how far the tracks are from the middle. wheels: [forward, up, radius], and ends: the same for the raised wheels at the front and back.
   sherman: { up: 2.4, hull: [1.76, 1.75, -0.9], antenna: [-0.6, 0.4, -0.7], roll: { x: 1.45, wheels: [[2.21, 0.37, 0.27], [1.28, 0.37, 0.27], [0.66, 0.37, 0.27], [-0.28, 0.37, 0.27], [-0.95, 0.37, 0.27], [-1.89, 0.37, 0.27]], ends: [[2.72, 0.82, 0.3], [-2.64, 0.77, 0.3]] } },
   t90: { up: 2.1, hull: [1.88, 1.2, -0.9], antenna: [-0.6, 0.35, -0.8], roll: { x: 1.42, wheels: [[2.37, 0.5, 0.44], [1.47, 0.5, 0.44], [0.57, 0.5, 0.44], [-0.33, 0.5, 0.44], [-1.23, 0.5, 0.44], [-2.13, 0.5, 0.44]], ends: [[3.1, 0.83, 0.31], [-2.85, 0.86, 0.33]] } },
-  abrams: { up: 2.05, hull: [1.84, 1.35, -0.9], antenna: [-0.85, 0.35, -1.5], roll: { x: 1.45, wheels: [[2.18, .38, .31], [1.31, .38, .31], [.6, .38, .31], [-.09, .38, .31], [-.77, .38, .31], [-1.46, .38, .31], [-2.13, .38, .31]], ends: [[3.04, .79, .31], [-2.99, .87, .34]] } },
+  abrams: { up: 2.05, hull: [1.84, 1.35, -0.9] },
   leclerc: { up: 2.1, hull: [1.87, 1.3, -0.9], tracks: [[-2.05, -1.23, -0.41, 0.41, 1.23, 2.05], 0.37, 0.48] },
   type10: { up: 1.9, hull: [1.82, 0.98, -0.9], antenna: [-0.6, 0.3, -1.2], roll: { x: 1.48, wheels: [[1.95, 0.33, 0.28], [0.96, 0.33, 0.28], [0.09, 0.33, 0.28], [-0.68, 0.33, 0.28], [-1.51, 0.33, 0.28]], ends: [[2.71, 0.4, 0.24], [-2.24, 0.48, 0.32]] } },
   panzer: { up: 2.4, hull: [1.48, 1.7, 0.2], antenna: [-0.75, 0.2, -0.6], roll: { x: 1.54, wheels: [[2.03, 0.35, 0.27], [1.47, 0.35, 0.27], [0.91, 0.35, 0.27], [0.34, 0.35, 0.27], [-0.22, 0.35, 0.27], [-0.78, 0.35, 0.27], [-1.35, 0.35, 0.27], [-1.91, 0.35, 0.27]], ends: [[2.63, 0.84, 0.37], [-2.65, 0.77, 0.33]] } },
@@ -898,16 +954,21 @@ function ready(id, g, turret, gun, body, mark, more) { // more: groups for other
   const parts = unpacked[id] ||= Object.keys(data).filter(k => k !== "unit" && k !== "skin").flatMap(where => Object.entries(data[where]).map(([paint, [p, n, u]]) => ({ where, paint, u: u && unpack(u, Uint16Array, 65535), p: unpack(p, Int16Array, data.unit), n: unpack(n, Int8Array, 127) })));
   const own = R && R.roll ? null : modelTracks[id] ??= findTracks(parts); if (own) loops(g, own.rounds, own.x, own.about, () => shape(own.link), shape(own.wheel), own.turning, M.rubber);
   const original = body.userData.original, places = more || { hull: g, turret, gun };
+  if (data.rollers) Object.assign(places, { rollers: g, cleats: g, pads: g });
   if (R && R.roll) {
     const { x, wheels, ends } = R.roll, w = parts.find(p => p.where === "wheel"), all = [...wheels, ...ends], one = shape(w); if (w.u && original) one.setAttribute("uv", new T.BufferAttribute(w.u.slice(), 2)); else one.setAttribute("uv", new T.BufferAttribute(new Float32Array(w.p.length / 3 * 2), 2));
     loops(g, all.map(([z, y, r]) => [z, y, r + 0.05]), x, LINK, linkShape, one, [-1, 1].flatMap(s => all.map(([z, y, r]) => ({ s, x: s * x, y, z, r }))), original ? body : w.paint === "track" || R.roll.tires ? M.rubber : M.road);
     if (R.roll.tires) g.userData.tracks.links.count = 0;
   }
-  let last; for (const { where, paint, p, n, u } of parts) {
+  const running = [];
+  let last; for (const part of parts) {
+    const { where, paint, p, n, u } = part;
     if (!places[where] || (paint === "decal" && !original)) continue; // small pictures that only belong to the original look
     const a = new T.BufferGeometry(); a.setAttribute("position", new T.BufferAttribute(p.slice(), 3)); a.setAttribute("normal", new T.BufferAttribute(n.slice(), 3)); a.setAttribute("uv", new T.BufferAttribute(original && u ? u.slice() : new Float32Array(p.length / 3 * 2), 2));
     last = new T.Mesh(a, paint === "body" || (original && paint !== "mark") ? body : paint === "mark" ? mark : M[paint]); last.castShadow = last.receiveShadow = true; places[where].add(last);
+    if (where === "rollers" || where === "cleats" || where === "pads") running.push(movingParts(part, a));
   }
+  if (running.length) g.userData.tracks = { step: .2, rolled: [0, 0], running };
   return last;
 }
 const TANKS = {

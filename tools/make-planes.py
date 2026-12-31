@@ -572,23 +572,23 @@ def t90():
 
 def abrams():
     fresh()
-    bpy.ops.import_scene.gltf(filepath=HEAVY + "general_dynamics_m1a2_abrams_main_battle_tank.glb")
-    mats = sorted(m.name for m in bpy.data.materials if m.name.startswith("Material__"))
-    spots, W, H = together([mats[0], *mats[2:]], "tank-abrams.jpg", 512)
+    bpy.ops.import_scene.gltf(filepath=HEAVY + "low_poly_abrams_free_model.glb")
+    spots, W, H = together(["Abrams", "Bredley_Caterpillar"], "tank-abrams.jpg", 1024)
 
-    def sort(name, paint, lo, hi):
-        if paint == "Material__26": return None # moving tracks
-        if paint != "Material__25": return ("turret", "steel") # roof gun
-        c, d = (lo + hi) / 2, hi - lo
-        if abs(c.x) > 70 and hi.y < 95 and d.y > 40:
-            return ("wheel", "body") if c.x > 0 and abs(c.z + 20) < 5 else None
-        if hi.z > 350: return ("gun", "body")
-        if hi.y < 125: return ("hull", "body")
-        return ("turret", "steel" if small(lo, hi, 12) else "body")
+    def sort(name, mat, lo, hi):
+        if "CaterpillarAnim" in name: return ("cleats" if hi.x - lo.x > .74 else "pads", "track")
+        if "Caterpillar" in name: return ("hull", "track")
+        if "Roller" in name: return ("rollers", "body")
+        if "Tower" in name: return ("gun" if hi.z > 4.3 else "turret", "body")
+        return ("hull", "body")
 
-    p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H)
-    shape_tank(p, .0146, .013, -13, 60, 2.05, 135.5, -10, 0, 5.3)
-    rolls("abrams", [(z, 29.5, 23.7) for z in (155, 88, 33, -20, -72, -125, -177)] + [(221, 61, 23.7), (-243, 67, 26)], .0146, .013, -13)
+    p = sorted_parts(lambda x, y, z: (y, z, x), sort, spots, W, H)
+    # Scale the complete running gear in hull coordinates, keeping every supplied face.
+    for name in ("rollers", "cleats", "pads"):
+        for v in p[name].verts:
+            x, y, z = v.co
+            v.co = (x * .92, y * .88, (z - 1.755) * .88)
+    shape_tank({k: p[k] for k in ("hull", "turret", "gun")}, .92, .88, 1.755, .91, 2.05, 1.935, 1.6, 0, 5.3)
     save_parts(p, "tank-abrams")
 
 def sherman():

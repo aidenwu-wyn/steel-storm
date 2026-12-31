@@ -12,9 +12,9 @@ globalThis.CREDITS = {
   },
   {
    "id": "abrams",
-   "title": "General Dynamics M1A2 Abrams Main Battle Tank",
-   "by": "Muhamad Mirza Arrafi",
-   "page": "https://sketchfab.com/3d-models/general-dynamics-m1a2-abrams-main-battle-tank-10a16c96ca8b4ebc855915f5d5202046",
+   "title": "Low Poly Abrams Free Model",
+   "by": "Lasha-Georgy Bajadze",
+   "page": "https://sketchfab.com/3d-models/low-poly-abrams-free-model-ee925340fd0249bfac6f766c7eb81abd",
    "license": "CC BY 4.0",
    "terms": "http://creativecommons.org/licenses/by/4.0/"
   },
