@@ -574,7 +574,7 @@ def abrams():
     fresh()
     bpy.ops.import_scene.gltf(filepath=HEAVY + "general_dynamics_m1a2_abrams_main_battle_tank.glb")
     mats = sorted(m.name for m in bpy.data.materials if m.name.startswith("Material__"))
-    spots, W, H = together([mats[0], *mats[2:]], "tank-abrams.jpg", 384)
+    spots, W, H = together([mats[0], *mats[2:]], "tank-abrams.jpg", 512)
 
     def sort(name, paint, lo, hi):
         if paint == "Material__26": return None # moving tracks
@@ -587,7 +587,6 @@ def abrams():
         return ("turret", "steel" if small(lo, hi, 12) else "body")
 
     p = sorted_parts(lambda x, y, z: (x, z, -y), sort, spots, W, H)
-    thin(p["turret"], lambda n: max(10, int(n * .45)) if n > 100 else min(n, 54))
     shape_tank(p, .0146, .013, -13, 60, 2.05, 135.5, -10, 0, 5.3)
     rolls("abrams", [(z, 29.5, 23.7) for z in (155, 88, 33, -20, -72, -125, -177)] + [(221, 61, 23.7), (-243, 67, 26)], .0146, .013, -13)
     save_parts(p, "tank-abrams")
