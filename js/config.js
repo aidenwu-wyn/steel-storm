@@ -126,6 +126,7 @@ globalThis.CONFIG = {
   nests: {
     pillbox: { name: "Pillbox", hits: 4, back: 90, turn: 3, low: -0.5, high: 0.7, speed: 500, pen: 6, delay: 0.09, damage: 4, hurt: 22, spread: 0.006, belt: 100, reload: 4, range: 120, auto: { delay: 0.16, hurt: 12, spread: 0.012, miss: 0.03 } },
     howitzer: { name: "155 mm Howitzer", hits: 3, back: 90, turn: 0.85, low: -0.15, high: 1.1, speed: 82, pen: 145, delay: 5, belt: 1, reload: 5, blast: 14, ship: 65 },
+    flak88: { name: "88 mm Flak", hits: 3, back: 90, turn: 1.8, low: 0, high: 1.54, speed: 510, pen: 12, damage: 75, hurt: 35, delay: 1.6, belt: 1, reload: 1.6, range: 700, radius: 18 },
     aagun: { name: "Anti-air gun", hits: 2, back: 90, turn: 2.6, low: -0.12, high: 1.45, speed: 560, pen: 8, delay: 0.1, damage: 14, hurt: 30, spread: 0.005, belt: 80, reload: 3.5, range: 380, miss: 0.055 },
   },
   // Planes catch fire when a hit leaves the engine under this many percent (below). burn: percent of the wings lost each second.
@@ -142,7 +143,7 @@ globalThis.CONFIG = {
   // A tank at least this many meters from the middle of its base can be abandoned.
   abandonDistance: 100,
   // How many tank cannon shells it takes to knock down each kind of building (block: city block, shell: burnt-out building, ruin: one piece of broken wall).
-  buildings: { house: 2, church: 3, block: 3, shell: 3, chimney: 2, ruin: 1, hedge: 1, bunker: 4, pillbox: 4, aagun: 2, howitzer: 3, castle: 3, hall: 3, bags: 1, crane: 2, warehouse: 3, fort: 3, seawall: 2, crate: 1 },
+  buildings: { house: 2, church: 3, block: 3, shell: 3, chimney: 2, ruin: 1, hedge: 1, bunker: 4, pillbox: 4, aagun: 2, flak88: 3, howitzer: 3, castle: 3, hall: 3, bags: 1, crane: 2, warehouse: 3, fort: 3, seawall: 2, crate: 1 },
   // Paint shop choices. Add your own colors here!
   paint: {
     patterns: { plain: "Plain", camo: "Camo", stripes: "Stripes", digital: "Digital" },

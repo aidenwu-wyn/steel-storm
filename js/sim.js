@@ -377,12 +377,12 @@ function openSea(list) {
   return P;
 }
 // Finds clear, flat spots around each point for two pillboxes and two anti-air guns, the same on both sides.
-function addNests(P) {
+function addNests(P, mounts) {
   const ok = (x, z, w, gap) => {
     const land = [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => rawHeight(P, x + a * (w + 1), z + b * (w + 1)));
     return Math.max(...land) - Math.min(...land) < 1.3 && land[0] > (P.sea ?? -99) + 0.8 && P.clear(x, z, w + gap) && P.rocks.every(r => Math.hypot(r.x - x, r.z - z) > r.r + w + gap) && P.open(x, z, 4) && (!P.trenchAt || P.trenchAt(x, z) > 5.5 + w) && P.ground(x, z) !== "road";
   };
-  for (const p of P.points) for (const [k, w, h, first] of [["pillbox", 2.4, 4.2, 0.25], ["aagun", 1.4, 2.4, 1], ["howitzer", 2, 2.6, 1.32]]) {
+  for (const p of P.points) for (const [k, w, h, first] of mounts) {
     let best = null;
     for (let r = p.r + 6; r < p.r + 34 && !best; r += 3) for (const turn of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6]) for (const side of [1, -1]) {
       const a = (first + turn) * side, x = p.x + Math.sin(a) * r, z = Math.cos(a) * r;
@@ -393,7 +393,8 @@ function addNests(P) {
     P.trees = P.trees.filter(t => Math.hypot(t.x - best[0], Math.abs(t.z) - best[1]) > w + 4);
   }
 }
-function makePlan(id) { seed = 7; const P = PLANS[id](); if (NESTED.includes(id)) addNests(P);
+function makePlan(id) { seed = 7; const P = PLANS[id](); if (NESTED.includes(id)) addNests(P, [["pillbox", 2.4, 4.2, 0.25], ["aagun", 1.4, 2.4, 1], ["howitzer", 2, 2.6, 1.32]]);
+  if (NESTED.includes(id) || P.camps[0].length) addNests(P, [["flak88", 1.8, 2.5, 0.67]]);
   if (CFG.maps[id].assault) P.points.forEach((p, i) => p.name = "CBA"[i]); // A is the closest one to the attackers
   return Object.assign(P, { id }); }
 const NESTED = ["normandy", "iwojima", "okinawa"]; // maps with pillboxes and anti-air guns
@@ -1518,6 +1519,7 @@ const nestDir = n => V(Math.sin(n.yaw) * Math.cos(n.pitch), Math.sin(n.pitch), M
 const nestPivot = n => V(n.x, n.y + (n.type === "pillbox" ? 1.85 : 2), n.z);
 // Where the bullets come out: just outside the walls of a pillbox
 function nestMuzzle(n, dir) {
+  if (n.type === "flak88") return add(nestPivot(n), dir, 4);
   if (n.type === "howitzer") return add(nestPivot(n), dir, 4.4);
   if (n.type === "aagun") return add(nestPivot(n), dir, 2.3);
   const side = Math.max(Math.abs(dir.x), Math.abs(dir.z)) || 1; return add(nestPivot(n), dir, n.h.w / side + 0.5);
@@ -1530,7 +1532,7 @@ function useNest(w, v, n) {
   if (n.point.owner !== v.team) { say(w, p, `Capture point ${n.point.name} to use this ${n.spec.name.toLowerCase()}`, false); return false; }
   if (n.user) { if (!n.user.player.bot || p.bot) return false; leaveNest(w, n.user); } // bots make room for you
   n.user = v; v.nest = n; n.target = null; v.vx = v.vz = v.vy = v.speed = 0; v.air = false; v.running = false;
-  say(w, p, n.type === "howitzer" ? "Aim at the ground and fire! Press E to leave" : n.type === "aagun" ? "Shoot down planes! Press E to get off" : "Hold the line! Press E to get out", true);
+  say(w, p, n.type === "howitzer" ? "Aim at the ground and fire! Press E to leave" : n.type === "flak88" ? "Lead planes with the orange ring. Press E to leave" : n.type === "aagun" ? "Shoot down planes! Press E to get off" : "Hold the line! Press E to get out", true);
   return true;
 }
 function leaveNest(w, v) {
@@ -1576,6 +1578,10 @@ function stepNests(w, dt) {
     if (u) {
       const i = u.player.input, to = i.aim ? sub(i.aim, pivot) : null, d = to ? len(to) : 0;
       want = d > 6 ? norm(add(norm(to), V(0, G * d / (2 * sp.speed ** 2), 0))) : i.aimDir; fire = i.fire;
+      if (n.type === "flak88") {
+        want = i.aimDir;
+        fire = fire && want && dot(nestDir(n), want) > 0.999;
+      }
       if (n.type === "howitzer") {
         const solution = i.aim && howitzerAim(n, i.aim);
         want = solution?.dir || i.aimDir;
@@ -1603,6 +1609,14 @@ function stepNests(w, dt) {
     if (!fire || n.cool > 0 || n.reload > 0 || (gun.auto && Math.abs(off) > 0.1)) continue;
     const m = gun.spread, dir = nestDir(n), from = nestMuzzle(n, dir), side = V(dir.z, 0, -dir.x);
     n.cool = gun.delay; n.flip = -(n.flip || 1); if (--n.belt <= 0) n.reload = sp.reload;
+    if (n.type === "flak88") {
+      fireBullet(w, u.player, team, from, dir, sp.speed, sp);
+      const shell = w.shells[w.shells.length - 1];
+      shell.fuse = sp.radius;
+      shell.life = sp.range / sp.speed;
+      w.events.push({ type: "cannon", ...from, id: u.id });
+      continue;
+    }
     if (n.type === "howitzer") {
       w.shells.push({ id: w.nextId++, kind: "shell", ...from, v: V(dir.x * sp.speed, dir.y * sp.speed, dir.z * sp.speed),
         by: u.player, team, pen: sp.pen, penLoss: 0.01, ship: sp.ship, blast: sp.blast, travel: 0, life: 20 });
@@ -2105,6 +2119,31 @@ function fireBullet(w, by, team, from, dir, speed, gun) {
   w.shells.push({ id: w.nextId++, kind: "bullet", ...from, v: V(dir.x * speed, dir.y * speed, dir.z * speed), by, team,
     pen: gun.pen, penLoss: 0.01, damage: gun.damage, hurt: gun.hurt ?? gun.damage, head: gun.head || 0, trackDamage: gun.trackDamage || 0, punch: gun.punch || 0, crew: gun.crew || 0, steep: gun.steep, auto: !!gun.auto, travel: 0, life: 1.7 });
 }
+// Check the entire flight segment so a shell cannot skip past a plane between frames.
+function airburst(w, s, delta, limit) {
+  const airborne = v => v.kind === "plane" && !v.dead && v.team !== s.team && !resting(v);
+  let burst = null;
+  for (const v of w.vehicles) {
+    if (!airborne(v)) continue;
+    const t = clamp(dot(sub(v, s), delta) / (dot(delta, delta) || 1), 0, limit);
+    const near = add(s, delta, t);
+    if (dist(near, v) <= s.fuse && s.travel + len(delta) * t >= 12) {
+      burst = near;
+      limit = t;
+    }
+  }
+  if (!burst) return false;
+  w.events.push({ type: "blast", ...burst, size: 4 });
+  for (const v of w.vehicles) {
+    if (!airborne(v)) continue;
+    const d = dist(v, burst);
+    if (d > s.fuse || !canSee(burst, v)) continue;
+    hurtPart(w, v, "wings", s.damage * (1 - 0.75 * d / s.fuse) * (v.spec.tough || 1), s.by);
+    w.events.push({ type: "spark", x: v.x, y: v.y, z: v.z, by: s.by.id, hit: true });
+    if (v.broken.wings) destroy(w, v, s.by, "was shot down by flak");
+  }
+  return true;
+}
 function stepShells(w, dt) {
   for (const s of w.shells) {
     if (s.kind === "grenade" || s.kind === "smoke") { stepGrenade(w, s, dt); continue; }
@@ -2118,6 +2157,7 @@ function stepShells(w, dt) {
       const h = vehicleHit(v, s, d);
       if (h && h.t <= t) { t = h.t; target = v; hit = h; }
     }
+    if (s.fuse && airburst(w, s, d, t)) { s.life = 0; continue; }
     if (w.drones.length && hitDrone(w, s, d, t)) { s.life = 0; continue; }
     const at = add(s, d, t);
     s.travel += L * t; s.x = at.x; s.y = at.y; s.z = at.z;

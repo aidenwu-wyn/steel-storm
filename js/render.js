@@ -533,6 +533,12 @@ function shipModel(team, body) {
 function battleshipModel(team, body) {
   const g = new T.Group(), mark = M.teams[team], turrets = [], ship = CONFIG.vehicles.battleship;
   ready("battleship", g, null, null, body, mark, { hull: g });
+  for (const side of [-1, 1]) {
+    const x = side * 7.65;
+    for (let z = -15; z <= 7; z += 2) box(g, 0.065, 0.86, 0.065, x, 6.42, z, M.steel);
+    for (const y of [6.4, 6.84]) box(g, 0.06, 0.06, 22, x, y, -4, M.steel);
+    for (let z = -14; z <= 6; z += 2) tube(g, 0.19, 0.19, 0.16, side * 7.75, 5.25, z, M.track, "x");
+  }
   for (const s of [-1, 1]) box(g, 0.1, 1.8, 10, s * 7.75, 3.4, -8, mark); // team marks and flag
   tube(g, 0.1, 0.1, 6, 0, 9, -53, M.steel, "y"); box(g, 0.1, 2.2, 3.6, 0, 11, -51.2, mark);
   ship.turrets.forEach((at, n) => {
@@ -617,6 +623,7 @@ function makeModel(type, team, paint) {
   m.key = paintKey(paint);
   m.temporary = !!READY[type] && !MODELS[type];
   if (paint) m.own = body;
+  if (!m.temporary && wingTips[type] && !BOMBERS[type]) wingLights(m.g, type);
   if (!m.temporary) addFlags(m, type, body); // flag positions are cached from the detailed geometry
   if (paint && !body.userData.original) { fitPattern(m.g, body, { soldier: 1.6, ship: 14 }[kind] || 5); }
   join(m.g); m.kind = kind;
@@ -1077,10 +1084,34 @@ for (const [id, D] of Object.entries(MODERN)) TANKS[id] = (g, turret, gun, body,
   box(gun, 0.8, 0.5, 0.6, 0, 0, 1.5, body); tube(gun, 0.2, 0.2, 0.75, 0, 0, 1.4 + D.long * 0.55, body); tube(gun, 0.17, 0.17, 0.18, 0, 0, 1.4 + D.long, M.steel);
   return tube(gun, 0.115, 0.15, D.long, 0, 0, 1.4 + D.long / 2, M.steel);
 };
+// Rear fittings on the simpler hulls. Coordinates follow each model's deck and rear plate.
+const rearFittings = {
+  leclerc: [1.74, -2.98, 1.32, -3.44],
+  type90: [1.73, -3.07, 1.44, -3.63],
+  t34: [1.86, -2.8, 1.35, -3.24],
+};
+function engineDeck(g, type, body) {
+  const [top, z, y, rear] = rearFittings[type];
+  for (const side of [-1, 1]) {
+    const x = side * 0.65;
+    box(g, 1.12, 0.09, 0.79, x, top, z, M.track);
+    for (let i = -3; i <= 3; i++) {
+      box(g, 1.02, 0.045, 0.064, x, top + 0.06, z + i * 0.1, M.steel).rotation.x = -0.32;
+    }
+    for (const edge of [-1, 1]) box(g, 0.065, 0.12, 0.82, x + edge * 0.54, top, z, body);
+    box(g, 0.36, 0.19, 0.22, side * 1.45, y, rear + 0.05, M.track);
+    box(g, 0.25, 0.11, 0.04, side * 1.45, y, rear - 0.07, M.red);
+    tube(g, 0.09, 0.09, 0.26, x, y, rear + 0.08, M.steel);
+    const eye = new T.Mesh(new T.TorusGeometry(0.105, 0.034, 5, 12), M.steel);
+    eye.position.set(x, y - 0.09, rear - 0.065);
+    g.add(eye);
+  }
+}
 function tankModel(team, body, type) {
   const g = new T.Group(), turret = new T.Group(), gun = new T.Group();
   turret.position.y = 2.5; g.add(turret); turret.add(gun);
   const R = MODELS[type] && READY[type], mark = M.teams[team], barrel = R ? ready(type, g, turret, gun, body) : (TANKS[type] || TANKS.medium)(g, turret, gun, body, mark), antenna = R ? R.antenna : [-0.75, 0, -1.45];
+  if (R && rearFittings[type]) engineDeck(g, type, body);
   if (R && R.up) turret.position.y = R.up;
   if (R && R.tracks) tracks(g, ...R.tracks);
   if (R) for (const s of [-1, 1]) { box(g, 0.1, 0.32, 1.1, s * R.hull[0], R.hull[1], R.hull[2], mark); if (R.turret) box(turret, 0.1, 0.3, 0.55, s * R.turret[0], R.turret[1], R.turret[2], mark); }
@@ -1181,6 +1212,7 @@ function propeller(g, x, y, z, mark, size = 1) {
 // A bomber made from a ready-made model, in the same measurements as the jets, then made bigger
 function readyBomber(team, body, type) {
   const k = CONFIG.vehicles[type].scale, outer = new T.Group(), g = new T.Group(), mark = M.teams[team], R = READY[type], props = []; g.scale.setScalar(k); g.position.y = 1.6 * (k - 1); outer.add(g); ready(type, g, null, null, body, mark);
+  if (wingTips[type]) wingLights(g, type);
   for (const s of [-1, 1]) {
     for (const [x, y, z] of R.props) {
       tube(g, 0.27, 0.31, 0.1, s * x, y, z, M.steel); props.push(propeller(g, s * x, y, z + 0.09, mark));
@@ -1193,12 +1225,37 @@ function readyBomber(team, body, type) {
   return { g: outer, glow: [], gear, missiles: [], engines: (R.jets || []).flatMap(([x, y, z]) => [-1, 1].map(s => [s * x * k, y * k + 1.6 * (k - 1), z * k])), swivel: [], props };
 }
 // A jet made from a ready-made model
+// Wingtip position lights and static discharge wicks, fitted to the outer wing vertices.
+const wingTips = {
+  fa50: [3.88, -0.27, -2.94], f2: [4.43, -0.1, -2.29], harrier: [3.9, 0.08, -1.53],
+  f15j: [3.72, -0.11, -2.29], su57: [4.17, 0, -3.02], mig29: [3.93, -0.06, -2.66],
+  typhoon: [4.32, -0.4, -4.05], g4m: [6.55, 0.4, 1.43],
+};
+function wingLights(g, type) {
+  const [x, y, z] = wingTips[type];
+  M.portLight ||= new T.MeshBasicMaterial({ color: 0xff392b });
+  M.starboardLight ||= new T.MeshBasicMaterial({ color: 0x48ffab });
+  for (const side of [-1, 1]) {
+    tube(g, 0.055, 0.045, 0.44, side * (x - 0.03), y, z, M.steel);
+    tube(g, 0.012, 0.018, 0.38, side * (x - 0.03), y, z - 0.38, M.track);
+    tube(g, 0.046, 0.046, 0.14, side * x, y + 0.02, z + 0.1, side > 0 ? M.portLight : M.starboardLight);
+  }
+}
 function readyPlane(team, body, type) {
   const g = new T.Group(), mark = M.teams[team], R = READY[type], glow = [], engines = [], missiles = []; ready(type, g, null, null, body, mark);
   for (const s of [-1, 1]) {
     if (R.mark) panel(g, R.mark.map(([x, z]) => [s * x, z]), 0.3, 0, R.markY, mark); for (const [x, y, z] of R.missiles) missiles.push(missile(g, s * x, y, z));
     for (const [x, y, z] of R.engines) {
       if (!x && s < 0) continue; // a single engine sits in the middle
+      if (wingTips[type]) {
+        // Separate metal petals around the hot core, leaving the throttle glow visible.
+        const radius = R.glow * 1.08;
+        for (let i = 0; i < 16; i++) {
+          const angle = i * Math.PI / 8;
+          const petal = box(g, radius * 0.36, 0.035, 0.28, s * x + radius * Math.sin(angle), y + radius * Math.cos(angle), z + 0.06, i % 2 ? M.steel : M.track);
+          petal.rotation.z = -angle;
+        }
+      }
       const fire = new T.Mesh(new T.CircleGeometry(R.glow, 14), new T.MeshBasicMaterial({ color: 0xff8a34 })); fire.rotation.y = Math.PI; fire.position.set(s * x, y, z); g.add(fire); glow.push(fire); engines.push([s * x, y, z]);
     }
   }
@@ -1467,6 +1524,20 @@ function nestModel(n) {
     drum(2.75, 2.95, 3.05, -0.02, M.concrete); drum(2.3, 2.3, 0.7, 1.8, M.track); drum(3.05, 3.05, 0.55, 2.4, M.concrete); drum(2.2, 2.9, 0.25, 2.8, M.concrete); drum(2.81, 2.83, 0.2, 1.3, mark); // walls, the dark slit, the roof, and the team color
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; box(g, 0.3, 0.75, 0.3, Math.sin(a) * 2.6, 1.8, Math.cos(a) * 2.6, M.concrete); }
     gun.position.y = 1.85; tube(gun, 0.07, 0.09, 1.5, 0, 0, 2.7, M.steel); tube(gun, 0.12, 0.12, 0.7, 0, 0, 2.4, M.track);
+  } else if (n.type === "flak88") {
+    drum(1.4, 1.6, 0.4, 0.2, M.concrete);
+    drum(0.55, 0.95, 0.95, 0.85, M.steel);
+    for (const side of [-1, 1]) {
+      box(g, 0.38, 0.32, 4.5, 0, 0.28, 0, M.track).rotation.y = side * Math.PI / 4;
+      box(turn, 0.28, 1.14, 0.74, side * 0.52, 1.62, 0, M.steel);
+      box(turn, 0.94, 1.42, 0.12, side * 0.92, 1.83, 0.62, mark);
+      tube(turn, 0.31, 0.31, 0.14, side * 0.74, 1.76, 0, M.track, "x");
+    }
+    gun.position.y = 2;
+    box(gun, 0.62, 0.55, 1.4, 0, 0, -0.22, M.track);
+    tube(gun, 0.09, 0.19, 3.6, 0, 0, 2, M.steel);
+    tube(gun, 0.14, 0.14, 0.22, 0, 0, 3.83, M.track);
+    tube(gun, 0.1, 0.14, 1.9, 0, 0.25, 0.78, M.steel);
   } else if (n.type === "howitzer") {
     drum(2.2, 2.4, 0.35, 0.1, M.concrete);
     drum(0.8, 1.1, 1.1, 0.8, M.steel);

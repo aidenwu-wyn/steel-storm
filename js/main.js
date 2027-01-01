@@ -848,7 +848,13 @@ function inSight(o, v) {
 const firstPerson = v => !!v && (v.kind === "tank" ? Settings.now.firstTank : v.kind === "plane" ? Settings.now.firstPlane : v.kind === "soldier" && Settings.now.firstSoldier && !v.drone && !v.boat && !v.nest);
 // Enemy planes the tank machine gun can reach, and where to aim so the bullets meet them.
 const isTarget = (o, v) => o.kind === "plane" && !Sim.resting(o) && o.team !== v.team && spotted.has(o.id) && dist(o, v) < 700;
-const leadPoint = (o, v) => Sim.ahead(o, dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
+function leadPoint(o, v) {
+  if (v.nest?.type !== "flak88") return Sim.ahead(o, dist(o, v) / (v.nest ? v.nest.spec : v.spec.mg).speed);
+  const origin = Sim.nestPivot(v.nest), speed = v.nest.spec.speed;
+  let time = dist(o, origin) / speed;
+  for (let i = 0; i < 3; i++) time = (dist(Sim.ahead(o, time), origin) - 4) / speed;
+  return add(Sim.ahead(o, time), V(0, CONFIG.gravity * time * time / 2, 0));
+}
 // Where a moving enemy ship will be when shells fired now would land
 const shipLead = (o, v) => v.spec.sub ? add(Sim.intercept(add(v, v.Z, v.spec.long), o, v.spec.gun.speed), V(0, 3, 0)) : add(add(o, V(0, 3, 0)), o.Z, o.speed * flat(o, v) / (v.spec.gun.speed * 0.98));
 const OLD_SIGHTS = { germany: ["panzer", "tiger", "jagdpanther"], russia: ["t34", "is2", "su100", "asu85"], us: ["sherman", "hellcat", "m56", "achilles"] }; // the lines in the gunsight. Every other tank has a modern one
@@ -892,7 +898,7 @@ function moveCamera(dt) {
   } else if (v.kind === "soldier") { // over the right shoulder
     const right = V(-Math.cos(look.yaw), 0, Math.sin(look.yaw)), head = add(add(v, V(0, 1.75, 0)), right, 0.75);
     if (v.nest) { // on a gun: over the roof of a pillbox, or behind an anti-air gun
-      const at = Sim.nestPivot(v.nest); pos = v.nest.type === "pillbox" ? add(at, V(Math.sin(look.yaw) * 1.6, 1.5, Math.cos(look.yaw) * 1.6)) : add(add(at, V(0, v.nest.type === "howitzer" ? 2.4 : 1.1, 0)), dir, -2.9); fov = zoom ? 36 : 68; focus = v; lastPos = V(v.x, v.y, v.z);
+      const at = Sim.nestPivot(v.nest); pos = v.nest.type === "pillbox" ? add(at, V(Math.sin(look.yaw) * 1.6, 1.5, Math.cos(look.yaw) * 1.6)) : add(add(at, V(0, v.nest.type === "flak88" ? 1.65 : v.nest.type === "howitzer" ? 2.4 : 1.1, 0)), dir, -2.9); fov = zoom ? 36 : 68; focus = v; lastPos = V(v.x, v.y, v.z);
     } else {
     let back = zoom ? 2 : 4.2; const wall = Sim.raycast({ vehicles: [] }, head, V(-dir.x, -dir.y, -dir.z), back + 0.4, 0); if (!wall.sky) back = Math.max(0.6, wall.dist - 0.4);
     pos = add(head, dir, -back); fov = zoom ? (v.weapon === "rocket" ? 34 : v.spec.gun.zoom) : 68; if (v.boat) { pos = add(add(v.boat, V(0, 5, 0)), dir, -34); fov = 68; } else if (v.chute) { pos = add(add(v, V(0, 3, 0)), dir, zoom && v.chute === "open" ? -3 : -11); } else if (scoped()) pos = add(v, V(0, 1.65, 0)); if (first) { pos = add(v, V(0, 1.65, 0)); if (!zoom) fov = 72; } focus = v; lastPos = V(v.x, v.y, v.z);
@@ -1280,7 +1286,7 @@ function shipHud(v) {
   if (home) text("At your harbor: press Esc to change vehicle", x, H - 26, 20, "#f3f1e7", "center");
 }
 function nestHud(v) {
-  const n = v.nest, sp = n.spec, x = W / 2, y = H / 2, aa = n.type === "aagun", busy = n.reload > 0;
+  const n = v.nest, sp = n.spec, x = W / 2, y = H / 2, aa = n.type === "aagun" || n.type === "flak88", busy = n.reload > 0;
   cross(ctx, x, y, 7, 20, true);
   if (n.type === "howitzer") {
     const shot = aimAt && !aimAt.sky && Sim.howitzerAim(n, aimAt);
@@ -1296,7 +1302,7 @@ function nestHud(v) {
     if (!planes.length) text("No enemy planes in range", x, y + 62, 16, "#ffc861", "center");
   }
   if (busy) { ctx.strokeStyle = "#ffc861"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - n.reload / sp.reload)); ctx.stroke(); }
-  parts(v, [[`${sp.name}: ${sp.hits - n.h.hits} of ${sp.hits} hits left`, "#f3f1e7"], [busy ? "Reloading" : n.type === "howitzer" ? "HE shell" : `Bullets ${n.belt} / ${sp.belt}`, busy ? "#ffc861" : "#b9f07c"]]);
+  parts(v, [[`${sp.name}: ${sp.hits - n.h.hits} of ${sp.hits} hits left`, "#f3f1e7"], [busy ? "Reloading" : n.type === "flak88" ? "Proximity fuse" : n.type === "howitzer" ? "HE shell" : `Bullets ${n.belt} / ${sp.belt}`, busy ? "#ffc861" : "#b9f07c"]]);
   text("Press E to get off", x, H - 26, 20, "#f3f1e7", "center");
 }
 // What the drone's camera shows: how much battery is left, how far away it is, and how to fly it
@@ -1455,7 +1461,7 @@ function minimap(v) {
   ctx.fillStyle = "#4b4842"; for (const h of world.rubble) ctx.fillRect(X(h) - h.w * k - 0.5, Y(h) - h.d * k - 0.5, h.w * 2 * k + 1, h.d * 2 * k + 1); // destroyed buildings
   Sim.map.BASES.forEach((b, t) => { ctx.fillStyle = COL[t]; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(X(b), Y(b), b.r * k, 0, 7); ctx.fill(); const f = Sim.map.FIELDS[t]; ctx.fillRect(X(f) - f.w * k, Y(f) - f.l * k, f.w * 2 * k, f.l * 2 * k); ctx.globalAlpha = 1; });
   for (const q of world.points) { const c = q.owner < 0 ? "#f3f1e7" : COL[q.owner]; if (q === Sim.frontPoint(world)) ring(X(q), Y(q), q.r * k + 5, "#fff"); ring(X(q), Y(q), q.r * k + 2, c); text(q.name, X(q), Y(q) + 5, 13, c, "center"); }
-  for (const n of world.nests) if (!n.dead) { const q = n.point, far = { x: q.x + (n.x - q.x) * 1.9, z: q.z + (n.z - q.z) * 1.9 }, c = X(far), d = Y(far); ctx.fillStyle = n.point.owner < 0 ? "#f3f1e7" : COL[n.point.owner]; ctx.beginPath(); if (n.type === "pillbox") ctx.rect(c - 2.5, d - 2.5, 5, 5); else if (n.type === "howitzer") ctx.arc(c, d, 4, 0, Math.PI * 2); else { ctx.moveTo(c, d - 4); ctx.lineTo(c + 3.5, d + 2.5); ctx.lineTo(c - 3.5, d + 2.5); } ctx.fill(); } // squares are pillboxes, triangles are anti-air guns, circles are howitzers. Drawn a bit farther out, so the point's circle doesn't cover them
+  for (const n of world.nests) if (!n.dead) { const q = n.point, far = { x: q.x + (n.x - q.x) * 1.9, z: q.z + (n.z - q.z) * 1.9 }, c = X(far), d = Y(far); ctx.fillStyle = n.point.owner < 0 ? "#f3f1e7" : COL[n.point.owner]; ctx.beginPath(); if (n.type === "pillbox") ctx.rect(c - 2.5, d - 2.5, 5, 5); else if (n.type === "flak88") { ctx.rect(c - 1, d - 5, 2, 10); ctx.rect(c - 5, d - 1, 10, 2); } else if (n.type === "howitzer") ctx.arc(c, d, 4, 0, Math.PI * 2); else { ctx.moveTo(c, d - 4); ctx.lineTo(c + 3.5, d + 2.5); ctx.lineTo(c - 3.5, d + 2.5); } ctx.fill(); } // squares are pillboxes, triangles are anti-air guns, circles are howitzers. Drawn a bit farther out, so the point's circle doesn't cover them
   for (const o of v && v.boat ? [...world.vehicles, v] : world.vehicles) {
     if (!inSight(o, v)) continue;
     if (!spotted.has(o.id) && o !== v && !(world.stand[o.team] && world.left[o.team] <= 5 && world.players.includes(o.player))) continue; // the last few of a last stand can't hide
