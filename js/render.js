@@ -1659,5 +1659,5 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Looks.LEVELS[level].ratio)); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-globalThis.View = { tankEye, set under(on) { under = on; }, set ownDrone(id) { ownDrone = id; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
+globalThis.View = { openTank: v => OPEN.includes(v.type), tankEye, set under(on) { under = on; }, set ownDrone(id) { ownDrone = id; }, LOOKS, requestModel, preloadModels, findFlag, setLevel, get level() { return level; }, init, preview, picture, draw, look, project, event, resize, newWorld, drawCalls: () => renderer.info.render.calls, fov: () => camera.fov, TEAM: TEXT, setBlue };
 })();

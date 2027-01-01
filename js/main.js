@@ -1005,7 +1005,10 @@ function drawHud(dt) {
   ctx.clearRect(0, 0, W, H);
   if (!me || mode === "title" || mode === "menu" || mode === "paint" || mode === "upgrade") return; // these pages cover the battle
   const v = me.vehicle, ship = !!v && v.kind === "ship", eye = v && v.drone ? v.drone : v ? add(v, V(0, ship ? 15 : 3, 0)) : cam;
-  if (v && v.kind === "tank" && zoom && firstPerson(v)) gunSight(v); // under everything else
+  if (v && v.kind === "tank" && firstPerson(v)) {
+    if (zoom) gunSight(v);
+    else if (!View.openTank(v)) tankInterior(v);
+  } // under everything else
   // Tickets and points
   const A = world.assault, now = Sim.frontPoint(world); // on attack maps, the defenders have a clock instead of tickets
   const left = Math.ceil(Math.max(0, A ? A.left : CONFIG.battle.maxTime - world.time)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1113,6 +1116,88 @@ function gunSight(v) {
   else { line([-r * 0.55, 0, -34, 0], [34, 0, r * 0.55, 0], [0, 34, 0, r * 0.45], [0, -34, 0, -r * 0.3]); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) line([a * 34, b * 20, a * 34, b * 34], [a * 34, b * 34, a * 20, b * 34]); }
   if (!old) { const at = x + r * 0.8, top = y + r * 0.8, c = "#7dff9a"; text(aimAt && !aimAt.sky ? `RANGE ${String(Math.round(aimAt.range)).padStart(4, "0")}` : "RANGE ----", x - r * 0.8, top, 19, c); text(v.weapon === "mg" ? "MG" : v.cool > 0 ? "LOADING" : "READY", at, top, 19, v.cool > 0 && v.weapon !== "mg" ? "#ffc861" : c, "right"); // the turret seen from above, on your hull
     const a = v.turret, cx = x, cy = top - 8; ctx.strokeStyle = c; ctx.strokeRect(cx - 9, cy - 14, 18, 28); ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.moveTo(cx, cy); ctx.lineTo(cx - Math.sin(a) * 24, cy - Math.cos(a) * 24); ctx.stroke(); }
+  ctx.restore();
+}
+// Cache the steel surround. Only the traverse dial and breech lamp move.
+let armor;
+function tankInterior(v) {
+  const unit = Math.min(W / 1100, H / 650);
+  const sill = H * 0.84;
+  if (!armor || armor.width !== W || armor.height !== H) {
+    armor = document.createElement("canvas");
+    armor.width = W;
+    armor.height = H;
+    const c = armor.getContext("2d");
+    const steel = c.createLinearGradient(0, 0, 0, H);
+    ["#111413", "#454940", "#252923", "#101211"].forEach((color, i) => steel.addColorStop(i / 3, color));
+    c.fillStyle = steel;
+    c.fillRect(0, 0, W, H);
+    const port = new Path2D();
+    const x = W * 0.065, y = H * 0.105, bevel = 58 * unit;
+    port.moveTo(x + bevel, y);
+    port.lineTo(W - x - bevel, y);
+    port.lineTo(W - x, y + bevel);
+    port.lineTo(W - x, sill - bevel);
+    port.lineTo(W - x - bevel, sill);
+    port.lineTo(x + bevel, sill);
+    port.lineTo(x, sill - bevel);
+    port.lineTo(x, y + bevel);
+    port.closePath();
+    c.lineJoin = "round";
+    for (const [width, color] of [[65,"#080908"],[61,"#686b5e"],[57,steel],[34,"#161815"],[27,"#070908"]]) {
+      c.strokeStyle = color;
+      c.lineWidth = width * unit;
+      c.stroke(port);
+    }
+    c.globalCompositeOperation = "destination-out";
+    c.fill(port);
+    c.globalCompositeOperation = "source-over";
+    c.save();
+    c.clip(port);
+    c.shadowColor = "#000";
+    c.shadowBlur = 35 * unit;
+    c.stroke(port);
+    c.restore();
+    // Fasteners along the top and bottom flanges
+    for (const row of [y - 21 * unit, sill + 21 * unit]) {
+      for (const fraction of [0.19, 0.34, 0.66, 0.81]) {
+        c.fillStyle = "#10120f";
+        c.strokeStyle = "#808174";
+        c.lineWidth = unit;
+        c.beginPath();
+        c.arc(W * fraction, row, 5 * unit, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
+    }
+  }
+  ctx.drawImage(armor, 0, 0);
+  ctx.save();
+  ctx.translate(W / 2, sill + 54 * unit);
+  ctx.scale(unit, unit);
+  ctx.fillStyle = "#101211";
+  ctx.strokeStyle = "#77796b";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 32, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#d1c9ab";
+  ctx.strokeRect(-7, -16, 14, 32);
+  ctx.rotate(v.turret);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -25);
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(W / 2 + 54 * unit, sill + 54 * unit);
+  ctx.scale(unit, unit);
+  ctx.shadowColor = ctx.fillStyle = v.broken.gun ? "#ff573a" : v.cool > 0 ? "#ffb441" : "#acf480";
+  ctx.shadowBlur = 9;
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, 2 * Math.PI);
+  ctx.fill();
   ctx.restore();
 }
 function tankHud(v) {
@@ -1434,7 +1519,7 @@ function tick(dt) {
   if (mode === "upgrade") drawUpgradeStage(upgrading, dt);
   if (mode === "paint") { View.preview($("preview"), painting, paints[painting], dt, { fit: true, zoom: closeUp.zoom, turn: closeUp.drag + (closeUp.still ? 0 : dt * 0.5), tilt: closeUp.tilt }); closeUp.drag = 0; }
   View.under = blind(me && me.vehicle);
-  View.draw(world || idle, frozen ? 0 : dt, zoom && me && me.vehicle && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground)) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0, firstPerson(me && me.vehicle) ? look : null);
+  View.draw(world || idle, frozen ? 0 : dt, me && me.vehicle && ((firstPerson(me.vehicle) && me.vehicle.kind === "tank" && !View.openTank(me.vehicle)) || zoom && (scoped() || me.vehicle.kind === "tank" || me.vehicle.kind === "ship" || (me.vehicle.spec.bombs && !me.vehicle.ground))) ? me.vehicle.id : 0, me && me.vehicle ? me.vehicle.id : 0, firstPerson(me && me.vehicle) ? look : null);
   drawHud(frozen ? 0 : dt);
 }
 const idle = Sim.createWorld();
