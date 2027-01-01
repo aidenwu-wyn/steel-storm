@@ -1467,6 +1467,21 @@ function nestModel(n) {
     drum(2.75, 2.95, 3.05, -0.02, M.concrete); drum(2.3, 2.3, 0.7, 1.8, M.track); drum(3.05, 3.05, 0.55, 2.4, M.concrete); drum(2.2, 2.9, 0.25, 2.8, M.concrete); drum(2.81, 2.83, 0.2, 1.3, mark); // walls, the dark slit, the roof, and the team color
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; box(g, 0.3, 0.75, 0.3, Math.sin(a) * 2.6, 1.8, Math.cos(a) * 2.6, M.concrete); }
     gun.position.y = 1.85; tube(gun, 0.07, 0.09, 1.5, 0, 0, 2.7, M.steel); tube(gun, 0.12, 0.12, 0.7, 0, 0, 2.4, M.track);
+  } else if (n.type === "howitzer") {
+    drum(2.2, 2.4, 0.35, 0.1, M.concrete);
+    drum(0.8, 1.1, 1.1, 0.8, M.steel);
+    box(turn, 1.6, 0.45, 1.8, 0, 1.4, 0, M.track);
+    for (const side of [-1, 1]) {
+      box(turn, 0.24, 1, 0.7, side * 0.61, 1.9, 0, M.steel);
+      box(turn, 1.05, 1.65, 0.14, side * 0.98, 1.95, 0.58, mark);
+      tube(turn, 0.74, 0.74, 0.42, side * 1.12, 1, 0, M.track, "x");
+      tube(turn, 0.35, 0.35, 0.48, side * 1.12, 1, 0, M.steel, "x");
+    }
+    gun.position.y = 2;
+    box(gun, 0.85, 0.75, 1.55, 0, 0, -0.26, M.track);
+    tube(gun, 0.18, 0.28, 3.8, 0, 0, 2.1, M.steel);
+    tube(gun, 0.29, 0.29, 0.48, 0, 0, 4, M.track);
+    tube(gun, 0.13, 0.13, 2, 0, 0.33, 1.2, M.track);
   } else {
     for (let i = 0; i < 12; i++) for (const y of [0.2, 0.55]) { const a = (i + (y > 0.3 ? 0.5 : 0)) * Math.PI / 6, b = box(g, 0.98, 0.36, 0.5, Math.sin(a) * 1.75, y, Math.cos(a) * 1.75, M.sandbag ||= mat(0x9a8a66)); b.rotation.y = a; } // sandbags
     tube(g, 0.35, 0.75, 1.3, 0, 0.6, 0, M.steel, "y"); box(turn, 0.75, 0.5, 0.9, 0, 1.45, 0, M.track); for (const s of [-1, 1]) box(turn, 0.1, 0.9, 0.5, s * 0.55, 1.8, 0, M.steel);

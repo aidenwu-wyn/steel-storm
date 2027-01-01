@@ -382,7 +382,7 @@ function addNests(P) {
     const land = [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => rawHeight(P, x + a * (w + 1), z + b * (w + 1)));
     return Math.max(...land) - Math.min(...land) < 1.3 && land[0] > (P.sea ?? -99) + 0.8 && P.clear(x, z, w + gap) && P.rocks.every(r => Math.hypot(r.x - x, r.z - z) > r.r + w + gap) && P.open(x, z, 4) && (!P.trenchAt || P.trenchAt(x, z) > 5.5 + w) && P.ground(x, z) !== "road";
   };
-  for (const p of P.points) for (const [k, w, h, first] of [["pillbox", 2.4, 4.2, 0.25], ["aagun", 1.4, 2.4, 1]]) {
+  for (const p of P.points) for (const [k, w, h, first] of [["pillbox", 2.4, 4.2, 0.25], ["aagun", 1.4, 2.4, 1], ["howitzer", 2, 2.6, 1.32]]) {
     let best = null;
     for (let r = p.r + 6; r < p.r + 34 && !best; r += 3) for (const turn of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6]) for (const side of [1, -1]) {
       const a = (first + turn) * side, x = p.x + Math.sin(a) * r, z = Math.cos(a) * r;
@@ -1518,6 +1518,7 @@ const nestDir = n => V(Math.sin(n.yaw) * Math.cos(n.pitch), Math.sin(n.pitch), M
 const nestPivot = n => V(n.x, n.y + (n.type === "pillbox" ? 1.85 : 2), n.z);
 // Where the bullets come out: just outside the walls of a pillbox
 function nestMuzzle(n, dir) {
+  if (n.type === "howitzer") return add(nestPivot(n), dir, 4.4);
   if (n.type === "aagun") return add(nestPivot(n), dir, 2.3);
   const side = Math.max(Math.abs(dir.x), Math.abs(dir.z)) || 1; return add(nestPivot(n), dir, n.h.w / side + 0.5);
 }
@@ -1529,7 +1530,7 @@ function useNest(w, v, n) {
   if (n.point.owner !== v.team) { say(w, p, `Capture point ${n.point.name} to use this ${n.spec.name.toLowerCase()}`, false); return false; }
   if (n.user) { if (!n.user.player.bot || p.bot) return false; leaveNest(w, n.user); } // bots make room for you
   n.user = v; v.nest = n; n.target = null; v.vx = v.vz = v.vy = v.speed = 0; v.air = false; v.running = false;
-  say(w, p, n.type === "aagun" ? "Shoot down planes! Press E to get off" : "Hold the line! Press E to get out", true);
+  say(w, p, n.type === "howitzer" ? "Aim at the ground and fire! Press E to leave" : n.type === "aagun" ? "Shoot down planes! Press E to get off" : "Hold the line! Press E to get out", true);
   return true;
 }
 function leaveNest(w, v) {
@@ -1543,11 +1544,23 @@ function leaveNest(w, v) {
 }
 // A soldier using a gun can only look, shoot, and get off.
 function stepGunner(w, v, dt) {
-  const n = v.nest, i = v.player.input, sp = v.spec, back = n.type === "aagun" ? 0.95 : 0;
+  const n = v.nest, i = v.player.input, sp = v.spec, back = n.type === "pillbox" ? 0 : 0.95;
   if (w.time - v.hurtTime > sp.healWait) { v.parts.health = Math.min(sp.health, v.parts.health + sp.heal * dt); if (v.parts.health >= sp.health) v.helpers = null; }
   if ((i.flares && !v.useKey) || n.point.owner !== v.team) { v.useKey = i.flares; if (n.point.owner !== v.team) say(w, v.player, `Your team lost point ${n.point.name}`, false); return leaveNest(w, v); }
   v.useKey = i.flares;
   v.x = n.x - Math.sin(n.yaw) * back; v.z = n.z - Math.cos(n.yaw) * back; v.y = n.y + (back ? 0.35 : 0); v.yaw = n.yaw; v.pitch = n.pitch; v.speed = 0; v.weapon = "rifle"; axes(v);
+}
+// Solve the lower ballistic arc, accounting for the barrel extending past the pivot.
+function howitzerAim(n, at) {
+  const to = sub(at, nestPivot(n)), range = Math.hypot(to.x, to.z), speed = n.spec.speed;
+  if (range < 10) return null;
+  let pitch = Math.atan2(to.y, range), time;
+  for (let pass = 0; pass < 6; pass++) {
+    time = (range / Math.cos(pitch) - 4.4) / speed;
+    pitch = Math.atan2(to.y + G * time * time / 2, range);
+  }
+  if (pitch < n.spec.low || pitch > n.spec.high || Math.abs(range * Math.tan(pitch) - to.y - G * ((range / Math.cos(pitch) - 4.4) / speed) ** 2 / 2) > 1) return null;
+  return { dir: V(to.x / range * Math.cos(pitch), Math.sin(pitch), to.z / range * Math.cos(pitch)), time };
 }
 function stepNests(w, dt) {
   for (const n of w.nests) {
@@ -1563,6 +1576,11 @@ function stepNests(w, dt) {
     if (u) {
       const i = u.player.input, to = i.aim ? sub(i.aim, pivot) : null, d = to ? len(to) : 0;
       want = d > 6 ? norm(add(norm(to), V(0, G * d / (2 * sp.speed ** 2), 0))) : i.aimDir; fire = i.fire;
+      if (n.type === "howitzer") {
+        const solution = i.aim && howitzerAim(n, i.aim);
+        want = solution?.dir || i.aimDir;
+        fire = fire && solution && dot(nestDir(n), want) > 0.99998;
+      }
       if (i.reload && n.belt < sp.belt && n.reload <= 0) n.reload = sp.reload;
     } else if (n.type === "pillbox" && team >= 0) { // nobody inside: the gun looks for soldiers by itself
       gun = { ...sp, ...sp.auto, auto: true };
@@ -1585,6 +1603,12 @@ function stepNests(w, dt) {
     if (!fire || n.cool > 0 || n.reload > 0 || (gun.auto && Math.abs(off) > 0.1)) continue;
     const m = gun.spread, dir = nestDir(n), from = nestMuzzle(n, dir), side = V(dir.z, 0, -dir.x);
     n.cool = gun.delay; n.flip = -(n.flip || 1); if (--n.belt <= 0) n.reload = sp.reload;
+    if (n.type === "howitzer") {
+      w.shells.push({ id: w.nextId++, kind: "shell", ...from, v: V(dir.x * sp.speed, dir.y * sp.speed, dir.z * sp.speed),
+        by: u.player, team, pen: sp.pen, penLoss: 0.01, ship: sp.ship, blast: sp.blast, travel: 0, life: 20 });
+      w.events.push({ type: "cannon", ...from, id: u.id });
+      continue;
+    }
     fireBullet(w, u ? u.player : null, team, n.type === "aagun" ? add(from, side, 0.3 * n.flip) : from, norm(add(dir, V(rand(-m, m), rand(-m, m), rand(-m, m)))), sp.speed, gun);
     if (!u) w.shells[w.shells.length - 1].how = "was stopped by a pillbox";
     w.events.push({ type: "mg", ...from, id: u ? u.id : 0, flash: true, heavy: true });
@@ -2511,7 +2535,7 @@ function step(w, dt) {
   else if (w.time >= CFG.battle.maxTime) w.over = { winner: diff ? most(held) : most(w.tickets), how: "time", held }; // same number of points: more tickets wins
 }
 
-return { ahead, pilotEye, setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
+return { ahead, pilotEye, setSmoke, canUse, isOpenSea, fleet, hidden, onSonar, intercept, canReturn, setDown, setBases, condition, destroy, upgraded, upgradeLevel, UPGRADES, pointsHeld, hasShips, frontPoint, howitzerAim, nestNear, nestPivot, nestDir, nestMuzzle, useNest, leaveNest, leaking, cockpitBox, riders, boatFor, canBoard, boatWait, bombSpot, radarSize, radarReach, onRadar, lockTime, resting, createWorld, addPlayer, addBots, deploy, deployWait, hasSea, lob, DECK, floor, canChange, canAbandon, abandon, step, height, canSee, raycast, gunDir, tankGun, toWorld, armorCheck, vehicleHit, strike, axes,
   map, makePlan, vec: { V, add, sub, dot, cross, len, norm, dist, flat, clamp } };
 }
 globalThis.Sim = createSimulation();
