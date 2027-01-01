@@ -500,7 +500,8 @@ function join(group) {
   const groups = []; group.traverse(o => { if (!o.isMesh) groups.push(o); });
   for (const g of groups) {
     const same = new Map();
-    for (const m of g.children) if (m.isMesh && !m.isInstancedMesh && !m.children.length) same.set(m.material, [...(same.get(m.material) || []), m]);
+    // Moving tracks update their own vertex buffers. Merging would leave a static copy on screen.
+    for (const m of g.children) if (m.isMesh && !m.isInstancedMesh && !m.userData.movingTrack && !m.children.length) same.set(m.material, [...(same.get(m.material) || []), m]);
     for (const [material, list] of same) {
       if (list.length < 2) { for (const m of list) if (m.house !== undefined) housePieces[m.house].push({ mesh: m, at: 0, count: m.geometry.attributes.position.array.length }); continue; }
       const parts = list.map(m => { m.updateMatrix(); const a = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); return a.applyMatrix4(m.matrix); }), all = new T.BufferGeometry();
@@ -966,7 +967,10 @@ function ready(id, g, turret, gun, body, mark, more) { // more: groups for other
     if (!places[where] || (paint === "decal" && !original)) continue; // small pictures that only belong to the original look
     const a = new T.BufferGeometry(); a.setAttribute("position", new T.BufferAttribute(p.slice(), 3)); a.setAttribute("normal", new T.BufferAttribute(n.slice(), 3)); a.setAttribute("uv", new T.BufferAttribute(original && u ? u.slice() : new Float32Array(p.length / 3 * 2), 2));
     last = new T.Mesh(a, paint === "body" || (original && paint !== "mark") ? body : paint === "mark" ? mark : M[paint]); last.castShadow = last.receiveShadow = true; places[where].add(last);
-    if (where === "rollers" || where === "cleats" || where === "pads") running.push(movingParts(part, a));
+    if (where === "rollers" || where === "cleats" || where === "pads") {
+      last.userData.movingTrack = true;
+      running.push(movingParts(part, a));
+    }
   }
   if (running.length) g.userData.tracks = { step: .2, rolled: [0, 0], running };
   return last;
