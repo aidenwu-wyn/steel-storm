@@ -96,7 +96,8 @@ const PLANS = {
     const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
     for (const [x, z, w, d, h] of [[-34, 34, 7, 6, 8], [36, 30, 6, 8, 8], [-64, 12, 6, 6, 7], [66, 16, 7, 6, 8], [4, 62, 8, 6, 9], [236, 34, 6, 7, 7], [308, 30, 7, 6, 8], [322, 66, 6, 6, 7], [262, 68, 7, 6, 7]]) both(x, z, w, d, h);
     P.house(-72, -40, 5, 9, 11, "church"); P.house(-72, -28, 3.5, 3.5, 22, "church");
-    for (const z of [58, 105, 165]) both(-398, z, 5, 7, 4, "bunker");
+    // Stagger cover along the beach exit and the approaches to the first two flags.
+    for (const [x, z] of [[-380, 30], [-249, 18], [-38, 17]]) both(x, z, 5, 7, 4, "bunker");
     // Hedgerows around each field, with gaps at the corners to drive through
     const hedge = (x, z, long, sideways) => {
       for (let i = -long; i < long; i += 12) { const a = x + (sideways ? i + 6 : 0), b = z + (sideways ? 0 : i + 6); if (P.open(a, b, 14) && P.nearPoint(a, b) > 50 && P.clear(a, b, 12)) hedges.push([a, b, sideways ? 6 : 1.1, sideways ? 1.1 : 6]); }
@@ -163,7 +164,7 @@ const PLANS = {
     const road = (x, z) => { const d = Math.abs(x - at.x); return Math.abs(z - 7 * Math.sin((d - 60) / 25)) < 5 && d > 50 && d < 216; };
     P.ground = (x, z) => P.shore(x, z) || (P.trenchDepth(x, z) > 1.2 ? "trench" : road(x, z) || (Math.abs(z) < 15 && x > -190 && x < 105) ? "road" : P.volcano(x, z) > 4 ? "ash" : ""); // the old airstrip runs through point B
     const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(x, -z, ...rest); };
-    for (const [x, z] of [[-385, 62], [-385, 112], [-385, 170], [-110, 95], [95, 110], [215, 140], [325, 140], [-250, 90]]) both(x, z, 5, 6, 4, "bunker");
+    for (const [x, z] of [[-385, 28], [-310, 19], [-244, 23], [-166, 24], [-78, 19], [32, 18], [300, 20], [236, 19]]) both(x, z, 5, 6, 4, "bunker");
     both(-45, 32, 7, 5, 7, "shell"); both(48, 34, 6, 6, 6, "shell"); both(-120, 34, 6, 5, 5, "shell");
     P.scatter(260, 660, (x, z) => { const r = between(1.2, 4), z2 = Math.abs(z); if (z2 > 45 && x > -480 && !road(x, z2) && Math.abs(x - at.x) > 14 && P.trenchAt(x, z2) > r + 7) for (const s of [1, -1]) if (P.open(x, z2 * s, 8) && P.nearPoint(x, z2) > 62 && P.clear(x, z2 * s, r + 7)) P.rocks.push({ x, z: z2 * s, r }); });
     P.forest(420, (x, z) => x > -370 && Math.abs(x) < 660 && Math.abs(z) < 660 && P.volcano(x, z) < 8 && Math.sin(x / 45) + Math.cos(z / 50) > 0.3 && P.trenchAt(x, z) > 7);
@@ -186,7 +187,7 @@ const PLANS = {
     // Castle walls with a gate in the middle of each side and open corners, and two red halls inside
     for (const s of [1, -1]) { both(22.5 * s, 46, 13.5, 1.4, 6, "castle"); both(46 * s, 22.5, 1.4, 13.5, 6, "castle"); P.house(0, 27 * s, 9, 5.5, 7, "hall"); }
     for (const [x, z, w, d, h] of [[232, 36, 6, 5, 5], [306, 34, 5, 6, 5], [330, 28, 6, 5, 5], [212, 26, 5, 6, 5], [150, 40, 6, 5, 5], [-150, 36, 6, 5, 5], [-180, 62, 5, 6, 5]]) both(x, z, w, d, h);
-    for (const [x, z] of [[-385, 62], [-385, 112], [-385, 170], [-150, 106], [150, 106], [-30, 112], [30, 112], [310, 106]]) both(x, z, 5, 5, 4, "bunker");
+    for (const [x, z] of [[-385, 28], [-308, 17], [-247, 20], [-162, 17], [-108, 30], [106, 28], [173, 18], [245, 16]]) both(x, z, 5, 5, 4, "bunker");
     P.scatter(130, 660, (x, z) => { const r = between(1.5, 4), z2 = Math.abs(z); if (z2 > 85 && x > -480 && P.passes.every(p => Math.abs(x - p) > 18) && P.trenchAt(x, z2) > r + 7) for (const s of [1, -1]) if (P.open(x, z2 * s, 8) && P.nearPoint(x, z2) > 70 && P.clear(x, z2 * s, r + 7)) P.rocks.push({ x, z: z2 * s, r }); });
     P.forest(1000, (x, z) => x > -370 && Math.abs(x) < 660 && Math.abs(z) < 660 && Math.sin(x / 55) + Math.cos(z / 40) > -0.1 && P.trenchAt(x, z) > 7 && P.ground(x, z) === "" && Math.hypot(x, z) > 75);
     return P;
@@ -223,7 +224,7 @@ const PLANS = {
     const both = (x, z, ...rest) => { P.house(x, z, ...rest); P.house(-x, -z, ...rest); };
     for (const [x, z, w, d, h, k] of [[120, -330, 9, 14, 8, "warehouse"], [165, -330, 9, 14, 8, "warehouse"], [220, -420, 6, 5, 5, "hut"], [220, -450, 6, 5, 5, "hut"], [250, -420, 6, 5, 5, "hut"], [250, -450, 6, 5, 5, "hut"],
       [160, -480, 5, 5, 14, "shell"], [130, -400, 5, 5, 4, "bunker"], [235, -545, 9, 14, 8, "warehouse"]]) both(x, z, w, d, h, k);
-    for (const p of P.points) for (const s of [1, -1]) { for (const a of [-22, 0, 22]) P.house(p.x + a, 45 * s, 4, 0.7, 2.7, "bags"); P.house(p.x + 50 * s, 0, 3.5, 5, 4, "bunker"); }
+    for (const p of P.points) for (const s of [1, -1]) { for (const a of [-22, 0, 22]) P.house(p.x + a, 45 * s, 4, 0.7, 2.7, "bags"); P.house(p.x + 14 * s, 29 * s, 3.5, 5, 4, "bunker"); }
     P.scatter(420, 690, (x, z) => { const size = between(0.7, 1.3); if (P.land(x, z) < -20 && P.nearPoint(x, z) > 42 && P.open(x, z, 2) && P.clear(x, z, 3)) P.trees.push({ x, z, s: size }); });
     return P;
   },
