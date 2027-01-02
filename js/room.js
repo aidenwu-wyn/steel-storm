@@ -24,7 +24,7 @@ const watchIdle = (lines, LIMITS) => setInterval(() => {
 
 // seats: a player keeps their seat (and their battle) when their connection drops for a moment
 // The map the host chose, and which side the host's team is on
-const cleanMap = m => typeof m.map === "string" && Object.hasOwn(CFG.maps, m.map) ? { map: m.map, side: ["attack", "defend"].includes(m.side) ? m.side : "random" } : {};
+const cleanMap = m => typeof m.map === "string" && Object.hasOwn(CFG.maps, m.map) ? { map: m.map, side: ["attack", "defend"].includes(m.side) ? m.side : "random", difficulty: Object.hasOwn(CFG.difficulties, m.difficulty) ? m.difficulty : "normal" } : {};
 // about: the settings it starts with. env: what is different between the Wi-Fi server (server.js) and a player's browser (host.js):
 // closed() and changed() are called when the room is empty and when others should see it again. busy(ip) says why no battle can start, or "".
 // addresses(): where others on the same Wi-Fi can join. hosted: the battle runs in the host's browser, so nobody else can take over.
@@ -36,7 +36,7 @@ function createRoom(code, about, env) {
 
   let Sim; // Each active room needs its own mutable terrain and map state.
   const seats = Array(8).fill(null);
-  const settings = { limit: 8, together: true, allowUpgrades: false, late: true, map: "", side: "random", ...about };
+  const settings = { limit: 8, together: true, allowUpgrades: false, late: true, map: "", side: "random", difficulty: "normal", ...about };
   let battle = null, host = null, order = 0;
   const online = () => seats.filter(s => s?.line);
   const teamOf = s => settings.together ? 0 : s.team;
@@ -170,6 +170,7 @@ function createRoom(code, about, env) {
     const mine = teamOf(seat), attack = settings.side === "attack" || (settings.side !== "defend" && Math.random() < 0.5);
     Sim = createSimulation();
     const world = Sim.createWorld(settings.map, attack ? mine : 1 - mine);
+    world.difficulty = settings.difficulty;
     for (const s of online()) {
       s.player = Sim.addPlayer(world, { name: s.name, team: teamOf(s) });
       s.inBattle = true;

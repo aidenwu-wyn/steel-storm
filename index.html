@@ -88,7 +88,7 @@
   .swatches input { width: 60px; background: none; cursor: pointer; }
   .choices button { background: #2a2021; font-size: 17px; padding: 8px 15px; border: 2px solid transparent; }
   .choices button:hover { background: #4d2226; }
-  #side { align-items: center; margin-bottom: 16px; font-size: 19px; } .card .kind { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; }
+  #side, #difficulty { align-items: center; margin-bottom: 16px; font-size: 19px; } .card .kind { margin-top: auto; padding-top: 9px; font-weight: 700; color: #ffd98a; }
   #startFrom, #startBoat { align-items: center; margin-bottom: 10px; font-size: 19px; }
   #startFrom[hidden], #startBoat[hidden] { display: none; }
   .nations { margin-bottom: 10px; } .nations[hidden], .nations button[hidden] { display: none; }
@@ -276,6 +276,7 @@
   <h1 id="mapsTitle">Fight bots</h1>
   <p id="mapsNote">Choose a map to start the battle.</p>
   <div class="choices" id="side"><span>On attack and defend maps, you</span><button data-side="attack">Attack</button><button data-side="defend">Defend</button><button data-side="random">Random</button></div>
+  <div class="choices" id="difficulty"><span>Bots</span><button data-level="easy">Easy</button><button data-level="normal">Normal</button><button data-level="hard">Hard</button></div>
   <div class="cards" id="mapCards"></div>
   <div class="row"><button class="plain" id="mapBack">Back</button></div>
 </div></div>
@@ -391,7 +392,7 @@
 "use strict";
 (async () => {
   const panel = document.getElementById("loading"), status = panel.querySelector("span"), retry = panel.querySelector("button");
-  const V = globalThis.BUILD = "?v=118"; // raise this when files change, so browsers don't keep using old saved copies
+  const V = globalThis.BUILD = "?v=119"; // raise this when files change, so browsers don't keep using old saved copies
   const slow = setTimeout(() => { retry.hidden = false; }, 20000);
   function load(src, priority = "auto", attempt = 0) {
     return new Promise((resolve, reject) => {

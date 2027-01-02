@@ -482,6 +482,14 @@ function setSide(s) {
 }
 $("side").onclick = e => { const b = e.target.closest("button"); if (b) setSide(b.dataset.side); };
 setSide(side);
+// How good the bots are
+let difficulty = "normal"; try { difficulty = localStorage.getItem("steelAndSkyDifficulty") || difficulty; } catch (e) {}
+function setDifficulty(d) {
+  difficulty = Object.hasOwn(CONFIG.difficulties, d) ? d : "normal"; try { localStorage.setItem("steelAndSkyDifficulty", difficulty); } catch (e) {}
+  for (const b of document.querySelectorAll("#difficulty button")) b.setAttribute("aria-pressed", b.dataset.level === difficulty);
+}
+$("difficulty").onclick = e => { const b = e.target.closest("button"); if (b) setDifficulty(b.dataset.level); };
+setDifficulty(difficulty);
 // Bots pick randomly within a class. Aircraft-heavy maps favor fighters and bombers.
 const recentKey = "steelstormRecentVehicles";
 let recent = [];
@@ -522,13 +530,13 @@ $("mapCards").onclick = e => {
   let id = card.dataset.map;
   if (id === "random") { const others = Object.keys(CONFIG.maps).filter(m => m !== lastMap); id = others[Math.floor(Math.random() * others.length)]; } // never the same one twice in a row
   lastMap = id;
-  if (lobbyMaps === "create") { enterRoom("create", "", { public: true, map: id, side }); }
-  else if (lobbyMaps) { lobbyMaps = false; send({ type: "settings", map: id, side }); show("together"); }
+  if (lobbyMaps === "create") { enterRoom("create", "", { public: true, map: id, side, difficulty }); }
+  else if (lobbyMaps) { lobbyMaps = false; send({ type: "settings", map: id, side, difficulty }); show("together"); }
   else whenReady(() => newBattle(id), "Starting " + CONFIG.maps[id].name);
 };
 $("mapBack").onclick = () => show(lobbyMaps ? "together" : world ? "end" : "title");
 function newBattle(mapId) {
-  startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; Sim.addBots(world); beginBattle(mapId);
+  startAudio(); world = Sim.createWorld(mapId, side === "attack" || (side === "random" && Math.random() < 0.5) ? 0 : 1); me = Sim.addPlayer(world, { name: "You", team: 0 }); me.paint = paints; me.upgrades = upgrades; world.difficulty = difficulty; Sim.addBots(world); beginBattle(mapId);
 }
 function beginBattle(mapId) {
   lastBattle = { world, me }; document.body.classList.toggle("online", !!mirror); document.body.classList.toggle("noUpgrades", !!mirror && !mirror.allowUpgrades); View.setBlue(me.team); messages = []; feed = []; hits = []; View.newWorld(); look = { yaw: 0, pitch: -0.12 }; lastPos = V(0, 0, me.team ? 500 : -500); show("menu"); message(CONFIG.maps[mapId].name + (world.assault ? world.assault.attacker === me.team ? ": you are attacking!" : ": you are defending!" : ""), true);
@@ -650,7 +658,7 @@ function closeTogether() { leaveRoom(); show("title"); }
 let noticeEnd = 0;
 function notice(text) { $("notice").textContent = text; $("notice").hidden = false; clearTimeout(noticeEnd); noticeEnd = setTimeout(() => $("notice").hidden = true, 7000); }
 function fromServer(m) {
-  if (m.type === "lobby") { lobbyInfo = m; want = "back"; roomCode = m.room; room = { public: m.public, map: m.map, side: m.side }; if (!m.public) $("roomCode").value = m.room; if (mode === "together") drawLobby(); if (mode === "maps" && lobbyMaps && !m.players[m.you].host) show("together"); }
+  if (m.type === "lobby") { lobbyInfo = m; want = "back"; roomCode = m.room; room = { public: m.public, map: m.map, side: m.side, difficulty: m.difficulty }; if (!m.public) $("roomCode").value = m.room; if (mode === "together") drawLobby(); if (mode === "maps" && lobbyMaps && !m.players[m.you].host) show("together"); }
   if (m.type === "host") notice(`${m.left} left. You are the host now.`);
   if (m.type === "still") { $("stillNote").textContent = `Press a key or move the mouse in the next ${m.seconds} seconds, or you will leave the room.`; $("still").hidden = false; }
   if (m.type === "nobattle") notice(m.why === "address" ? "Your network already has a battle going. Try again when it ends." : "The server has no room for another battle. Try again in a few minutes.");
@@ -699,7 +707,7 @@ function drawLobby() {
     : count < 2 ? "Your game is open, and others can see it in the list. Waiting for 1 more player..."
     : `${count} of ${L.limit} players are here. Start when everyone is ready.`;
   $("roomMap").hidden = !L.map;
-  if (L.map) gameRow($("roomMap"), L.map, CONFIG.maps[L.map].name, rulesOf(L) + (CONFIG.maps[L.map].assault && L.side !== "random" ? `, the host's team ${L.side === "attack" ? "attacks" : "defends"}` : ""));
+  if (L.map) gameRow($("roomMap"), L.map, CONFIG.maps[L.map].name, rulesOf(L) + (CONFIG.maps[L.map].assault && L.side !== "random" ? `, the host's team ${L.side === "attack" ? "attacks" : "defends"}` : "") + `, ${CONFIG.difficulties[L.difficulty]?.name || "Normal"} bots`);
   go.hidden = L.battle ? L.playing[L.you] : !you.host;
   go.disabled = !L.battle && !!L.map && count < 2;
   $("changeMap").hidden = L.battle || !you.host || !L.map;

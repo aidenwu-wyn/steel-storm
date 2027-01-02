@@ -36,6 +36,13 @@ const BOMBER = {
   bombs: 8, bomb: { wait: 0.3, kill: 7, blast: 16, ship: 14, boom: 1.4 },
   guard: { range: 100, delay: 0.11, damage: 17, chance: 0.5, miss: 0.03, speed: 480 },
 };
+// How good the bots are. aim: how far off their shots are (bigger misses more). react: how long they take to shoot (bigger is slower).
+// dodge: how often they use flares and roll away from missiles. Normal is 1 for all three.
+const DIFFICULTIES = {
+  easy: { name: "Easy", aim: 2.2, react: 1.9, dodge: 0.4 },
+  normal: { name: "Normal", aim: 1, react: 1, dodge: 1 },
+  hard: { name: "Hard", aim: 0.5, react: 0.55, dodge: 1.7 },
+};
 // What every tank has, unless its own line below says something different.
 const TANK = {
   kind: "tank", paint: { body: "#5f7556", second: "#33472f", pattern: "plain" },
@@ -123,6 +130,7 @@ globalThis.CONFIG = {
   // hits: shells or rockets to destroy it. back: seconds until it is rebuilt. turn: how fast it turns. low and high: how far down and up it can aim.
   // belt: bullets before reloading. range: how far the automatic gun (pillbox) or a bot gunner (anti-air) shoots.
   // auto: what is different when a pillbox shoots by itself. miss: how far off its aim is, for each meter of distance.
+  difficulties: DIFFICULTIES,
   nests: {
     pillbox: { name: "Pillbox", hits: 4, back: 90, turn: 3, low: -0.5, high: 0.7, speed: 500, pen: 6, delay: 0.09, damage: 4, hurt: 22, spread: 0.006, belt: 100, reload: 4, range: 120, auto: { delay: 0.16, hurt: 12, spread: 0.012, miss: 0.03 } },
     howitzer: { name: "155 mm Howitzer", hits: 3, back: 90, turn: 0.85, low: -0.15, high: 1.1, speed: 82, pen: 145, delay: 5, belt: 1, reload: 5, blast: 14, ship: 65 },

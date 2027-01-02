@@ -172,7 +172,7 @@ class Line {
       else if (d.shut === 0) this.close(); else if (d.shut) { const p = h.peers.get(d.shut); timer(() => p?.close(), 300); } // let the last words arrive
       else if ("card" in d) { h.card = d.card; this.show(h); }
     };
-    worker.postMessage({ make: { code: h.code, about: { map: m.map, side: m.side, public: m.public === true } } }); worker.postMessage({ open: 0 }); worker.postMessage({ from: 0, text: JSON.stringify(m) });
+    worker.postMessage({ make: { code: h.code, about: { map: m.map, side: m.side, difficulty: m.difficulty, public: m.public === true } } }); worker.postMessage({ open: 0 }); worker.postMessage({ from: 0, text: JSON.stringify(m) });
     let first = true; // after losing the internet for a moment, the database forgot this game, so put it back
     this.stops.push(fire.onValue(at(".info/connected"), c => { if (!c.val()) return; if (first) { first = false; return; } this.claim(h).then(() => { h.shown = ""; this.show(h); }).catch(e => console.warn("Playing online:", e)); }));
     this.stops.push(fire.onChildAdded(at(`calls/${h.code}`), c => this.answer(h, c.key, c.val()).catch(e => console.warn("A player could not connect:", e))));

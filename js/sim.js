@@ -1426,7 +1426,7 @@ function botDrone(w, p, v, dt) {
     if ((b.droneLook = (b.droneLook ?? rand(1, 4)) - dt) > 0) return false; b.droneLook = 2;
     const over = add(v, V(0, 16, 0)), e = pick(w.vehicles.filter(e => e.team !== v.team && !resting(e) && w.time - e.born > 8 && dist(e, v) > 45 && dist(e, v) < 240 && (e.kind === "tank" || (e.kind === "soldier" && Math.random() < 0.15)) && canSee(over, middle(e))));
     if (!e) return false;
-    still(); b.prey = e; b.miss = V(rand(-2.6, 2.6), 0, rand(-2.6, 2.6)); w.botDrone[v.team] = w.time + CFG.drone.bots; i.drone = true; i.aimDir = norm(sub(e, v)); return true;
+    still(); b.prey = e; const m = 2.6 * p.skill.aim; b.miss = V(rand(-m, m), 0, rand(-m, m)); w.botDrone[v.team] = w.time + CFG.drone.bots * p.skill.react; i.drone = true; i.aimDir = norm(sub(e, v)); return true;
   }
   still(); const d = v.drone;
   if (!b.prey || b.prey.dead) b.prey = w.vehicles.filter(e => e.team !== v.team && !resting(e) && !hidden(e) && (e.kind === "tank" || e.kind === "soldier") && dist(e, v) < 300 && canSee(d, middle(e))).sort((a, c) => flat(a, d) - flat(c, d))[0]; // someone else got it first: take the closest one
@@ -1897,7 +1897,7 @@ function stepHeli(w, v, dt) {
 function botHeli(w, p, v, dt) {
   const b = p.brain, i = p.input, sp = v.spec; Object.assign(i, { throttle: 0, steer: 0, fire: false, missile: false, dodge: false, boost: false, flares: false, aim: null });
   const threat = w.missiles.find(m => m.target === v && dist(m, v) < 170);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5 * p.skill.dodge; }
   if ((b.reload = (b.reload || 0) + dt) > 35) { b.reload = 0; v.ammo = sp.gun.ammo; if (v.missiles < sp.missiles) v.missiles++; }
   b.missile = (b.missile ?? rand(6, 14)) - dt; b.look = (b.look || 0) - dt;
   const seen = e => canSee(v, add(middle(e), V(0, 1, 0)));
@@ -1915,10 +1915,10 @@ function botHeli(w, p, v, dt) {
   if (v.ground || low < wish - 4) i.dodge = true; else if (low > wish + 8 || (v.fire && low > 8)) i.boost = true;
   if (v.fire && !v.ground) { i.dodge = false; i.boost = true; }
   if (!e || !b.sees || d > 400) return;
-  if (!b.err || (b.errTime -= dt) <= 0) { const m = dist(e, v) * (e.kind === "soldier" ? 0.02 : 0.03); b.err = V(rand(-m, m), rand(-m, m) * 0.6, rand(-m, m)); b.errTime = rand(0.4, 0.9); }
+  if (!b.err || (b.errTime -= dt) <= 0) { const m = dist(e, v) * (e.kind === "soldier" ? 0.02 : 0.03) * p.skill.aim; b.err = V(rand(-m, m), rand(-m, m) * 0.6, rand(-m, m)); b.errTime = rand(0.4, 0.9); }
   i.aim = add(add(ahead(e, dist(e, v) / sp.gun.speed), V(0, middle(e).y - e.y, 0)), b.err);
   b.burst = (b.burst || 0) - dt; if (b.burst < -1.4) b.burst = rand(0.8, 1.8); i.fire = b.burst > 0 && d < 340 && !(e.kind === "ship" && !e.spec.sub);
-  if (b.missile < 0 && v.lock && v.lock.ready && v.lock.target === e) { i.missile = true; b.missile = rand(9, 18); }
+  if (b.missile < 0 && v.lock && v.lock.ready && v.lock.target === e) { i.missile = true; b.missile = rand(9, 18) * p.skill.react; }
 }
 // ---------------- Flares (E) ----------------
 // Missiles that are close, but not too close, chase the flares instead. Dropped too early, they burn out before the missile cares.
@@ -2228,17 +2228,17 @@ function botTank(w, p, v, dt) {
     const oldFoot = b.foot, foot = nearest("soldier", v.spec.mg.footRange);
     if (!b.target && v.mgAmmo <= 0) b.target = foot;
     b.foot = v.mgAmmo > 0 && (!b.target || v.cool > (oldFoot ? 1 : 2)) ? foot : null;
-    if (b.foot && b.foot !== oldFoot) { b.mgReact = rand(0.5, 1.4); b.mgErr = null; }
-    if (b.target !== old) { b.react = rand(0.8, 2); b.err = null; }
+    if (b.foot && b.foot !== oldFoot) { b.mgReact = rand(0.5, 1.4) * p.skill.react; b.mgErr = null; }
+    if (b.target !== old) { b.react = rand(0.8, 2) * p.skill.react; b.err = null; }
     // Use the machine gun on a nearby plane when there is no tank to shoot, or while the cannon reloads.
     const oldPlane = b.plane, free = !b.target || v.cool > (oldPlane ? 1 : 2);
     b.plane = !free || v.mgAmmo <= 0 ? null : w.vehicles.filter(e => e.team !== p.team && e.kind === "plane" && !resting(e) && dist(e, v) < v.spec.mg.botRange
       && w.time - e.born > 4 && Math.asin((e.y - v.y) / dist(e, v)) < 0.42 && canSee(eye, e)).sort((a, c) => dist(a, v) - dist(c, v))[0] || null;
-    if (b.plane && b.plane !== oldPlane) { b.mgReact = rand(0.5, 1.2); b.mgErr = null; }
+    if (b.plane && b.plane !== oldPlane) { b.mgReact = rand(0.5, 1.2) * p.skill.react; b.mgErr = null; }
     // Nobody to shoot? Then clear the way by shelling enemy pillboxes and anti-air guns.
     const oldNest = b.nest, seen = n => { const at = V(n.x, n.y + 1.3, n.z), hit = sceneryHit(eye, sub(at, eye)); return !hit || dist(add(eye, sub(at, eye), hit.t), at) < n.h.w + 1.5; };
     b.nest = b.target ? null : w.nests.filter(n => !n.dead && n.point.owner === 1 - p.team && dist(n, v) < 330).sort((a, c) => dist(a, v) * (a.type === "pillbox" ? 1 : 1.5) - dist(c, v) * (c.type === "pillbox" ? 1 : 1.5)).find(seen) || null;
-    if (b.nest && b.nest !== oldNest) { b.react = rand(0.8, 2); b.err = null; }
+    if (b.nest && b.nest !== oldNest) { b.react = rand(0.8, 2) * p.skill.react; b.err = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null, home = Object.values(v.broken).some(Boolean) || !!b.fix || !!v.fire;
   b.fix = !e && (b.fix ? v.fuel < 100 || v.parts.engine < 100 : leaking(v) && v.fuel < 60); // nobody around: stop and fix a fuel leak
@@ -2247,21 +2247,21 @@ function botTank(w, p, v, dt) {
   if (air) {
     // Aim ahead of the plane. The aim wanders, so bots miss a lot.
     const d = dist(air, v), mg = v.spec.mg;
-    if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * (foot ? mg.footMiss : mg.botMiss); b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
+    if (!b.mgErr || (b.mgErrTime -= dt) <= 0) { const s = d * (foot ? mg.footMiss : mg.botMiss) * p.skill.aim; b.mgErr = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.mgErrTime = rand(0.3, 0.7); }
     i.aim = add(foot ? middle(foot) : ahead(air, d / mg.speed), b.mgErr);
     b.mgReact -= dt;
     i.fire = b.mgReact <= 0 && dot(gunDir(v), norm(sub(i.aim, add(v, V(0, 2.5, 0))))) > 0.998;
   } else if (e) {
     const d = dist(e, v), t = d / v.spec.gun.speed;
-    if (!b.err) { const s = 0.4 + d * 0.0075; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
+    if (!b.err) { const s = (0.4 + d * 0.0075) * p.skill.aim; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
     const facing = dot(norm(sub(v, e)), e.Z) > 0.6;
     i.aim = add(add(add(e, toWorld(e, V(0, e.kind === "soldier" ? 0.8 : facing ? 2.5 : 1.6, 0))), e.Z, e.speed * t), b.err);
     b.react -= dt;
-    if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9); }
+    if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9) * p.skill.react; }
   } else if (b.nest && !b.nest.dead) {
-    const d = dist(b.nest, v); if (!b.err) { const s = 0.4 + d * 0.0075; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
+    const d = dist(b.nest, v); if (!b.err) { const s = (0.4 + d * 0.0075) * p.skill.aim; b.err = V(rand(-s, s), rand(-s, s) * 0.6, rand(-s, s)); }
     i.aim = add(V(b.nest.x, b.nest.y + 1.3, b.nest.z), b.err); b.react -= dt;
-    if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9); }
+    if (b.react <= 0 && v.onTarget && v.cool <= 0) { i.fire = true; b.err = null; b.react = rand(0.2, 0.9) * p.skill.react; }
   } else i.aim = add(add(v, V(0, 2.5, 0)), V(Math.sin(v.yaw), 0, Math.cos(v.yaw)), 100);
   if (home) { i.repair = true; return; }
   if (v.spec.traverse && e) { b.back = 0; return; } // no turret: stop and turn to face the enemy
@@ -2315,7 +2315,7 @@ function botShip(w, p, v, dt) {
   }
   const e = b.target;
   if (!e) return;
-  const d = flat(e, v), t = d / (v.spec.gun.speed * 0.98), s = 3 + d * 0.01;
+  const d = flat(e, v), t = d / (v.spec.gun.speed * 0.98), s = (3 + d * 0.01) * p.skill.aim;
   if (!b.err) b.err = V(rand(-s, s), 0, rand(-s, s));
   const go = e.kind === "soldier" ? V(e.vx, 0, e.vz) : V(e.Z.x * e.speed, 0, e.Z.z * e.speed), at = add(add(e, go, t * (e.kind === "ship" ? 1 : 0.5)), b.err);
   i.aim = V(at.x, e.kind === "ship" ? map.sea + 3 : Math.max(height(at.x, at.z), map.sea), at.z);
@@ -2338,7 +2338,7 @@ function botSub(w, p, v, dt) {
     b.away = ready && v.ready >= Math.min(2, sp.tubes) ? 0 : ready ? b.away : 1;
     to = b.away && d < 480 ? add(v, sub(v, e), 1) : at;
     if (ready && far < sp.gun.range * 0.68 && off < sp.arc * 0.8 && !(v.oxygen < sp.air && !hidden(v) && v.diving)) {
-      i.scope = true; if (!b.err) { const s = 5 + far * 0.055; b.err = V(rand(-s, s), 0, rand(-s, s)); b.wait = rand(0.8, 2.2); }
+      i.scope = true; if (!b.err) { const s = (5 + far * 0.055) * p.skill.aim; b.err = V(rand(-s, s), 0, rand(-s, s)); b.wait = rand(0.8, 2.2) * p.skill.react; }
       i.aim = add(at, b.err); if ((b.wait -= dt) <= 0 && !(v.bombWait > 0)) { i.fire = true; b.err = null; }
     }
   } else if (!to || flat(to, v) < 45 || (b.goalTime -= dt) < 0) { if (isOpenSea()) seaGoal(w, p, v); else { b.goal = V(rand(-790, -680), 0, side * rand(-100, 350)); b.goalTime = 60; } to = b.goal; }
@@ -2351,14 +2351,14 @@ function botGunner(w, p, v, dt) {
   if ((b.look = (b.look ?? 0) - dt) <= 0) {
     b.look = 0.4; const old = b.target;
     b.target = w.vehicles.filter(e => e.kind === "plane" && e.team !== p.team && !resting(e) && dist(e, n) < sp.range).sort((x, y) => dist(x, n) - dist(y, n)).slice(0, 3).find(e => canSee(nestMuzzle(n, norm(sub(e, nestPivot(n)))), e)) || null;
-    if (b.target !== old) { b.react = rand(0.5, 1.3); b.err = null; }
+    if (b.target !== old) { b.react = rand(0.5, 1.3) * p.skill.react; b.err = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null;
   b.idle = e ? 0 : (b.idle || 0) + dt; if (b.idle > 14) { b.idle = 0; b.goal = null; b.gun = null; b.gunLook = 20; return leaveNest(w, v); }
   if (!e) { i.aim = null; return; }
-  const d = dist(e, n); if (!b.err || (b.errTime -= dt) <= 0) { const s = d * sp.miss; b.err = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.errTime = rand(0.3, 0.7); }
+  const d = dist(e, n); if (!b.err || (b.errTime -= dt) <= 0) { const s = d * sp.miss * p.skill.aim; b.err = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.errTime = rand(0.3, 0.7); }
   i.aim = add(ahead(e, d / sp.speed), b.err);
-  if ((b.react -= dt) <= 0) { i.fire = dot(nestDir(n), norm(sub(i.aim, nestPivot(n)))) > 0.99; if (b.react < -1.5) b.react = rand(0.5, 1.2); }
+  if ((b.react -= dt) <= 0) { i.fire = dot(nestDir(n), norm(sub(i.aim, nestPivot(n)))) > 0.99; if (b.react < -1.5) b.react = rand(0.5, 1.2) * p.skill.react; }
 }
 function botSoldier(w, p, v, dt) {
   const b = p.brain, i = p.input; i.flares = false; if (botDrone(w, p, v, dt)) return; i.aimDir = null;
@@ -2386,23 +2386,23 @@ function botSoldier(w, p, v, dt) {
     const eye = add(v, V(0, 1.6, 0)), old = b.target, range = { soldier: v.spec.gun.sight, tank: v.rockets > 0 ? 160 : 0, plane: 150 };
     b.target = w.vehicles.filter(e => e.team !== p.team && !resting(e) && w.time - e.born > 3 && dist(e, v) < range[e.kind] * (e.chute ? 0.5 : 1))
       .map(e => [dist(e, v) + (e.kind === "plane" ? 150 : 0), e]).sort((a, c) => a[0] - c[0]).slice(0, 5).map(a => a[1]).find(e => canSee(eye, middle(e))) || null;
-    if (b.target !== old) { b.react = rand(0.4, 1.2); b.err = null; }
+    if (b.target !== old) { b.react = rand(0.4, 1.2) * p.skill.react; b.err = null; }
   }
   const e = b.target && !b.target.dead ? b.target : null;
   i.weapon = e && e.kind === "tank" ? "rocket" : "rifle";
   if (e) {
     const d = dist(e, v), rocket = i.weapon === "rocket", gun = rocket ? v.spec.rocket : v.spec.gun;
-    if (!b.err || (b.errTime -= dt) <= 0) { const s = rocket ? 0.4 + d * 0.012 : 0.15 + d * (gun.scope ? 0.014 : gun.single ? 0.024 : 0.016) * (e.chute ? 2.5 : 1); b.err = V(rand(-s, s), rand(-s, s) * 0.7, rand(-s, s)); b.errTime = rand(0.3, 0.7); }
+    if (!b.err || (b.errTime -= dt) <= 0) { const s = (rocket ? 0.4 + d * 0.012 : 0.15 + d * (gun.scope ? 0.014 : gun.single ? 0.024 : 0.016) * (e.chute ? 2.5 : 1)) * p.skill.aim; b.err = V(rand(-s, s), rand(-s, s) * 0.7, rand(-s, s)); b.errTime = rand(0.3, 0.7); }
     i.aim = add(add(middle(e), e.kind === "soldier" ? V(e.vx, 0, e.vz) : V(e.Z.x * e.speed, e.Z.y * e.speed, e.Z.z * e.speed), d / gun.speed), b.err);
     // Shoot in short bursts.
-    if ((b.react -= dt) <= 0) { i.fire = rocket ? v.rocketCool <= 0 : !(gun.single && v.pulled); if (gun.scope && !rocket) { if (v.cool > 0) { i.fire = false; b.react = v.cool + rand(0.3, 1.3); } } else if (b.react < -b.burst || !b.burst) { b.react = rocket ? rand(0.5, 1.5) : rand(0.4, 1.1); b.burst = rand(0.3, 0.8); } }
+    if ((b.react -= dt) <= 0) { i.fire = rocket ? v.rocketCool <= 0 : !(gun.single && v.pulled); if (gun.scope && !rocket) { if (v.cool > 0) { i.fire = false; b.react = v.cool + rand(0.3, 1.3) * p.skill.react; } } else if (b.react < -b.burst || !b.burst) { b.react = (rocket ? rand(0.5, 1.5) : rand(0.4, 1.1)) * p.skill.react; b.burst = rand(0.3, 0.8); } }
   }
   // Throw a grenade at someone close, or hide in smoke when badly hurt.
   b.nade = (b.nade ?? rand(4, 16)) - dt;
   if (e && b.nade <= 0 && e.kind !== "plane") {
     const d = dist(e, v), hide = v.parts.health < 55 && v.smokes > 0 && d > 14 && w.time > (w.botSmoke ?? 20) && !w.smokes.length && !w.vehicles.some(o => !o.player.bot && dist(o, v) < CFG.smoke.clear);
     if (hide) { w.botSmoke = w.time + CFG.smoke.bots; i.smoke = true; i.aim = add(v, norm(sub(e, v)), 7); b.nade = rand(12, 24); }
-    else if (v.grenades > 0 && d > 11 && d < 31 && !w.vehicles.some(o => o.team === p.team && o.kind === "soldier" && o !== v && dist(o, e) < 5)) { const s = 1 + d * 0.06; i.grenade = true; i.aim = add(e, V(rand(-s, s), 0, rand(-s, s))); b.nade = rand(12, 26); }
+    else if (v.grenades > 0 && d > 11 && d < 31 && !w.vehicles.some(o => o.team === p.team && o.kind === "soldier" && o !== v && dist(o, e) < 5)) { const s = (1 + d * 0.06) * p.skill.aim; i.grenade = true; i.aim = add(e, V(rand(-s, s), 0, rand(-s, s))); b.nade = rand(12, 26); }
     else b.nade = 0.5;
   }
   const to = sub(b.goal, v), d = Math.hypot(to.x, to.z);
@@ -2432,12 +2432,12 @@ function botSoldier(w, p, v, dt) {
 // Bot bombers fly high and level over tanks, soldiers, and ships, and drop a few bombs on each pass.
 function botBomber(w, p, v, dt) {
   const b = p.brain, i = p.input, threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; i.flares = !threat.radar && Math.random() < 0.5 * p.skill.dodge; }
   if (v.bombs < v.spec.bombs && (b.reload = (b.reload || 0) + dt) > 9) { v.bombs++; b.reload = 0; }
   b.away = (b.away || 0) - dt; b.wait = (b.wait || 0) - dt;
   if (!b.target || b.target.dead || (b.time -= dt) < 0) {
     const foes = w.vehicles.filter(e => e.team !== p.team && e.kind !== "plane" && !hidden(e) && w.time - e.born > 8 && flat(e, BASES[e.team]) > 170 && CAMPS[e.team].every(c => flat(c, e) > 45)), of = k => { const all = foes.filter(e => e.kind === k), still = all.filter(e => Math.abs(e.speed) < 2); return still.length ? still : all; }, r = Math.random(); // standing still is easier to hit
-    b.target = pick(of(r < 0.55 ? "tank" : r < 0.75 ? "ship" : "soldier")) || pick(foes) || null; b.time = 40; b.err = V(rand(-4, 4), 0, rand(-4, 4));
+    b.target = pick(of(r < 0.55 ? "tank" : r < 0.75 ? "ship" : "soldier")) || pick(foes) || null; b.time = 40; const s = 4 * p.skill.aim; b.err = V(rand(-s, s), 0, rand(-s, s));
   }
   const spot = bombSpot(w, v), e = b.target;
   let dir = V(Math.sin(v.yaw), 0, Math.cos(v.yaw));
@@ -2466,10 +2466,10 @@ function botPlane(w, p, v, dt) {
   else if (b.boost < 0 && !v.boostKey && (chased || chasing)) { i.boost = true; b.boost = rand(12, 25); }
   // Bot pilots notice some missiles, and drop flares or roll away.
   const threat = w.missiles.find(m => m.target === v && dist(m, v) < 130);
-  if (threat && b.seen !== threat.id) { b.seen = threat.id; if (!threat.radar && v.flareWait <= 0 && Math.random() < 0.35) i.flares = true; else i.dodge = Math.random() < 0.35; }
+  if (threat && b.seen !== threat.id) { b.seen = threat.id; if (!threat.radar && v.flareWait <= 0 && Math.random() < 0.35 * p.skill.dodge) i.flares = true; else i.dodge = Math.random() < 0.35 * p.skill.dodge; }
   if (v.missiles < v.spec.missiles && (b.reload = (b.reload || 0) + dt) > 45) { v.missiles++; b.reload = 0; }
   b.missile = (b.missile ?? rand(8, 20)) - dt;
-  if (b.missile < 0 && v.lock && v.lock.ready && (v.lock.target === b.target || v.lock.target.kind === "plane") && !resting(v.lock.target)) { i.missile = true; b.missile = rand(15, 30); }
+  if (b.missile < 0 && v.lock && v.lock.ready && (v.lock.target === b.target || v.lock.target.kind === "plane") && !resting(v.lock.target)) { i.missile = true; b.missile = rand(15, 30) * p.skill.react; }
   if (!b.target || b.target.dead || hidden(b.target) || (b.time -= dt) < 0) {
     const foes = w.vehicles.filter(e => e.team !== p.team && !hidden(e) && w.time - e.born > 6), planes = foes.filter(e => e.kind === "plane" && !resting(e) && (radarSize(e) >= 1 || dist(e, v) < radarReach(v, e))), tanks = foes.filter(e => (e.kind === "tank" || (e.kind === "soldier" && Math.random() < 0.1) || (e.kind === "ship" && Math.random() < 0.5)) && flat(e, BASES[e.team]) > 150);
     b.target = pick(planes.length && (Math.random() < 0.55 || !v.missiles || !tanks.length) ? planes : v.missiles ? tanks : planes) || null;
@@ -2479,6 +2479,8 @@ function botPlane(w, p, v, dt) {
   if (e && (b.away -= dt) <= 0) {
     if (e.kind === "plane") {
       const d = dist(e, v), t = d / (v.spec.gun.speed + v.speed), lead = ahead(e, t);
+      // Bot pilots aim exactly, except on Easy, where the aim wanders.
+      if (p.skill.aim > 1) { if (!b.wobble || (b.wobbleTime -= dt) <= 0) { const s = (p.skill.aim - 1) * 0.025; b.wobble = V(rand(-s, s), rand(-s, s), rand(-s, s)); b.wobbleTime = rand(0.5, 1.2); } Object.assign(lead, add(lead, b.wobble, d)); }
       aim = norm(sub(lead, v)); aim.y += 0.004;
       if (d < 380 && dot(aim, v.Z) > 0.9985) i.fire = true;
       if (d < (e.spec.bombs ? e.spec.guard.range + 90 : 45)) { b.away = e.spec.bombs ? 5 : 2.5; b.dir = e.spec.bombs ? norm(V(v.x - e.x, 40, v.z - e.z)) : null; } // stay out of reach of a bomber's guns
@@ -2534,7 +2536,10 @@ function stepAssault(w, dt) {
 function step(w, dt) {
   if (w.over) return;
   w.time += dt; w.smokes = w.smokes.filter(s => w.time - s.born < CFG.smoke.time); setSmoke(w); clearWrecks(w); stepCarriers(w); newBoats(w);
+  const people = [0, 1].map(t => w.players.some(p => !p.bot && p.team === t));
   for (const p of w.players) {
+    // Bots on the players' own side stay Normal. With players on both teams, or nobody, every bot uses the chosen level.
+    if (p.bot) p.skill = CFG.difficulties[people[p.team] && !people[1 - p.team] ? "normal" : w.difficulty] || CFG.difficulties.normal;
     if (p.wait > 0) p.wait = Math.max(0, p.wait - dt);
     if (!p.bot) continue;
     if (!p.vehicle) {

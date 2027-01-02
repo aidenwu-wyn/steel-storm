@@ -17,6 +17,7 @@ Each step needs approval before it is built.
 - Multiplayer with other people, plus a separate bot mode
 - Most important features: dogfights (bombs were later replaced by missiles), unlockable vehicles, realistic damage
 - **Vehicles are changed through a menu, never with a single key**
+- Bots can be Easy, Normal, or Hard, picked on the map screen (the host picks in multiplayer). It changes how well they aim, how fast they shoot, and how often they dodge missiles, not their health or damage. Bots on the players' own team stay Normal. With players on both teams, every bot uses the chosen level.
 
 ## Battle
 - Two teams of 20: 10 infantry, 5 planes (1 is a bomber), and 5 tanks each. In bot mode that is you and 19 bots against 20 bots. Bots switch roles when they respawn, so the team keeps this mix whatever you pick. Normandy, Iwo Jima, Okinawa, and Incheon add 2 Destroyers, 2 Battleships, and an aircraft carrier to the attackers, and 2 Submarines to the defenders (see Attack and defend). Midway, Leyte Gulf, Coral Sea, Marne, and Chosin Reservoir have their own mix (see Maps).
