@@ -50,11 +50,11 @@ const gray = a => `rgb(${a},${a},${a})`;
 // Two tufts side by side: short grass on the left, and tall meadow grass with seed heads on the right. Blades are darker near the ground.
 const tuftPicture = () => picture(512, 256, x => {
   const blade = (a, h, lean, wide, tone) => { // a thin, bent, pointed blade
-    const g = x.createLinearGradient(0, 256, 0, 256 - h); g.addColorStop(0, gray(tone * 0.5 | 0)); g.addColorStop(1, gray(Math.min(255, tone * 1.12) | 0)); x.fillStyle = g;
+    const g = x.createLinearGradient(0, 256, 0, 256 - h); g.addColorStop(0, gray(tone * 0.8 | 0)); g.addColorStop(1, gray(Math.min(255, tone * 1.12) | 0)); x.fillStyle = g;
     x.beginPath(); x.moveTo(a - wide, 256); x.quadraticCurveTo(a - wide * 0.6, 256 - h * 0.65, a + lean, 256 - h); x.quadraticCurveTo(a + wide * 0.8, 256 - h * 0.55, a + wide, 256); x.fill();
   };
-  for (let i = 0; i < 120; i++) blade(28 + rand() * 200, 80 + rand() * 165, (rand() - 0.5) * 56, 2.2 + rand() * 2, 150 + rand() * 105);
-  for (let i = 0; i < 90; i++) blade(296 + rand() * 176, 90 + rand() * 150, (rand() - 0.5) * 70, 1.8 + rand() * 1.8, 145 + rand() * 105);
+  for (let i = 0; i < 80; i++) { const off = rand() + rand() - 1; blade(128 + off * 104, (80 + rand() * 165) * (1 - Math.abs(off) * 0.55), (rand() - 0.5) * 56 + off * 30, 1.5 + rand() * 1.7, 165 + rand() * 90); } // thick in the middle, thin at the edges
+  for (let i = 0; i < 70; i++) { const off = rand() + rand() - 1; blade(384 + off * 92, (90 + rand() * 150) * (1 - Math.abs(off) * 0.45), (rand() - 0.5) * 70 + off * 24, 1.4 + rand() * 1.5, 160 + rand() * 90); }
   for (let i = 0; i < 16; i++) { // stems with seeds at the top
     const a = 300 + rand() * 168, h = 200 + rand() * 40, lean = (rand() - 0.5) * 44, tone = 205 + rand() * 50; blade(a, h, lean, 1.4, tone);
     x.fillStyle = gray(tone | 0); for (let k = 0; k < 9; k++) { x.beginPath(); x.ellipse(a + lean * (1 - k * 0.03) + (k % 2 ? 3 : -3), 256 - h + 4 + k * 5, 2.6, 5, (k % 2 ? 0.5 : -0.5), 0, 7); x.fill(); }
