@@ -17,6 +17,7 @@ Each step needs approval before it is built.
 - Multiplayer with other people, plus a separate bot mode
 - Most important features: dogfights (bombs were later replaced by missiles), unlockable vehicles, realistic damage
 - **Vehicles are changed through a menu, never with a single key**
+- Grass has patches of tall meadow grass with seed heads. It is only for looks: it does not hide anyone from bots or stop shots. Low graphics has no grass.
 - Bots can be Easy, Normal, or Hard, picked on the map screen (the host picks in multiplayer). It changes how well they aim, how fast they shoot, and how often they dodge missiles, not their health or damage. Bots on the players' own team stay Normal. With players on both teams, every bot uses the chosen level.
 
 ## Battle

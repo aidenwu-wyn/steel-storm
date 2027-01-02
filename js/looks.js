@@ -47,7 +47,19 @@ function picture(w, h, draw) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const gray = a => `rgb(${a},${a},${a})`;
-const tuftPicture = () => picture(128, 64, x => { for (let i = 0; i < 80; i++) { const a = 5 + rand() * 118, h = 26 + rand() * 36, lean = (rand() - 0.5) * 22; x.fillStyle = gray(140 + rand() * 115 | 0); x.beginPath(); x.moveTo(a - 1.7, 64); x.quadraticCurveTo(a, 64 - h * 0.6, a + lean, 64 - h); x.quadraticCurveTo(a + 1.3, 64 - h * 0.5, a + 1.7, 64); x.fill(); } });
+// Two tufts side by side: short grass on the left, and tall meadow grass with seed heads on the right. Blades are darker near the ground.
+const tuftPicture = () => picture(512, 256, x => {
+  const blade = (a, h, lean, wide, tone) => { // a thin, bent, pointed blade
+    const g = x.createLinearGradient(0, 256, 0, 256 - h); g.addColorStop(0, gray(tone * 0.5 | 0)); g.addColorStop(1, gray(Math.min(255, tone * 1.12) | 0)); x.fillStyle = g;
+    x.beginPath(); x.moveTo(a - wide, 256); x.quadraticCurveTo(a - wide * 0.6, 256 - h * 0.65, a + lean, 256 - h); x.quadraticCurveTo(a + wide * 0.8, 256 - h * 0.55, a + wide, 256); x.fill();
+  };
+  for (let i = 0; i < 120; i++) blade(28 + rand() * 200, 80 + rand() * 165, (rand() - 0.5) * 56, 2.2 + rand() * 2, 150 + rand() * 105);
+  for (let i = 0; i < 90; i++) blade(296 + rand() * 176, 90 + rand() * 150, (rand() - 0.5) * 70, 1.8 + rand() * 1.8, 145 + rand() * 105);
+  for (let i = 0; i < 16; i++) { // stems with seeds at the top
+    const a = 300 + rand() * 168, h = 200 + rand() * 40, lean = (rand() - 0.5) * 44, tone = 205 + rand() * 50; blade(a, h, lean, 1.4, tone);
+    x.fillStyle = gray(tone | 0); for (let k = 0; k < 9; k++) { x.beginPath(); x.ellipse(a + lean * (1 - k * 0.03) + (k % 2 ? 3 : -3), 256 - h + 4 + k * 5, 2.6, 5, (k % 2 ? 0.5 : -0.5), 0, 7); x.fill(); }
+  }
+});
 
 // ---------------- Surfaces ----------------
 // Each kind of surface adds its own marks to a plain color. p is the place on the object in meters, q the same place seen flat on, and f how small it looks from here.
@@ -169,7 +181,8 @@ function grass() {
   const m = new T.MeshLambertMaterial({ map: tuftPicture(), alphaTest: 0.4, side: T.DoubleSide }), size = { value: 1 };
   m.onBeforeCompile = s => { softNormal(s); s.uniforms.time = time; s.uniforms.size = size;
     s.vertexShader = "uniform float time, size;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-      { vec3 r = instanceMatrix[3].xyz; transformed *= 1. - smoothstep(size * .6, size * .95, distance(r, cameraPosition)); transformed.x += sin(time * 1.7 + r.x * .4 + r.z * .3) * .12 * position.y; }`); };
+      vMapUv.x = vMapUv.x * .5 + .5 * step(.6, length(instanceMatrix[1].xyz)); // tall tufts use the meadow half of the picture
+      { vec3 r = instanceMatrix[3].xyz; transformed *= 1. - smoothstep(size * .6, size * .95, distance(r, cameraPosition)); transformed.x += sin(time * 1.7 + r.x * .4 + r.z * .3) * .16 * position.y * position.y; transformed.z += sin(time * 1.1 + r.x * .23 - r.z * .37) * .09 * position.y * position.y; }`); };
   const mesh = new T.InstancedMesh(g, m, MOST * MOST); mesh.setColorAt(0, color); mesh.frustumCulled = false; mesh.receiveShadow = true;
   let n = 0, cells = [];
   const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };

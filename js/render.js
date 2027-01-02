@@ -159,6 +159,12 @@ function groundColor(x, z, h, c) {
   if (L.snowline && h > L.snowline) c.lerp(tint.set(0xf2f5f8), clamp01((h - L.snowline + v * 14) / 26)); // snow on the mountain tops
   return kind;
 }
+// Smooth random numbers from 0 to 1 that change slowly over the ground
+function meadow(x, z) {
+  const at = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, a = Math.floor(x), b = Math.floor(z), u = x - a, v = z - b, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v);
+  return (at(a, b) * (1 - s) + at(a + 1, b) * s) * (1 - t) + (at(a, b + 1) * (1 - s) + at(a + 1, b + 1) * s) * t;
+}
+const STRAW = new T.Color(0xcdbb6a);
 // Where grass and wheat grow, how tall, and what color
 function plant(x, z, c) {
   if (look_.snow || look_.noGrass || x < map.west || Math.abs(x) > map.HALF || Math.abs(z) > map.HALF || spots.has(Math.floor(x / 2) * 10007 + Math.floor(z / 2))) return 0;
@@ -169,7 +175,12 @@ function plant(x, z, c) {
   if (kind && kind !== "field" && kind !== "stubble") return 0;
   if (Math.abs(height(x + 2, z) - h) > 1.5) return 0; // too steep
   const patch = Math.sin(x * 0.21) * Math.cos(z * 0.17) + Math.sin(x * 0.05 + z * 0.07); if (patch < (look_.bare ? 0.4 : -1.1)) return 0;
-  return (look_.bare ? 0.26 : 0.34) + patch * 0.06;
+  const short = (look_.bare ? 0.26 : 0.34) + patch * 0.06;
+  if (look_.bare || kind) return short;
+  // Patches of tall meadow grass, a few dozen meters across, with shorter grass between them
+  const tall = clamp01((meadow(x / 23, z / 23) * 0.75 + meadow(x / 7 + 40, z / 7) * 0.25 - 0.52) * 6);
+  c.lerp(STRAW, tall * 0.22);
+  return short * (1 + tall * 1.7);
 }
 function buildGround() {
   // Lines every 5 m on the battlefield, to match the rules exactly, and farther apart outside it.
